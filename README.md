@@ -23,7 +23,7 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
 1. Instala gratis [Visual Studio 2022 Community](https://visualstudio.microsoft.com/es/vs/community/) con la carga de trabajo **Desarrollo para el escritorio con C++** (incluye CMake).
 2. Abre *Developer Command Prompt for VS 2022* en esta carpeta y ejecuta:
    ```
-   cmake -B build -G "Visual Studio 17 2022" -A x64
+   cmake -B build -A x64
    cmake --build build --config Release --target RhythmAI_VST3
    ```
    La primera vez descarga JUCE (hace falta internet y Git).

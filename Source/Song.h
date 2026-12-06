@@ -6,10 +6,15 @@
 
 // ============================================================================
 // Modelo de datos: instrumentos, configuración, notas y variaciones.
-// La rejilla es de semicorcheas: 16 pasos por compás de 4/4.
+// Rejilla fina: 96 pasos por compás de 4/4 (24 por tiempo): caben fusas y tresillos.
+// Los generadores piensan en semicorcheas (16 por compás) y luego se pasa a la rejilla fina.
 // ============================================================================
 
-constexpr int kStepsPerBar = 16;
+constexpr int kStepsPerBar = 96;
+constexpr int kStepsPerBeat = 24;
+constexpr int kSixteenth = 6;            // una semicorchea en pasos finos
+constexpr int kCoarseStepsPerBar = 16;   // rejilla de los generadores y de la IA
+constexpr bool isSwungStep (int step) { return step % (2 * kSixteenth) == kSixteenth; }   // semicorchea débil
 constexpr int kSampleRootNote = 60;   // C5 en FL: el sample suena en su tono original
 
 enum class Instrument { Drums = 0, Bass, Chords, Pad, Lead, Pluck, Synth };
@@ -32,9 +37,18 @@ const InstrumentInfo& infoFor (Instrument);
 const std::array<InstrumentInfo, kNumInstruments>& allInstruments();
 int instrumentIndex (const juce::String& id);   // -1 si no existe
 
+// Opciones rítmicas (botón "Más"). En todas, 0 = "Según género".
+enum RhythmOption { RFigure = 0, RDotted, RTriplet, RGrouping, RPosition, RRatchet, RRatchetRate,
+                    RAccent, RDynamics, RGhosts, RHumanize, RPhrase, kNumRhythmOptions };
+constexpr int kNumExtras = 6;   // opciones propias de cada instrumento o elemento
+using RhythmValues = std::array<int, kNumRhythmOptions>;
+using ExtraValues = std::array<int, kNumExtras>;
+
 // Configuración que el usuario elige para cada instrumento.
 struct InstrumentConfig
 {
+    RhythmValues rhythm {};
+    ExtraValues extra {};
     bool enabled = false;
     bool locked = false;       // no cambiar al regenerar
     float density = 0.5f;      // 0..1
@@ -64,11 +78,14 @@ struct PieceConfig
     float density = 0.5f;
     int pattern = 0;        // 0 = según el estilo, 1 = simple, 2 = complejo
     int note = -1;          // nota de salida; -1 = automática (C5 si va solo, mapa GM si van varios)
+    RhythmValues rhythm {};
+    ExtraValues extra {};
 };
 
 struct Note
 {
     int step = 0, length = 1, pitch = 60, velocity = 100;
+    int tune = 0;   // percusión: semitonos sobre la nota de salida (kick afinado)
 };
 
 struct Track

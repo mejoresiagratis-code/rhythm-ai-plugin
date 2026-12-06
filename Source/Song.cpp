@@ -84,6 +84,7 @@ juce::var Variation::toVar() const
     o->setProperty ("nombre", name);
     o->setProperty ("descripcion", description);
     o->setProperty ("compases", bars);
+    o->setProperty ("rejilla", kStepsPerBar);
     o->setProperty ("swing", swing);
     o->setProperty ("tonalidad", key);
     o->setProperty ("acordes", chords);
@@ -91,7 +92,12 @@ juce::var Variation::toVar() const
     for (auto& t : tracks)
     {
         juce::Array<juce::var> notes;
-        for (auto& n : t.notes) notes.add (juce::Array<juce::var> { n.step, n.length, n.pitch, n.velocity });
+        for (auto& n : t.notes)
+        {
+            juce::Array<juce::var> a { n.step, n.length, n.pitch, n.velocity };
+            if (n.tune != 0) a.add (n.tune);
+            notes.add (a);
+        }
         pistas->setProperty (infoFor (t.type).id, notes);
     }
     o->setProperty ("pistas", juce::var (pistas));
@@ -121,20 +127,25 @@ Variation Variation::fromVar (const juce::var& v)
             if (auto* arr = prop.value.getArray())
                 for (auto& n : *arr)
                     if (n.size() >= 4)
-                        t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
+                        t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3], n.size() >= 5 ? (int) n[4] : 0 });
             r.tracks.push_back (std::move (t));
         }
     if (auto* dens = v["vivo_densidad"].getArray())
         for (int i = 0; i < juce::jmin (kNumInstruments, dens->size()); ++i)
             r.liveDensity[(size_t) i] = juce::jlimit (-2, 2, (int) (*dens)[i]);
     r.liveSwing = (int) v.getProperty ("vivo_swing", -1);
+    // Sesiones guardadas con la rejilla antigua de semicorcheas: se pasan a la fina.
+    const int grid = (int) v.getProperty ("rejilla", kCoarseStepsPerBar);
+    if (grid != kStepsPerBar && grid > 0 && kStepsPerBar % grid == 0)
+        for (auto& t : r.tracks)
+            for (auto& n : t.notes) { n.step *= kStepsPerBar / grid; n.length *= kStepsPerBar / grid; }
     return r;
 }
 
 juce::MidiFile MidiExport::build (const Variation& v, const Track& t, double bpm)
 {
-    constexpr int ppq = 96;
-    constexpr int ticksPerStep = ppq / 4;
+    constexpr int ppq = 960;
+    constexpr int ticksPerStep = ppq / kStepsPerBeat;
     const int channel = t.type == Instrument::Drums ? 10 : 1;
 
     juce::MidiMessageSequence seq;
@@ -144,7 +155,7 @@ juce::MidiFile MidiExport::build (const Variation& v, const Track& t, double bpm
 
     for (auto& n : t.notes)
     {
-        const double start = n.step * ticksPerStep + ((n.step % 2 == 1) ? v.swing * ticksPerStep : 0.0);
+        const double start = n.step * ticksPerStep + (isSwungStep (n.step) ? v.swing * kSixteenth * ticksPerStep : 0.0);
         const double len = juce::jmax (1, n.length) * ticksPerStep - 1;
         seq.addEvent (juce::MidiMessage::noteOn (channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, n.velocity)), start);
         seq.addEvent (juce::MidiMessage::noteOff (channel, n.pitch), start + len);

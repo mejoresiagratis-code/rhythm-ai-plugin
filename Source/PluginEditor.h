@@ -2,6 +2,35 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
+#include "Rhythm.h"
+
+// Ventana del botón "Más": opciones rítmicas comunes + las propias del instrumento o elemento.
+class MoreOptionsPanel : public juce::Component
+{
+public:
+    MoreOptionsPanel (RhythmAIProcessor&, Instrument, int pieceIndex, std::function<void()> onChange);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    // Abre la ventana apuntando al botón.
+    static void launch (juce::Component& button, RhythmAIProcessor&, Instrument, int pieceIndex, std::function<void()> onChange);
+    static juce::String buttonText (const RhythmAIProcessor&, Instrument, int pieceIndex);
+
+private:
+    RhythmValues& rhythm();
+    ExtraValues& extra();
+    void load();
+
+    RhythmAIProcessor& proc;
+    Instrument type;
+    int piece;
+    std::function<void()> changed;
+    juce::Label title, rhythmHeader, extraHeader;
+    juce::OwnedArray<juce::Label> rhythmLabels, extraLabels;
+    juce::OwnedArray<juce::ComboBox> rhythmBoxes, extraBoxes;
+    juce::TextButton reset;
+    static constexpr int rowH = 26, labelW = 132, boxW = 190;
+};
 
 // Fila de configuración de un instrumento.
 class InstrumentStrip : public juce::Component
@@ -17,7 +46,7 @@ private:
     RhythmAIProcessor& proc;
     Instrument type;
     juce::ToggleButton enable, toggle;
-    juce::TextButton lock;
+    juce::TextButton lock, more;
     juce::Slider density;
     juce::ComboBox octave, optionA, optionB;
 };
@@ -36,7 +65,7 @@ private:
     RhythmAIProcessor& proc;
     int index;
     juce::ToggleButton enable;
-    juce::TextButton lock;
+    juce::TextButton lock, more;
     juce::Slider density;
     juce::ComboBox pattern, note;
 };

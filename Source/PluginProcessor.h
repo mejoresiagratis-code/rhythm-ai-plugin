@@ -86,7 +86,7 @@ private:
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
 
-    struct Event { int sample; bool on; Instrument type; int note; int velocity; bool external = false; };
+    struct Event { int sample; bool on; Instrument type; int note; int velocity; bool external = false; int tune = 0; };
     void schedule (const Variation&, double ppqStart, double ppqEnd, double samplesPerBeat, int numSamples, std::vector<Event>&);
 
     std::vector<Variation> variations;     // tal como se generaron (+ ajustes en vivo guardados)

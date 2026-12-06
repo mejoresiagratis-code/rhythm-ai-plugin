@@ -51,6 +51,17 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
 ### Guardar todo
 **Guardar todo** escribe un .mid por instrumento (la percusión según las reglas de arriba) en la carpeta que elijas.
 
+### Más opciones (botón "Más" de cada instrumento y elemento)
+Todas empiezan en "Según género"; si cambias alguna, el botón pasa a "Más •". Se aplican al pulsar Generar, tanto con la IA como con reglas.
+
+- **Ritmo (en todos):** figura (redonda a fusa), puntillo, tresillos (de blanca a fusa, o mezcla), agrupación (recto, cuatro al suelo, 3+3+2, 3+3+3+3+2+2, 3+3+3+3+4, 2+3+3, 3+2+3, galope, galope inverso, largo-corto, corto-largo, contratiempo, síncopa, anticipación, dembow/habanera, claves son y rumba, bossa nova, cinquillo, charleston, breakbeat, medio tiempo, doble tiempo, shuffle, hemiola 3 contra 4, polirritmo 3:2), posición, redobles y su velocidad, acentos, dinámica, notas fantasma, humanizar y frase (repetir, AAAB, ABAB, pregunta y respuesta...).
+- **Propias:** kick (patrón, afinado a la raíz del acorde, redoble antes del cambio), snare y clap (posición, flam, build-up), hats (rolls de trap), open hat (posición), tom (fill), cymbal (crash cada N compases), riser (duración y final), bajo (glide, acid 303, evitar el kick, saltos de octava, nota pedal), acordes (power chord, sus2, sus4, clúster, sexta, notas por acorde), pad (entrada, nota pedal, capa de octava), lead (contorno, intervalos, forma, notas por compás), pluck (arpegio, gate) y synth (hoover, riff de una nota, acid, stab de rave).
+
+La rejilla interna es de 96 pasos por compás, así que los tresillos y las fusas salen exactos en el .mid. La IA sigue escribiendo en semicorcheas y el plugin aplica después estas opciones.
+
+### Gabber 90s
+180 BPM, menor, sin swing: kick a negras afinado a la raíz que hace de bajo (por eso bajo y pad se apagan al elegirlo; puedes activarlos), clap en 2 y 4, open hat a contratiempo, redoble de kick y build-up de snare al final de frase, crash cada 4 compases, stabs con quinta, lead AAAB y synth hoover.
+
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
 - **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.

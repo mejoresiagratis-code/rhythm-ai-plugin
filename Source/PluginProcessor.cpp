@@ -158,7 +158,7 @@ void RhythmAIProcessor::toggleNote (Instrument type, int step, int pitch, int ve
     auto it = std::find_if (t->notes.begin(), t->notes.end(), [&] (const Note& n)
                             { return n.pitch == pitch && step >= n.step && step < n.step + n.length; });
     if (it != t->notes.end()) t->notes.erase (it);
-    else t->notes.push_back ({ step, type == Instrument::Drums ? 1 : 2, pitch, velocity });
+    else t->notes.push_back ({ step, type == Instrument::Drums ? kSixteenth : 2 * kSixteenth, pitch, velocity });
     publishSelected();
 }
 
@@ -176,7 +176,7 @@ void RhythmAIProcessor::publishSelected()
             juce::String suffix, label;
             auto mapped = settings.percussionForExport (*drums, suffix, label);
             for (size_t i = 0; i < drums->notes.size() && i < mapped.notes.size(); ++i)
-                pb->drumOut[(size_t) juce::jlimit (0, 127, drums->notes[i].pitch)] = mapped.notes[i].pitch;
+                pb->drumOut[(size_t) juce::jlimit (0, 127, drums->notes[i].pitch)] = mapped.notes[i].pitch - drums->notes[i].tune;
         }
         copy = std::move (pb);
     }
@@ -252,7 +252,7 @@ void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double pp
                                   int numSamples, std::vector<Event>& events)
 {
     const double loopLen = v.lengthInBeats();
-    const double stepLen = 0.25;
+    const double stepLen = 4.0 / kStepsPerBar;
     const int solo = soloInstrument.load();
     auto toSample = [&] (double ppq) { return juce::jlimit (0, numSamples - 1, (int) ((ppq - ppqStart) * samplesPerBeat)); };
 
@@ -262,10 +262,10 @@ void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double pp
             if (solo >= 0 && (int) t.type != solo) continue;
             for (auto& n : t.notes)
             {
-                const double on = loopStart + n.step * stepLen + ((n.step % 2 == 1) ? v.swing * stepLen : 0.0);
-                const double off = on + (t.type == Instrument::Drums ? 0.5 : n.length) * stepLen - 0.01;
-                if (on >= ppqStart && on < ppqEnd)  events.push_back ({ toSample (on), true, t.type, n.pitch, n.velocity });
-                if (off >= ppqStart && off < ppqEnd) events.push_back ({ toSample (off), false, t.type, n.pitch, 0 });
+                const double on = loopStart + n.step * stepLen + (isSwungStep (n.step) ? v.swing * kSixteenth * stepLen : 0.0);
+                const double off = on + (t.type == Instrument::Drums && n.pitch != DrumMap::kRiserNote ? kSixteenth * 0.5 : n.length) * stepLen - 0.01;
+                if (on >= ppqStart && on < ppqEnd)  events.push_back ({ toSample (on), true, t.type, n.pitch, n.velocity, false, n.tune });
+                if (off >= ppqStart && off < ppqEnd) events.push_back ({ toSample (off), false, t.type, n.pitch, 0, false, n.tune });
             }
         }
 }
@@ -323,7 +323,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     if (playing && v != nullptr && ! v->tracks.empty())
     {
         schedule (*v, ppq, ppqEnd, samplesPerBeat, numSamples, events);
-        playheadStep = std::fmod (ppq, v->lengthInBeats()) / 0.25;
+        playheadStep = std::fmod (ppq, v->lengthInBeats()) / (4.0 / kStepsPerBar);
     }
     else
         playheadStep = -1.0;
@@ -354,7 +354,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         if (toMidi)
         {
             const int ch = midiTarget == -2 ? juce::jlimit (1, 16, ownChannel) : 1;
-            const int note = e.type == Instrument::Drums && pb != nullptr ? pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)] : e.note;
+            const int note = e.type == Instrument::Drums && pb != nullptr ? juce::jlimit (0, 127, pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)] + e.tune) : e.note;
             midi.addEvent (e.on ? juce::MidiMessage::noteOn (ch, note, (juce::uint8) juce::jlimit (1, 127, e.velocity))
                                 : juce::MidiMessage::noteOff (ch, note), e.sample);
         }

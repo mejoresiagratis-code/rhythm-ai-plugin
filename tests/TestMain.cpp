@@ -6,6 +6,7 @@
 #include "../Source/Generator.h"
 #include "../Source/OllamaGenerator.h"
 #include "../Source/Tweaks.h"
+#include "../Source/Rhythm.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -17,7 +18,8 @@ static void checkVariation (const Variation& v, const SongSettings& s, const juc
     for (auto& t : v.tracks)
     {
         const auto range = s.rangeFor (t.type);
-        const int lo = range.first, hi = range.second;
+        const int layer = (t.type == Instrument::Pad && RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 2) >= 2) ? 12 : 0;   // capa de octava
+        const int lo = range.first - layer, hi = range.second + layer;
         CHECK (! t.notes.empty() || t.type == Instrument::Synth, ctx << U (" pista vacía ") << infoFor (t.type).id);
         for (auto& n : t.notes)
         {
@@ -147,13 +149,81 @@ int main (int argc, char** argv)
         std::cout << "  " << label << std::endl;
     }
 
+    // 3a. Opciones rítmicas: cada valor de cada opción en cada instrumento y elemento, y Gabber 90s.
+    {
+        int combos = 0;
+        for (auto style : { "Boom Bap", "Gabber 90s", "Techno" })
+            for (int opt = 0; opt < kNumRhythmOptions; ++opt)
+                for (int val = 1; val < RhythmOptions::common()[(size_t) opt].values.size(); ++val)
+                {
+                    SongSettings s;
+                    s.style = style;
+                    s.bars = 4;
+                    for (auto& pc : s.pieces) { pc.enabled = true; pc.rhythm[(size_t) opt] = val; }
+                    for (auto& c : s.instruments) { c.enabled = true; c.rhythm[(size_t) opt] = val; }
+                    auto v = RuleGenerator::generateVariation (s, combos, rng, nullptr);
+                    checkVariation (v, s, juce::String (style) + " " + RhythmOptions::common()[(size_t) opt].name + "=" + juce::String (val));
+                    ++combos;
+                }
+        for (int inst = 0; inst < kNumInstruments; ++inst)
+            for (int opt = 0; opt < kNumExtras; ++opt)
+                for (int val = 1; val < 8; ++val)
+                {
+                    SongSettings s;
+                    s.bars = 4;
+                    for (auto& pc : s.pieces) { pc.enabled = true; if ((int) RhythmOptions::extrasForPiece ((int) (&pc - &s.pieces[0])).size() > opt) pc.extra[(size_t) opt] = val; }
+                    for (auto& c : s.instruments) c.enabled = true;
+                    auto& extras = RhythmOptions::extrasForInstrument ((Instrument) inst);
+                    if ((int) extras.size() > opt && val < extras[(size_t) opt].values.size()) s.instruments[(size_t) inst].extra[(size_t) opt] = val;
+                    auto v = RuleGenerator::generateVariation (s, combos, rng, nullptr);
+                    checkVariation (v, s, U ("extra ") + infoFor ((Instrument) inst).id + " " + juce::String (opt) + "=" + juce::String (val));
+                    ++combos;
+                }
+        std::cout << "Combinaciones de opciones comprobadas: " << combos << std::endl;
+
+        // Galope (corchea + 2 semicorcheas) en semicorcheas: 0, 12, 18 en cada tiempo.
+        auto gal = RhythmShaper::buildOnsets (0, 0, 0, 8, 0, kSixteenth, kStepsPerBar, 1.0f, rng);
+        CHECK (gal.size() == 12 && gal[0].step == 0 && gal[1].step == 12 && gal[2].step == 18 && gal[3].step == 24, "galope");
+        auto tri = RhythmShaper::buildOnsets (0, 0, 4, 1, 0, kSixteenth, kStepsPerBar, 1.0f, rng);
+        CHECK (tri.size() == 12 && std::all_of (tri.begin(), tri.end(), [] (const RhythmShaper::Onset& o) { return o.step % 8 == 0; }), "tresillo de corchea");
+        auto fusas = RhythmShaper::buildOnsets (6, 0, 0, 1, 0, kSixteenth, kStepsPerBar, 1.0f, rng);
+        CHECK (fusas.size() == 32, "fusas");
+        auto clave = RhythmShaper::buildOnsets (0, 0, 0, 16, 0, kSixteenth, kStepsPerBar, 1.0f, rng);
+        CHECK (clave.size() == 5 && clave[1].step == 18 && clave[3].step == 60, "clave 3-2");
+
+        // Gabber 90s: kick en negras, afinado, a 180 BPM.
+        SongSettings g;
+        g.style = "Gabber 90s";
+        g.bars = 4;
+        auto& gp = genreFor (g.style);
+        CHECK (gp.bpm >= 170 && gp.bpm <= 190, "gabber bpm");
+        auto gv = RuleGenerator::generateVariation (g, 0, rng, nullptr);
+        int kicks = 0, onBeat = 0;
+        bool tuned = false;
+        for (auto& n : gv.find (Instrument::Drums)->notes)
+            if (n.pitch == 36) { ++kicks; onBeat += n.step % kStepsPerBeat == 0 ? 1 : 0; tuned |= n.tune != 0; }
+        CHECK (kicks >= 16 && onBeat >= 15, "gabber: kick a negras " << onBeat << "/" << kicks);
+        CHECK (tuned || gv.chords.startsWith ("Am Am"), "gabber: kick afinado");
+        gv.name = "Ejemplo Gabber 90s";
+        for (auto& t : gv.tracks)
+        {
+            if (t.type == Instrument::Drums)
+            {
+                juce::String suffix, label;
+                auto perc = g.percussionForExport (t, suffix, label);
+                MidiExport::write (gv, perc, 180.0, outDir.getChildFile (MidiExport::fileNameFor (gv, suffix)));
+            }
+            else MidiExport::write (gv, t, 180.0, outDir.getChildFile (MidiExport::fileNameFor (gv, t)));
+        }
+    }
+
     // 3b. El género guía a los instrumentos: house -> bajo a contratiempo; techno -> bajo rodante.
     {
         SongSettings s;
         s.style = "House";
         auto v = RuleGenerator::generateVariation (s, 0, rng, nullptr);
         int offbeat = 0, total = 0;
-        for (auto& n : v.find (Instrument::Bass)->notes) { ++total; offbeat += (n.step % 4 == 2) ? 1 : 0; }
+        for (auto& n : v.find (Instrument::Bass)->notes) { ++total; offbeat += (n.step % kStepsPerBeat == kStepsPerBeat / 2) ? 1 : 0; }
         CHECK (total > 0 && offbeat * 2 >= total, "house: bajo a contratiempo " << offbeat << "/" << total);
         s.style = "Techno";
         auto vt = RuleGenerator::generateVariation (s, 0, rng, nullptr);
@@ -210,7 +280,7 @@ int main (int argc, char** argv)
                << (v.find (Instrument::Drums) ? (int) v.find (Instrument::Drums)->notes.size() : -1));
         CHECK (v.find (Instrument::Bass) && v.find (Instrument::Bass)->notes.size() == 4, "bajo: descarta el paso 40");
         checkVariation (v, s, "ollama");
-        for (auto& n : v.find (Instrument::Lead)->notes) CHECK (n.velocity <= 127 && n.step + n.length <= 32, "lead corregido");
+        for (auto& n : v.find (Instrument::Lead)->notes) CHECK (n.velocity <= 127 && n.step + n.length <= v.totalSteps(), "lead corregido");
 
         juce::String err2;
         Variation v2;

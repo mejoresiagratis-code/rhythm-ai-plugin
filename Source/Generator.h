@@ -55,7 +55,14 @@ namespace RuleGenerator
     Theory::Progression progressionFor (const SongSettings&, juce::Random&);
     float swingFor (const SongSettings&);
 
+    // Pista lista en rejilla fina (con las opciones rítmicas aplicadas). drums, si se pasa, en rejilla fina.
     Track generateTrack (Instrument, const SongSettings&, const Theory::Progression&, const Track* drums, juce::Random&);
+
+    // Rejilla de semicorcheas (generadores e IA) <-> rejilla fina.
+    Track toFine (const Track& coarse);
+    Track toCoarse (const Track& fine);
+    // Corrige una pista en semicorcheas, la pasa a la rejilla fina y aplica las opciones rítmicas.
+    void finish (Track& coarse, const SongSettings&, const Theory::Progression&, const Track* fineDrums, juce::Random&);
 
     // Crea una variación completa. Los instrumentos bloqueados se copian de 'locked'.
     Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked);

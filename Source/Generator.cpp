@@ -1,6 +1,27 @@
 #include "Generator.h"
+#include "Rhythm.h"
+#include <optional>
 
 // ============================================================================= Ajustes
+
+namespace
+{
+    template <size_t N>
+    juce::var arrayToVar (const std::array<int, N>& a)
+    {
+        juce::Array<juce::var> r;
+        for (auto v : a) r.add (v);
+        return r;
+    }
+
+    template <size_t N>
+    void arrayFromVar (std::array<int, N>& a, const juce::var& v)
+    {
+        a.fill (0);
+        if (auto* arr = v.getArray())
+            for (int i = 0; i < juce::jmin ((int) N, arr->size()); ++i) a[(size_t) i] = juce::jmax (0, (int) (*arr)[i]);
+    }
+}
 
 SongSettings::SongSettings()
 {
@@ -48,7 +69,8 @@ Track SongSettings::percussionForExport (const Track& drums, juce::String& fileS
     Track out { Instrument::Drums, {}, drums.fromAI };
     for (auto n : drums.notes)
     {
-        n.pitch = outputNoteFor (DrumMap::indexForNote (n.pitch), alone);
+        n.pitch = juce::jlimit (0, 127, outputNoteFor (DrumMap::indexForNote (n.pitch), alone) + n.tune);
+        n.tune = 0;
         out.notes.push_back (n);
     }
 
@@ -96,6 +118,8 @@ juce::var SongSettings::toVar() const
         p->setProperty ("densidad", pieces[i].density);
         p->setProperty ("patron", pieces[i].pattern);
         p->setProperty ("nota", pieces[i].note);
+        p->setProperty ("ritmo", arrayToVar (pieces[i].rhythm));
+        p->setProperty ("extra", arrayToVar (pieces[i].extra));
         perc->setProperty (DrumMap::all()[i].id, juce::var (p));
     }
     o->setProperty ("percusion", juce::var (perc));
@@ -110,6 +134,8 @@ juce::var SongSettings::toVar() const
         i->setProperty ("a", c.optionA);
         i->setProperty ("b", c.optionB);
         i->setProperty ("t", c.toggle);
+        i->setProperty ("ritmo", arrayToVar (c.rhythm));
+        i->setProperty ("extra", arrayToVar (c.extra));
         inst.add (juce::var (i));
     }
     o->setProperty ("instrumentos", inst);
@@ -136,6 +162,8 @@ void SongSettings::fromVar (const juce::var& v)
             pieces[i].density = (float) (double) p.getProperty ("densidad", 0.5);
             pieces[i].pattern = p.getProperty ("patron", 0);
             pieces[i].note = juce::jlimit (-1, 127, (int) p.getProperty ("nota", -1));
+            arrayFromVar (pieces[i].rhythm, p["ritmo"]);
+            arrayFromVar (pieces[i].extra, p["extra"]);
         }
     if (auto* arr = v["instrumentos"].getArray())
         for (int i = 0; i < juce::jmin (kNumInstruments, arr->size()); ++i)
@@ -149,6 +177,8 @@ void SongSettings::fromVar (const juce::var& v)
             c.optionA = iv.getProperty ("a", c.optionA);
             c.optionB = iv.getProperty ("b", c.optionB);
             c.toggle = iv.getProperty ("t", c.toggle);
+            arrayFromVar (c.rhythm, iv["ritmo"]);
+            arrayFromVar (c.extra, iv["extra"]);
         }
 }
 
@@ -230,6 +260,14 @@ namespace
                 { "snare", {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,.15f}, 115 },
                 { "hat",   {1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0}, 85 },
                 { "crash", {.25f,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, 100 } } },
+            { "Gabber 90s", 0.0f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 127 },
+                { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 110 },
+                { "snare", {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 100 },
+                { "open_hat", {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 95 },
+                { "hat",   {.3f,.5f,0,.5f, .3f,.5f,0,.5f, .3f,.5f,0,.5f, .3f,.5f,0,.5f}, 60 },
+                { "rim",   {0,0,0,0, 0,0,.25f,0, 0,0,0,0, 0,0,.25f,0}, 90 },
+                { "shaker",{.5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f}, 55 } } },
         };
         return t;
     }
@@ -240,6 +278,7 @@ namespace
             if (style.containsIgnoreCase (t.name)) return t;
         if (style.containsIgnoreCase ("hip")) return styleTemplates()[0];
         if (style.containsIgnoreCase ("lofi")) return styleTemplates()[1];
+        if (RhythmOptions::isGabber (style)) return styleTemplates().back();
         return styleTemplates()[0];
     }
 
@@ -313,7 +352,7 @@ namespace
         auto& tmpl = s.style.equalsIgnoreCase ("Libre") ? styleTemplates()[(size_t) rng.nextInt ((int) styleTemplates().size())]
                                                         : templateFor (s.style);
         Track t { Instrument::Drums, {}, false };
-        const int total = s.bars * kStepsPerBar;
+        const int total = s.bars * kCoarseStepsPerBar;
 
         for (size_t i = 0; i < DrumMap::all().size(); ++i)
         {
@@ -382,7 +421,7 @@ namespace
         auto& cfg = s.instruments[(size_t) Instrument::Bass];
         const auto range = s.rangeFor (Instrument::Bass);
         const int lo = range.first, hi = range.second;
-        const int total = s.bars * kStepsPerBar;
+        const int total = s.bars * kCoarseStepsPerBar;
         Track t { Instrument::Bass, {}, false };
 
         auto& genre = genreFor (s.style);
@@ -486,7 +525,7 @@ namespace
         auto& cfg = s.instruments[(size_t) Instrument::Pad];
         const auto range = s.rangeFor (Instrument::Pad);
         const int lo = range.first, hi = range.second;
-        const int total = s.bars * kStepsPerBar;
+        const int total = s.bars * kCoarseStepsPerBar;
         Track t { Instrument::Pad, {}, false };
         const int voices = 3 + cfg.optionB;
         std::vector<int> prev;
@@ -548,7 +587,7 @@ namespace
         auto& cfg = s.instruments[(size_t) Instrument::Lead];
         const auto range = s.rangeFor (Instrument::Lead);
         const int lo = range.first, hi = range.second;
-        const int total = s.bars * kStepsPerBar;
+        const int total = s.bars * kCoarseStepsPerBar;
         Track t { Instrument::Lead, {}, false };
         int pitch = Theory::nearestChordTone ((lo + hi) / 2, prog.front());
         const int style = eff (cfg.optionB, genreFor (s.style).leadStyle);
@@ -618,7 +657,7 @@ namespace
         auto& cfg = s.instruments[(size_t) Instrument::Synth];
         const auto range = s.rangeFor (Instrument::Synth);
         const int lo = range.first, hi = range.second;
-        const int total = s.bars * kStepsPerBar;
+        const int total = s.bars * kCoarseStepsPerBar;
         Track t { Instrument::Synth, {}, false };
         const int noteLen = cfg.optionB == 0 ? 1 : 3;
         const int role = eff (cfg.optionA, genreFor (s.style).synthRole);
@@ -680,6 +719,9 @@ const GenreProfile& genreFor (const juce::String& style)
         { "Funk",        105, false, 2, 0, 1, 1, 1, 1, U ("Funk: bajo sincopado y caminante con notas fantasma, acordes staccato en semicorcheas, hats continuos.") },
         { "Pop",         120, false, 0, 1, 0, 0, 0, 2, U ("Pop: estructura clara, acordes sostenidos, bajo en raíces, melodía cantable y repetitiva.") },
         { "Rock",        120, false, 1, 0, 1, 0, 0, 0, U ("Rock: batería directa, bajo en raíz y octava, acordes rítmicos tipo power chord, riffs.") },
+        { "Gabber 90s",  180, true,  3, 0, 1, 1, 1, 1, U ("Gabber de Rotterdam de los 90 (hardcore): 170-190 BPM, kick distorsionado a negras que hace de bajo y se afina con la raíz del acorde, "
+                                                          "open hat a contratiempo, clap en 2 y 4, redobles de kick y snare al final de frase, stabs menores con quinta y hoovers, "
+                                                          "melodías cortas y agresivas en semicorcheas, escala menor o frigia, sin swing, todo con mucha fuerza.") },
         { "Libre",       110, true,  0, 0, 0, 0, 0, 0, U ("Estilo libre: sigue la descripción del usuario.") },
     };
     for (auto& p : g)
@@ -688,6 +730,7 @@ const GenreProfile& genreFor (const juce::String& style)
     if (style.containsIgnoreCase ("lofi")) return g[1];
     if (style.containsIgnoreCase ("reggaet") || style.containsIgnoreCase ("dembow")) return g[4];
     if (style.containsIgnoreCase ("dnb")) return g[7];
+    if (RhythmOptions::isGabber (style)) return g[g.size() - 2];
     return g.back();
 }
 
@@ -717,20 +760,51 @@ float swingFor (const SongSettings& s)
     return juce::jlimit (0.0f, 0.35f, base + extra[juce::jlimit (0, 2, cfg.optionB)]);
 }
 
+Track toFine (const Track& coarse)
+{
+    Track t = coarse;
+    for (auto& n : t.notes) { n.step *= kSixteenth; n.length *= kSixteenth; }
+    return t;
+}
+
+Track toCoarse (const Track& fine)
+{
+    Track t = fine;
+    for (auto& n : t.notes)
+    {
+        n.step = (n.step + kSixteenth / 2) / kSixteenth;
+        n.length = juce::jmax (1, (n.length + kSixteenth / 2) / kSixteenth);
+    }
+    return t;
+}
+
+void finish (Track& t, const SongSettings& s, const Theory::Progression& prog, const Track* fineDrums, juce::Random& rng)
+{
+    correct (t, s, s.bars * kCoarseStepsPerBar);
+    t = toFine (t);
+    RhythmShaper::shape (t, s, prog, fineDrums, rng);
+    correct (t, s, s.bars * kStepsPerBar);
+}
+
 Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progression& prog, const Track* drumTrack, juce::Random& rng)
 {
+    // Los generadores piensan en semicorcheas; luego se pasa a la rejilla fina y se aplican las opciones rítmicas.
+    std::optional<Track> coarseDrums;
+    if (drumTrack != nullptr) coarseDrums = toCoarse (*drumTrack);
+    const Track* cd = coarseDrums ? &*coarseDrums : nullptr;
+
     Track t;
     switch (type)
     {
         case Instrument::Drums:  t = drums (s, rng); break;
-        case Instrument::Bass:   t = bass (s, prog, drumTrack, rng); break;
+        case Instrument::Bass:   t = bass (s, prog, cd, rng); break;
         case Instrument::Chords: t = chords (s, prog, rng); break;
         case Instrument::Pad:    t = pad (s, prog, rng); break;
         case Instrument::Lead:   t = lead (s, prog, rng); break;
         case Instrument::Pluck:  t = pluck (s, prog, rng); break;
         case Instrument::Synth:  t = synth (s, prog, rng); break;
     }
-    correct (t, s, s.bars * kStepsPerBar);
+    finish (t, s, prog, drumTrack, rng);
     return t;
 }
 
@@ -780,7 +854,9 @@ void applyLockedPieces (Track& drums, const SongSettings& s, const Variation* lo
 void correct (Track& t, const SongSettings& s, int totalSteps)
 {
     const auto range = s.rangeFor (t.type);
-        const int lo = range.first, hi = range.second;
+    const bool pad = t.type == Instrument::Pad && RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 2) >= 2;   // capa de octava
+    const int lo = range.first - (pad ? 12 : 0), hi = range.second + (pad ? 12 : 0);
+    const bool fine = totalSteps > s.bars * kCoarseStepsPerBar;
     std::vector<Note> out;
     for (auto n : t.notes)
     {
@@ -791,7 +867,7 @@ void correct (Track& t, const SongSettings& s, int totalSteps)
         {
             const int idx = DrumMap::indexForNote (n.pitch);
             if (idx < 0 || ! s.pieces[(size_t) idx].enabled) continue;    // solo los elementos elegidos
-            if (n.pitch != DrumMap::kRiserNote) n.length = 1;
+            if (n.pitch != DrumMap::kRiserNote) n.length = fine ? juce::jlimit (1, kSixteenth, n.length) : 1;
         }
         else
             n.pitch = Theory::fitRange (Theory::snapToScale (n.pitch, s.key), lo, hi);

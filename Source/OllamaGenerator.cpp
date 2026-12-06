@@ -1,4 +1,5 @@
 #include "OllamaGenerator.h"
+#include "Rhythm.h"
 
 namespace
 {
@@ -71,8 +72,12 @@ namespace
             static const char* const patterns[] = { "del género", "simple", "complejo" };
             for (size_t i = 0; i < s.pieces.size(); ++i)
                 if (s.pieces[i].enabled && ! s.pieces[i].locked && DrumMap::all()[i].note != DrumMap::kRiserNote)
+                {
+                    auto changes = RhythmOptions::describeChanges (s.pieces[i].rhythm, s.pieces[i].extra, Instrument::Drums, (int) i);
                     parts.add (juce::String (DrumMap::all()[i].id) + " (densidad " + juce::String (juce::roundToInt (s.pieces[i].density * 100))
-                               + U ("%, patrón ") + U (patterns[juce::jlimit (0, 2, s.pieces[i].pattern)]) + ")");
+                               + U ("%, patrón ") + U (patterns[juce::jlimit (0, 2, s.pieces[i].pattern)])
+                               + (changes.isNotEmpty() ? "; " + changes : juce::String()) + ")");
+                }
             d << parts.joinIntoString (", ") << ". Swing: " << info.optionB[cfg.optionB]
               << ". Redobles al final: " << (cfg.toggle ? U ("sí") : juce::String ("no"));
             return d << "\n";
@@ -83,6 +88,8 @@ namespace
           << info.optionBName << " = " << optionText (info.optionB, cfg.optionB) << ", "
           << info.toggleName << " = " << (cfg.toggle ? U ("sí") : juce::String ("no"));
         d << ". Notas MIDI entre " << lo << " y " << hi;
+        auto changes = RhythmOptions::describeChanges (cfg.rhythm, cfg.extra, type, -1);
+        if (changes.isNotEmpty()) d << U (". Ritmo pedido: ") << changes;
         if (type == Instrument::Pluck) d << ". Es un pluck de techno: notas cortas y repetitivas";
         return d << "\n";
     }
@@ -127,6 +134,8 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
     juce::String user;
     user << U ("Género: ") << s.style << "\n" << genreFor (s.style).hint << "\n";
     user << U ("Donde una opción diga \"Según género\", decide tú lo típico del género.\n");
+    user << U ("Si se pide una figura o agrupación (tresillos, galope, clave, fusas...), acércate con la rejilla de semicorcheas: "
+               "el plugin la ajusta después.\n");
     if (s.description.isNotEmpty()) user << U ("Descripción: ") << s.description << "\n";
     user << "Tempo: " << juce::roundToInt (s.bpm) << " BPM. Compases: " << s.bars
          << " (pasos 0 a " << s.bars * 16 - 1 << U ("; cada cadena de batería tiene ") << s.bars * 16 << " caracteres)\n"
@@ -156,7 +165,8 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
     auto content = juce::JSON::parse (json["message"]["content"].toString());
     if (! content.isObject()) { error = U ("respuesta no válida del modelo"); return false; }
 
-    const int total = s.bars * kStepsPerBar;
+    const int total = s.bars * kCoarseStepsPerBar;   // la IA escribe en semicorcheas
+    juce::Random rng;
     out.name = content["nombre"].toString().substring (0, 40);
     out.description = content["descripcion"].toString().substring (0, 160);
 
@@ -189,10 +199,9 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                     t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
         }
 
-        RuleGenerator::correct (t, s, total);
+        RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng);
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }
-    juce::ignoreUnused (prog);
     return ! out.tracks.empty();
 }
 

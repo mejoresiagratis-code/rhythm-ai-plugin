@@ -27,8 +27,8 @@ namespace
     float positionWeight (int step)
     {
         if (step % kStepsPerBar == 0) return 4.0f;
-        if (step % 4 == 0) return 2.0f;
-        if (step % 2 == 0) return 1.0f;
+        if (step % kStepsPerBeat == 0) return 2.0f;
+        if (step % (2 * kSixteenth) == 0) return 1.0f;
         return 0.0f;
     }
 
@@ -66,7 +66,7 @@ namespace
             {
                 int vel = 0;
                 for (auto& n : notes) if (n.step == s) vel = juce::jmax (vel, n.velocity);
-                const bool protectedHit = s == steps.front() || (protectBeats && s % 4 == 0) || (! drums && s % kStepsPerBar == 0);
+                const bool protectedHit = s == steps.front() || (protectBeats && s % kStepsPerBeat == 0) || (! drums && s % kStepsPerBar == 0);
                 const float score = protectedHit ? 100.0f : positionWeight (s) + vel / 127.0f + rng.nextFloat() * 0.8f;
                 scored.push_back ({ score, s });
             }
@@ -102,13 +102,13 @@ namespace
             const bool kick = pitch == 36;
             const float p = hats ? (shift == 1 ? 0.45f : 0.9f)
                                  : (shift == 1 ? 0.08f : 0.18f);
-            for (int s = 0; s < totalSteps; ++s)
+            for (int s = 0; s < totalSteps; s += kSixteenth)
             {
                 if (occupied (out.notes, s, pitch)) continue;
-                if (kick && s % 2 == 1) continue;                  // kick extra solo en corcheas
+                if (kick && isSwungStep (s)) continue;                  // kick extra solo en corcheas
                 if (rng.nextFloat() >= p) continue;
                 const int vel = hats ? 55 + rng.nextInt (25) : (kick ? 80 + rng.nextInt (20) : 40 + rng.nextInt (25));  // golpes fantasma
-                out.notes.push_back ({ s, 1, pitch, vel });
+                out.notes.push_back ({ s, kSixteenth, pitch, vel });
             }
         }
         return out;
@@ -120,7 +120,7 @@ namespace
         out.notes.clear();
 
         // 1) Divide las notas largas en dos golpes (misma altura: nunca sale de la escala).
-        const int minLen = shift == 1 ? 4 : 2;
+        const int minLen = (shift == 1 ? 4 : 2) * kSixteenth;
         for (auto& n : t.notes)
         {
             if (n.length >= minLen && t.type != Instrument::Pad)
@@ -139,13 +139,13 @@ namespace
             const float p = shift == 1 ? 0.25f : 0.5f;
             auto busy = [&] (int s) { for (auto& n : out.notes) if (s >= n.step && s < n.step + juce::jmax (1, n.length)) return true; return false; };
             std::vector<Note> extra;
-            for (int s = 2; s < totalSteps; s += 2)
+            for (int s = 2 * kSixteenth; s < totalSteps; s += 2 * kSixteenth)
             {
                 if (busy (s)) continue;
                 const Note* prev = nullptr;
                 for (auto& n : out.notes) if (n.step < s && (prev == nullptr || n.step > prev->step)) prev = &n;
-                if (prev == nullptr || s - prev->step > 4 || rng.nextFloat() >= p) continue;
-                extra.push_back ({ s, 1, prev->pitch, juce::jmax (30, (int) (prev->velocity * 0.8f)) });
+                if (prev == nullptr || s - prev->step > 4 * kSixteenth || rng.nextFloat() >= p) continue;
+                extra.push_back ({ s, kSixteenth, prev->pitch, juce::jmax (30, (int) (prev->velocity * 0.8f)) });
             }
             out.notes.insert (out.notes.end(), extra.begin(), extra.end());
         }

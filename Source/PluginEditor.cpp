@@ -23,6 +23,129 @@ static void styleLabel (juce::Label& l, const juce::String& text)
     l.setFont (juce::FontOptions (12.0f));
 }
 
+// ============================================================================= Botón "Más"
+
+MoreOptionsPanel::MoreOptionsPanel (RhythmAIProcessor& p, Instrument t, int pieceIndex, std::function<void()> onChange)
+    : proc (p), type (t), piece (pieceIndex), changed (std::move (onChange))
+{
+    const juce::String name = piece >= 0 ? DrumMap::all()[(size_t) piece].label : infoFor (t).label;
+    title.setText (name + U (": más opciones"), juce::dontSendNotification);
+    title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+    title.setColour (juce::Label::textColourId, Palette::text);
+    for (auto* l : { &rhythmHeader, &extraHeader })
+    {
+        l->setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        l->setColour (juce::Label::textColourId, Palette::forInstrument (t));
+        addAndMakeVisible (l);
+    }
+    rhythmHeader.setText (U ("RITMO"), juce::dontSendNotification);
+    extraHeader.setText (U ("PROPIAS DE ") + name.toUpperCase(), juce::dontSendNotification);
+    addAndMakeVisible (title);
+
+    auto addRow = [this] (const RhythmOptions::Option& o, juce::OwnedArray<juce::Label>& labels, juce::OwnedArray<juce::ComboBox>& boxes,
+                          std::function<void (int)> store)
+    {
+        auto* l = labels.add (new juce::Label());
+        styleLabel (*l, o.name);
+        l->setColour (juce::Label::textColourId, Palette::text);
+        l->setTooltip (o.help);
+        addAndMakeVisible (l);
+        auto* b = boxes.add (new juce::ComboBox());
+        b->addItemList (o.values, 1);
+        b->setTooltip (o.help);
+        b->onChange = [this, b, store] { store (juce::jmax (0, b->getSelectedItemIndex())); if (changed) changed(); };
+        addAndMakeVisible (b);
+    };
+
+    auto& common = RhythmOptions::common();
+    for (size_t i = 0; i < common.size(); ++i)
+        addRow (common[i], rhythmLabels, rhythmBoxes, [this, i] (int v) { rhythm()[i] = v; });
+    auto& extras = piece >= 0 ? RhythmOptions::extrasForPiece (piece) : RhythmOptions::extrasForInstrument (t);
+    for (size_t i = 0; i < extras.size(); ++i)
+        addRow (extras[i], extraLabels, extraBoxes, [this, i] (int v) { extra()[i] = v; });
+    if (extras.empty())
+    {
+        extraHeader.setText (U ("Sin opciones propias: usa las de ritmo."), juce::dontSendNotification);
+        extraHeader.setColour (juce::Label::textColourId, Palette::dim);
+    }
+
+    reset.setButtonText (U ("Todo a \"Según género\""));
+    reset.onClick = [this]
+    {
+        rhythm().fill (0);
+        extra().fill (0);
+        load();
+        if (changed) changed();
+    };
+    addAndMakeVisible (reset);
+    load();
+
+    const int rows = juce::jmax ((int) common.size(), (int) extras.size() + 2);
+    setSize (2 * (labelW + boxW) + 40, 40 + rows * rowH + 40);
+}
+
+RhythmValues& MoreOptionsPanel::rhythm()
+{
+    return piece >= 0 ? proc.settings.pieces[(size_t) piece].rhythm : proc.settings.instruments[(size_t) type].rhythm;
+}
+
+ExtraValues& MoreOptionsPanel::extra()
+{
+    return piece >= 0 ? proc.settings.pieces[(size_t) piece].extra : proc.settings.instruments[(size_t) type].extra;
+}
+
+void MoreOptionsPanel::load()
+{
+    for (int i = 0; i < rhythmBoxes.size(); ++i) rhythmBoxes[i]->setSelectedItemIndex (rhythm()[(size_t) i], juce::dontSendNotification);
+    for (int i = 0; i < extraBoxes.size(); ++i) extraBoxes[i]->setSelectedItemIndex (extra()[(size_t) i], juce::dontSendNotification);
+}
+
+void MoreOptionsPanel::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+
+void MoreOptionsPanel::resized()
+{
+    auto r = getLocalBounds().reduced (12);
+    auto head = r.removeFromTop (26);
+    reset.setBounds (head.removeFromRight (190).reduced (0, 1));
+    title.setBounds (head);
+    r.removeFromTop (6);
+    auto left = r.removeFromLeft (labelW + boxW);
+    r.removeFromLeft (16);
+    auto right = r;
+
+    rhythmHeader.setBounds (left.removeFromTop (rowH));
+    for (int i = 0; i < rhythmBoxes.size(); ++i)
+    {
+        auto row = left.removeFromTop (rowH).reduced (0, 2);
+        rhythmLabels[i]->setBounds (row.removeFromLeft (labelW));
+        rhythmBoxes[i]->setBounds (row);
+    }
+    extraHeader.setBounds (right.removeFromTop (rowH));
+    for (int i = 0; i < extraBoxes.size(); ++i)
+    {
+        auto row = right.removeFromTop (rowH).reduced (0, 2);
+        extraLabels[i]->setBounds (row.removeFromLeft (labelW));
+        extraBoxes[i]->setBounds (row);
+    }
+}
+
+void MoreOptionsPanel::launch (juce::Component& button, RhythmAIProcessor& proc, Instrument t, int pieceIndex, std::function<void()> onChange)
+{
+    auto* editor = button.findParentComponentOfClass<juce::AudioProcessorEditor>();
+    auto content = std::make_unique<MoreOptionsPanel> (proc, t, pieceIndex, std::move (onChange));
+    if (editor != nullptr)
+        juce::CallOutBox::launchAsynchronously (std::move (content), editor->getLocalArea (&button, button.getLocalBounds()), editor);
+    else
+        juce::CallOutBox::launchAsynchronously (std::move (content), button.getScreenBounds(), nullptr);
+}
+
+juce::String MoreOptionsPanel::buttonText (const RhythmAIProcessor& proc, Instrument t, int pieceIndex)
+{
+    const bool custom = pieceIndex >= 0 ? RhythmOptions::isCustomised (proc.settings.pieces[(size_t) pieceIndex].rhythm, proc.settings.pieces[(size_t) pieceIndex].extra)
+                                        : RhythmOptions::isCustomised (proc.settings.instruments[(size_t) t].rhythm, proc.settings.instruments[(size_t) t].extra);
+    return custom ? U ("Más •") : U ("Más");
+}
+
 // ============================================================================= InstrumentStrip
 
 InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p), type (t)
@@ -54,7 +177,10 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
     optionB.setTooltip (info.optionBName);
     if (t == Instrument::Drums) octave.setEnabled (false);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &enable, &toggle, &lock, &density, &octave, &optionA, &optionB })
+    more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
+    more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); }); };
+
+    for (auto* c : std::initializer_list<juce::Component*> { &enable, &toggle, &lock, &more, &density, &octave, &optionA, &optionB })
         addAndMakeVisible (c);
 
     enable.onClick = toggle.onClick = lock.onClick = [this] { store(); };
@@ -73,7 +199,8 @@ void InstrumentStrip::refresh()
     octave.setSelectedId (c.octave + 3, juce::dontSendNotification);
     optionA.setSelectedItemIndex (c.optionA, juce::dontSendNotification);
     optionB.setSelectedItemIndex (c.optionB, juce::dontSendNotification);
-    for (auto* comp : std::initializer_list<juce::Component*> { &toggle, &lock, &density, &optionA, &optionB })
+    more.setButtonText (MoreOptionsPanel::buttonText (proc, type, -1));
+    for (auto* comp : std::initializer_list<juce::Component*> { &toggle, &lock, &more, &density, &optionA, &optionB })
         comp->setAlpha (c.enabled ? 1.0f : 0.4f);
     repaint();
 }
@@ -105,6 +232,8 @@ void InstrumentStrip::resized()
     auto top = r.removeFromTop (24);
     enable.setBounds (top.removeFromLeft (100));
     lock.setBounds (top.removeFromRight (52).reduced (0, 2));
+    top.removeFromRight (4);
+    more.setBounds (top.removeFromRight (52).reduced (0, 2));
     top.removeFromRight (6);
     density.setBounds (top);
     r.removeFromTop (2);
@@ -150,7 +279,10 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i)
     note.setTooltip (U ("Nota en la que se escribe. Auto: C5 (tono original del sample en FL) si va solo; "
                         "si eliges varios elementos, salen juntos en un .mid y cada uno en una nota distinta."));
 
-    for (auto* c : std::initializer_list<juce::Component*> { &enable, &lock, &density, &pattern, &note })
+    more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
+    more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); }); };
+
+    for (auto* c : std::initializer_list<juce::Component*> { &enable, &lock, &more, &density, &pattern, &note })
         addAndMakeVisible (c);
 
     enable.onClick = lock.onClick = [this] { store(); };
@@ -167,7 +299,8 @@ void PieceStrip::refresh()
     density.setValue (c.density * 100.0, juce::dontSendNotification);
     pattern.setSelectedItemIndex (c.pattern, juce::dontSendNotification);
     note.setSelectedId (c.note < 0 ? 1 : c.note + 2, juce::dontSendNotification);
-    for (auto* comp : std::initializer_list<juce::Component*> { &lock, &density, &pattern, &note })
+    more.setButtonText (MoreOptionsPanel::buttonText (proc, Instrument::Drums, index));
+    for (auto* comp : std::initializer_list<juce::Component*> { &lock, &more, &density, &pattern, &note })
         comp->setAlpha (c.enabled ? 1.0f : 0.4f);
     repaint();
 }
@@ -195,6 +328,8 @@ void PieceStrip::resized()
     auto r = getLocalBounds().reduced (6, 3);
     enable.setBounds (r.removeFromLeft (100));
     lock.setBounds (r.removeFromRight (46).reduced (0, 1));
+    r.removeFromRight (3);
+    more.setBounds (r.removeFromRight (46).reduced (0, 1));
     r.removeFromRight (4);
     note.setBounds (r.removeFromRight (62));
     r.removeFromRight (4);
@@ -334,17 +469,18 @@ void TrackView::paint (juce::Graphics& g)
     }
 
     // Líneas de tiempo y compás.
-    for (int c = 0; c <= cols; c += 4)
+    for (int c = 0; c <= cols; c += kSixteenth)
     {
-        g.setColour (c % 16 == 0 ? Palette::dim : Palette::bg.withAlpha (0.6f));
+        const bool bar = c % kStepsPerBar == 0, beat = c % kStepsPerBeat == 0;
+        g.setColour (bar ? Palette::dim : beat ? Palette::bg.withAlpha (0.7f) : Palette::bg.withAlpha (0.25f));
         const float x = area.getX() + c * colW;
-        g.drawLine (x, (float) area.getY(), x, (float) area.getBottom(), c % 16 == 0 ? 1.5f : 1.0f);
+        g.drawLine (x, (float) area.getY(), x, (float) area.getBottom(), bar ? 1.5f : 1.0f);
     }
 
     if (playhead >= 0)
     {
         g.setColour (juce::Colours::white.withAlpha (0.12f));
-        g.fillRect (juce::Rectangle<float> (area.getX() + (float) std::floor (playhead) * colW, (float) area.getY(), colW, (float) area.getHeight()));
+        g.fillRect (juce::Rectangle<float> (area.getX() + (float) (std::floor (playhead / kSixteenth) * kSixteenth) * colW, (float) area.getY(), colW * kSixteenth, (float) area.getHeight()));
     }
 
     for (auto& n : t->notes)
@@ -352,7 +488,7 @@ void TrackView::paint (juce::Graphics& g)
         auto it = std::find (rowList.begin(), rowList.end(), n.pitch);
         if (it == rowList.end()) continue;
         const float y = area.getY() + (float) std::distance (rowList.begin(), it) * rowH;
-        juce::Rectangle<float> rect (area.getX() + n.step * colW + 1, y + 1, n.length * colW - 2, rowH - 3);
+        juce::Rectangle<float> rect (area.getX() + n.step * colW + 1, y + 1, juce::jmax (3.0f, n.length * colW - 2), rowH - 3);
         g.setColour (colour.withAlpha (0.35f + 0.65f * n.velocity / 127.0f));
         g.fillRoundedRectangle (rect, 2.0f);
     }
@@ -370,7 +506,7 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
     if (! area.contains (e.getPosition())) return;
 
     const int row = (int) ((e.y - area.getY()) / (area.getHeight() / (float) rowList.size()));
-    const int col = (int) ((e.x - area.getX()) / (area.getWidth() / (float) v->totalSteps()));
+    const int col = (int) ((e.x - area.getX()) / (area.getWidth() / (float) v->totalSteps())) / kSixteenth * kSixteenth;   // a semicorcheas
     if (! juce::isPositiveAndBelow (row, (int) rowList.size())) return;
 
     // Clic: añade o borra. Clic derecho: nota suave.
@@ -457,6 +593,15 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         auto& g = genreFor (styleBox.getText());
         bpmSlider.setValue (g.bpm, juce::dontSendNotification);
         scaleBox.setSelectedItemIndex (g.minor ? 1 : 0, juce::dontSendNotification);
+        if (RhythmOptions::isGabber (styleBox.getText()))
+        {
+            // En gabber el kick hace de bajo: bajo y pad empiezan apagados (se pueden volver a activar).
+            proc.settings.instruments[(size_t) Instrument::Bass].enabled = false;
+            proc.settings.instruments[(size_t) Instrument::Pad].enabled = false;
+            panel.refresh();
+            proc.statusText = U ("Gabber 90s: bajo y pad apagados porque el kick hace de bajo. Puedes activarlos.");
+            status.setText (proc.statusText, juce::dontSendNotification);
+        }
     };
 
     for (auto* c : std::initializer_list<juce::Component*> {
@@ -523,8 +668,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     refresh();
 
     setResizable (true, true);
-    setResizeLimits (1100, 640, 1900, 1200);
-    setSize (1280, 720);
+    setResizeLimits (1140, 640, 1900, 1200);
+    setSize (1320, 720);
     startTimerHz (30);
 }
 
@@ -759,7 +904,7 @@ void RhythmAIEditor::resized()
     r.removeFromBottom (4);
 
     // Columna izquierda: instrumentos.
-    auto left = r.removeFromLeft (450);
+    auto left = r.removeFromLeft (490);
     panelViewport.setBounds (left);
     panel.setSize (left.getWidth() - (panel.idealHeight() > left.getHeight() ? panelViewport.getScrollBarThickness() : 0), panel.idealHeight());
     r.removeFromLeft (10);

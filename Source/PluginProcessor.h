@@ -74,6 +74,8 @@ public:
     std::atomic<int> midiOutMode { MidiVisible };
     std::atomic<int> viewedInstrument { 0 };
     static juce::StringArray midiOutModeNames();
+    // Canal MIDI de cada instrumento en el modo "por instrumento" (0 = no sale; 1..16).
+    std::array<std::atomic<int>, kNumInstruments> midiChannelFor;
     std::atomic<bool> internalPlay { false };
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
     std::atomic<double> playheadStep { -1.0 };

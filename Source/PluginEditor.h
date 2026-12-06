@@ -125,6 +125,7 @@ private:
     void refreshLiveButtons();
     void showSettings();
     void saveAll();
+    void showMidiChannels();
 
     RhythmAIProcessor& proc;
 
@@ -138,6 +139,7 @@ private:
 
     juce::ToggleButton soundToggle { "Sonido interno" };
     juce::ComboBox midiBox;
+    juce::TextButton channelsButton { "Canales" };
     juce::Label densityL, swingL;
     juce::OwnedArray<juce::TextButton> densityButtons;
     juce::ComboBox swingLiveBox;

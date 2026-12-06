@@ -462,7 +462,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     for (auto* c : std::initializer_list<juce::Component*> {
              &title, &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &styleBox, &barsBox, &rootBox,
              &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
-             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiBox, &densityL, &swingL, &list, &view, &dragArea })
+             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiBox, &channelsButton, &densityL, &swingL, &list, &view, &dragArea })
         addAndMakeVisible (c);
 
     generateButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
@@ -490,9 +490,11 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     midiBox.addItemList (RhythmAIProcessor::midiOutModeNames(), 1);
     midiBox.setSelectedItemIndex (proc.midiOutMode.load(), juce::dontSendNotification);
     midiBox.onChange = [this] { proc.midiOutMode = juce::jmax (0, midiBox.getSelectedItemIndex()); };
+    channelsButton.setTooltip (U ("Elige por qué canal MIDI sale cada instrumento en el modo \"por instrumento\"."));
+    channelsButton.onClick = [this] { showMidiChannels(); };
     midiBox.setTooltip (U ("Para escuchar con otro canal de FL (Serum 2, Sylenth1...): elige aquí el instrumento; sale por el canal MIDI 1 "
                            "y deja de sonar dentro. En FL: engranaje de Rhythm AI > Output port = 1; en el otro canal, Input port = 1. "
-                           "\"Todos\" envía cada instrumento a su canal (batería 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6)."));
+                           "\"Por instrumento\" envía cada uno por su canal MIDI (botón Canales)."));
 
     // Ajustes en vivo: cambian la variación elegida al momento, sin regenerar.
     styleLabel (densityL, U ("Densidad (pestaña)"));
@@ -521,8 +523,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     refresh();
 
     setResizable (true, true);
-    setResizeLimits (1000, 640, 1800, 1200);
-    setSize (1180, 720);
+    setResizeLimits (1100, 640, 1900, 1200);
+    setSize (1280, 720);
     startTimerHz (30);
 }
 
@@ -673,6 +675,33 @@ void RhythmAIEditor::showSettings()
     }), true);
 }
 
+void RhythmAIEditor::showMidiChannels()
+{
+    auto* w = new juce::AlertWindow (U ("Canal MIDI de cada instrumento"),
+        U ("En FL, pon el mismo Output port en Rhythm AI y el mismo Input port en cada plugin que deba sonar.\n"
+           "Después, en cada plugin, elige que escuche solo su canal MIDI (si el plugin lo permite)."),
+        juce::MessageBoxIconType::NoIcon, this);
+    juce::StringArray options { "No sale" };
+    for (int ch = 1; ch <= 16; ++ch) options.add ("Canal " + juce::String (ch));
+    for (auto& info : allInstruments())
+    {
+        w->addComboBox (info.id, options, info.label);
+        if (auto* box = w->getComboBoxComponent (info.id))
+            box->setSelectedItemIndex (proc.midiChannelFor[(size_t) info.type].load(), juce::dontSendNotification);
+    }
+    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
+    {
+        if (result != 1) return;
+        for (auto& info : allInstruments())
+            if (auto* box = w->getComboBoxComponent (info.id))
+                proc.midiChannelFor[(size_t) info.type] = juce::jmax (0, box->getSelectedItemIndex());
+        proc.midiOutMode = RhythmAIProcessor::MidiAll;
+        midiBox.setSelectedItemIndex (RhythmAIProcessor::MidiAll, juce::dontSendNotification);
+    }), true);
+}
+
 void RhythmAIEditor::saveAll()
 {
     if (proc.getSelected() == nullptr) return;
@@ -740,14 +769,16 @@ void RhythmAIEditor::resized()
     r.removeFromTop (8);
 
     auto bottom = r.removeFromBottom (46);
-    dragArea.setBounds (bottom.removeFromRight (230));
+    dragArea.setBounds (bottom.removeFromRight (210));
     bottom.removeFromRight (8);
     playButton.setBounds (bottom.removeFromLeft (85).reduced (0, 8));
     bottom.removeFromLeft (6);
     saveAllButton.setBounds (bottom.removeFromLeft (100).reduced (0, 8));
     bottom.removeFromLeft (6);
-    soundToggle.setBounds (bottom.removeFromLeft (120));
-    midiBox.setBounds (bottom.removeFromLeft (juce::jmin (200, bottom.getWidth())).reduced (0, 10));
+    soundToggle.setBounds (bottom.removeFromLeft (118));
+    midiBox.setBounds (bottom.removeFromLeft (juce::jmin (180, bottom.getWidth())).reduced (0, 10));
+    bottom.removeFromLeft (4);
+    channelsButton.setBounds (bottom.removeFromLeft (juce::jmin (70, bottom.getWidth())).reduced (0, 10));
     r.removeFromBottom (8);
 
     auto tabRow = r.removeFromTop (26);

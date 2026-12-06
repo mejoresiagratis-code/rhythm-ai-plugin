@@ -61,12 +61,14 @@ Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve
 ### Escuchar con otro canal de FL (Serum 2, Sylenth1...)
 El desplegable **MIDI** (abajo) elige qué sale por la salida MIDI del plugin:
 - **pestaña visible** (por defecto) o un instrumento concreto: sale por el canal MIDI 1 y deja de sonar con el sonido interno del plugin.
-- **todos:** cada instrumento por su canal (percusión 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6).
+- **por instrumento:** cada instrumento sale por el canal MIDI que le asignes con el botón **Canales** (por defecto percusión 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6; "No sale" lo deja en el sonido interno). Así el bajo puede ir a Serum 2, el lead a Sylenth1, etc.
 
 En FL Studio:
 1. En Rhythm AI, pulsa el engranaje de la ventana del plugin y en **MIDI > Output port** pon un número, por ejemplo 1.
 2. En el canal con Serum 2 (u otro plugin), engranaje > **MIDI > Input port** con el mismo número.
 3. Pulsa **Escuchar** en Rhythm AI (o reproduce en FL).
+
+Para varios plugins a la vez (modo "por instrumento"), todos usan el mismo Input port, y cada plugin debe escuchar solo su canal MIDI. Si un plugin escucha todos los canales (omni) y no deja elegir, tocará todo: en ese caso usa "pestaña visible" o un instrumento concreto.
 
 Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de sample de FL (Sampler/Audio clip) no tiene puerto MIDI: para eso carga el sample en un plugin como DirectWave o FPC, o mete los dos en Patcher y conecta la salida MIDI de Rhythm AI al otro plugin.
 

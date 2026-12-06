@@ -10,6 +10,7 @@ RhythmAIProcessor::RhythmAIProcessor()
     o.folderName = "RhythmAI";
     o.osxLibrarySubFolder = "Application Support";
     userSettings = std::make_unique<juce::PropertiesFile> (o);
+    for (auto& info : allInstruments()) midiChannelFor[(size_t) info.type] = info.midiChannel;
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
 }
@@ -126,7 +127,7 @@ int RhythmAIProcessor::getLiveSwing() const
 
 juce::StringArray RhythmAIProcessor::midiOutModeNames()
 {
-    juce::StringArray names { "MIDI: apagado", U ("MIDI: pestaña visible"), "MIDI: todos (canal propio)" };
+    juce::StringArray names { "MIDI: apagado", U ("MIDI: pestaña visible"), "MIDI: por instrumento" };
     for (auto& info : allInstruments()) names.add ("MIDI: " + info.label);
     return names;
 }
@@ -348,15 +349,16 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         }
         // Un solo instrumento sale por el canal MIDI 1 (lo que esperan Serum, Sylenth1...) y deja de sonar dentro;
         // con "todos", cada uno va a su canal.
-        const bool toMidi = ! e.external && (midiTarget == -2 || midiTarget == (int) e.type);
+        const int ownChannel = midiChannelFor[(size_t) e.type].load();
+        const bool toMidi = ! e.external && ((midiTarget == -2 && ownChannel > 0) || midiTarget == (int) e.type);
         if (toMidi)
         {
-            const int ch = midiTarget == -2 ? infoFor (e.type).midiChannel : 1;
+            const int ch = midiTarget == -2 ? juce::jlimit (1, 16, ownChannel) : 1;
             const int note = e.type == Instrument::Drums && pb != nullptr ? pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)] : e.note;
             midi.addEvent (e.on ? juce::MidiMessage::noteOn (ch, note, (juce::uint8) juce::jlimit (1, 127, e.velocity))
                                 : juce::MidiMessage::noteOff (ch, note), e.sample);
         }
-        const bool mutedInside = toMidi && midiTarget >= 0;
+        const bool mutedInside = toMidi;   // lo que sale por MIDI ya suena en el otro canal de FL
         if (previewSound && ! mutedInside)
         {
             if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f); }
@@ -383,6 +385,9 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("seleccion", selected);
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("salida_midi", midiOutMode.load());
+    juce::Array<juce::var> chans;
+    for (auto& c : midiChannelFor) chans.add (c.load());
+    root->setProperty ("canales_midi", chans);
 
     juce::MemoryOutputStream out (destData, false);
     out.writeString (juce::JSON::toString (juce::var (root), true));
@@ -396,6 +401,9 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     settings.fromVar (root["ajustes"]);
     previewSound = (bool) root.getProperty ("sonido", true);
+    if (auto* chans = root["canales_midi"].getArray())
+        for (int i = 0; i < juce::jmin (kNumInstruments, chans->size()); ++i)
+            midiChannelFor[(size_t) i] = juce::jlimit (0, 16, (int) (*chans)[i]);
     midiOutMode = juce::jlimit (0, MidiFirstInstrument + kNumInstruments - 1, (int) root.getProperty ("salida_midi", (int) MidiVisible));
 
     variations.clear();

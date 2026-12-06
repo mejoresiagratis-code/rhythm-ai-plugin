@@ -5,6 +5,7 @@
 #include "OllamaGenerator.h"
 #include "DrumSynth.h"
 #include "ToneSynth.h"
+#include "Tweaks.h"
 
 class RhythmAIProcessor : public juce::AudioProcessor,
                           public juce::ChangeBroadcaster
@@ -45,8 +46,14 @@ public:
 
     const std::vector<Variation>& getVariations() const { return variations; }
     int getSelectedIndex() const { return selected; }
-    const Variation* getSelected() const;
+    const Variation* getSelected() const;          // tal como suena (con los ajustes en vivo)
     void select (int index);
+    // Ajustes en vivo sobre la variación elegida (no hace falta regenerar).
+    void setLiveDensity (Instrument, int shift);   // -2..+2
+    void setLiveSwing (int choice);                // -1 = original
+    int getLiveDensity (Instrument) const;
+    int getLiveSwing() const;
+    void settingsChanged() { publishSelected(); }   // p. ej. nota de salida de la percusión
     void toggleNote (Instrument, int step, int pitch, int velocity);   // edición manual
 
     // Para arrastrar al DAW (percusión: un elemento → su .mid en C5; varios → un .mid, una nota por elemento).
@@ -62,7 +69,11 @@ public:
 
     // --- Compartido con el hilo de audio ---
     std::atomic<bool> previewSound { true };
-    std::atomic<bool> sendMidiOut  { true };
+    // Salida MIDI (para que suene con otro canal de FL, p. ej. Serum 2).
+    enum MidiOutMode { MidiOff = 0, MidiVisible = 1, MidiAll = 2, MidiFirstInstrument = 3 };   // 3 + índice = un instrumento
+    std::atomic<int> midiOutMode { MidiVisible };
+    std::atomic<int> viewedInstrument { 0 };
+    static juce::StringArray midiOutModeNames();
     std::atomic<bool> internalPlay { false };
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
     std::atomic<double> playheadStep { -1.0 };
@@ -73,14 +84,21 @@ private:
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
 
-    struct Event { int sample; bool on; Instrument type; int note; int velocity; };
+    struct Event { int sample; bool on; Instrument type; int note; int velocity; bool external = false; };
     void schedule (const Variation&, double ppqStart, double ppqEnd, double samplesPerBeat, int numSamples, std::vector<Event>&);
 
-    std::vector<Variation> variations;
+    std::vector<Variation> variations;     // tal como se generaron (+ ajustes en vivo guardados)
     int selected = -1;
+    Variation selectedView;                // la elegida con los ajustes aplicados
 
+    struct Playback
+    {
+        Variation v;
+        std::array<int, 128> drumOut {};   // nota interna de percusión → nota de salida (C5 si va sola)
+    };
     juce::SpinLock activeLock;
-    std::shared_ptr<const Variation> active;
+    std::shared_ptr<const Playback> active;
+    int lastMidiTarget = -100;
 
     OllamaGenerator ollama;
     DrumSynth drumSynth;

@@ -51,8 +51,24 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
 ### Guardar todo
 **Guardar todo** escribe un .mid por instrumento (la percusión según las reglas de arriba) en la carpeta que elijas.
 
-### Salida MIDI
-Con **Salida MIDI** activada, el plugin envía las notas mientras suena: percusión por el canal 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5 y synth 6. Sirve para tocar otros plugins de FL en directo o grabar las notas.
+### Ajustes en vivo (densidad y swing)
+Encima de la rejilla, sin volver a generar:
+- **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
+- **Swing en vivo:** Original, Recto, 8 %, 16 %, 25 %, 33 % o 50 % para toda la variación.
+
+Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve a lo generado. Cada variación recuerda sus ajustes.
+
+### Escuchar con otro canal de FL (Serum 2, Sylenth1...)
+El desplegable **MIDI** (abajo) elige qué sale por la salida MIDI del plugin:
+- **pestaña visible** (por defecto) o un instrumento concreto: sale por el canal MIDI 1 y deja de sonar con el sonido interno del plugin.
+- **todos:** cada instrumento por su canal (percusión 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6).
+
+En FL Studio:
+1. En Rhythm AI, pulsa el engranaje de la ventana del plugin y en **MIDI > Output port** pon un número, por ejemplo 1.
+2. En el canal con Serum 2 (u otro plugin), engranaje > **MIDI > Input port** con el mismo número.
+3. Pulsa **Escuchar** en Rhythm AI (o reproduce en FL).
+
+Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de sample de FL (Sampler/Audio clip) no tiene puerto MIDI: para eso carga el sample en un plugin como DirectWave o FPC, o mete los dos en Patcher y conecta la salida MIDI de Rhythm AI al otro plugin.
 
 ## Estructura del código
 

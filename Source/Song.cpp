@@ -95,6 +95,10 @@ juce::var Variation::toVar() const
         pistas->setProperty (infoFor (t.type).id, notes);
     }
     o->setProperty ("pistas", juce::var (pistas));
+    juce::Array<juce::var> dens;
+    for (auto d : liveDensity) dens.add (d);
+    o->setProperty ("vivo_densidad", dens);
+    o->setProperty ("vivo_swing", liveSwing);
     return juce::var (o);
 }
 
@@ -120,6 +124,10 @@ Variation Variation::fromVar (const juce::var& v)
                         t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
             r.tracks.push_back (std::move (t));
         }
+    if (auto* dens = v["vivo_densidad"].getArray())
+        for (int i = 0; i < juce::jmin (kNumInstruments, dens->size()); ++i)
+            r.liveDensity[(size_t) i] = juce::jlimit (-2, 2, (int) (*dens)[i]);
+    r.liveSwing = (int) v.getProperty ("vivo_swing", -1);
     return r;
 }
 

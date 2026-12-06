@@ -180,6 +180,7 @@ void PieceStrip::store()
     c.density = (float) density.getValue() / 100.0f;
     c.pattern = juce::jmax (0, pattern.getSelectedItemIndex());
     c.note = note.getSelectedId() <= 1 ? -1 : note.getSelectedId() - 2;
+    proc.settingsChanged();
     refresh();
 }
 
@@ -461,7 +462,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     for (auto* c : std::initializer_list<juce::Component*> {
              &title, &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &styleBox, &barsBox, &rootBox,
              &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
-             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiToggle, &list, &view, &dragArea })
+             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiBox, &densityL, &swingL, &list, &view, &dragArea })
         addAndMakeVisible (c);
 
     generateButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
@@ -484,10 +485,33 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     soloButton.onClick = [this] { proc.soloInstrument = soloButton.getToggleState() ? (int) view.getInstrument() : -1; };
 
     soundToggle.setToggleState (proc.previewSound, juce::dontSendNotification);
-    midiToggle.setToggleState (proc.sendMidiOut, juce::dontSendNotification);
     soundToggle.onClick = [this] { proc.previewSound = soundToggle.getToggleState(); };
-    midiToggle.onClick = [this] { proc.sendMidiOut = midiToggle.getToggleState(); };
-    midiToggle.setTooltip (U ("Envía las notas por la salida MIDI (batería canal 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6)."));
+
+    midiBox.addItemList (RhythmAIProcessor::midiOutModeNames(), 1);
+    midiBox.setSelectedItemIndex (proc.midiOutMode.load(), juce::dontSendNotification);
+    midiBox.onChange = [this] { proc.midiOutMode = juce::jmax (0, midiBox.getSelectedItemIndex()); };
+    midiBox.setTooltip (U ("Para escuchar con otro canal de FL (Serum 2, Sylenth1...): elige aquí el instrumento; sale por el canal MIDI 1 "
+                           "y deja de sonar dentro. En FL: engranaje de Rhythm AI > Output port = 1; en el otro canal, Input port = 1. "
+                           "\"Todos\" envía cada instrumento a su canal (batería 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6)."));
+
+    // Ajustes en vivo: cambian la variación elegida al momento, sin regenerar.
+    styleLabel (densityL, U ("Densidad (pestaña)"));
+    styleLabel (swingL, "Swing en vivo");
+    const auto& dl = LiveTweaks::densityLabels();
+    for (int i = 0; i < dl.size(); ++i)
+    {
+        auto* b = densityButtons.add (new juce::TextButton (dl[i]));
+        b->setRadioGroupId (2001);
+        b->setClickingTogglesState (true);
+        b->setColour (juce::TextButton::buttonOnColourId, Palette::accent.withAlpha (0.6f));
+        b->setTooltip (U ("Quita o añade notas al instrumento de la pestaña, al momento. \"Original\" lo deja como se generó."));
+        b->onClick = [this, i] { if (densityButtons[i]->getToggleState()) proc.setLiveDensity (view.getInstrument(), i - 2); };
+        addAndMakeVisible (b);
+    }
+    swingLiveBox.addItemList (LiveTweaks::swingLabels(), 1);
+    swingLiveBox.setTooltip (U ("Swing de toda la variación, al momento. \"Original\" usa el que se generó."));
+    swingLiveBox.onChange = [this] { proc.setLiveSwing (juce::jmax (0, swingLiveBox.getSelectedItemIndex()) - 1); };
+    addAndMakeVisible (swingLiveBox);
 
     list.setRowHeight (40);
     list.setColour (juce::ListBox::backgroundColourId, Palette::panel);
@@ -558,6 +582,8 @@ void RhythmAIEditor::rebuildTabs()
         b->onClick = [this, type]
         {
             view.setInstrument (type);
+            proc.viewedInstrument = (int) type;
+            refreshLiveButtons();
             if (soloButton.getToggleState()) proc.soloInstrument = (int) type;
             dragArea.repaint();
         };
@@ -573,9 +599,24 @@ void RhythmAIEditor::refresh()
     status.setText (proc.statusText, juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     rebuildTabs();
+    proc.viewedInstrument = (int) view.getInstrument();
+    refreshLiveButtons();
     view.repaint();
     list.repaint();
     dragArea.repaint();
+}
+
+void RhythmAIEditor::refreshLiveButtons()
+{
+    const bool has = proc.getSelected() != nullptr;
+    const int d = proc.getLiveDensity (view.getInstrument()) + 2;
+    for (int i = 0; i < densityButtons.size(); ++i)
+    {
+        densityButtons[i]->setToggleState (i == d, juce::dontSendNotification);
+        densityButtons[i]->setEnabled (has);
+    }
+    swingLiveBox.setSelectedItemIndex (proc.getLiveSwing() + 1, juce::dontSendNotification);
+    swingLiveBox.setEnabled (has);
 }
 
 void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*) { refresh(); }
@@ -706,13 +747,21 @@ void RhythmAIEditor::resized()
     saveAllButton.setBounds (bottom.removeFromLeft (100).reduced (0, 8));
     bottom.removeFromLeft (6);
     soundToggle.setBounds (bottom.removeFromLeft (120));
-    midiToggle.setBounds (bottom.removeFromLeft (115));
+    midiBox.setBounds (bottom.removeFromLeft (juce::jmin (200, bottom.getWidth())).reduced (0, 10));
     r.removeFromBottom (8);
 
     auto tabRow = r.removeFromTop (26);
     soloButton.setBounds (tabRow.removeFromRight (56));
     tabRow.removeFromRight (8);
     for (auto* b : tabs) { b->setBounds (tabRow.removeFromLeft (80)); tabRow.removeFromLeft (3); }
+    r.removeFromTop (4);
+
+    auto liveRow = r.removeFromTop (24);
+    densityL.setBounds (liveRow.removeFromLeft (104));
+    for (auto* b : densityButtons) { b->setBounds (liveRow.removeFromLeft (70)); liveRow.removeFromLeft (2); }
+    liveRow.removeFromLeft (12);
+    swingL.setBounds (liveRow.removeFromLeft (84));
+    swingLiveBox.setBounds (liveRow.removeFromLeft (juce::jmin (110, liveRow.getWidth())));
     r.removeFromTop (4);
     view.setBounds (r);
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <array>
 #include "Text.h"
 
 // ============================================================================
@@ -84,6 +85,10 @@ struct Variation
     float swing = 0.0f;         // 0..0.5 de paso, retrasa las semicorcheas impares
     juce::String key, chords;   // texto informativo: "La menor", "Am F C G"
     std::vector<Track> tracks;
+
+    // Ajustes en vivo (no destructivos): se aplican sobre las notas originales al escuchar y al exportar.
+    std::array<int, kNumInstruments> liveDensity {};   // -2..+2 por instrumento (0 = original)
+    int liveSwing = -1;                                 // índice en LiveTweaks::swingValues(); -1 = original
 
     int totalSteps() const { return bars * kStepsPerBar; }
     double lengthInBeats() const { return bars * 4.0; }

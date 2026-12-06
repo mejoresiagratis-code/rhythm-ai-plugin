@@ -5,6 +5,7 @@
 #include <juce_events/juce_events.h>
 #include "../Source/Generator.h"
 #include "../Source/OllamaGenerator.h"
+#include "../Source/Tweaks.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -78,6 +79,26 @@ int main (int argc, char** argv)
                 }
                 auto v = RuleGenerator::generateVariation (s, count, rng, nullptr);
                 checkVariation (v, s, style + "/" + Theory::scales()[(size_t) scale].name + "/" + juce::String (opt));
+
+                // Ajustes en vivo: siguen en escala y rango; menos/más notas; "Original" no cambia nada.
+                for (int shift = -2; shift <= 2; ++shift)
+                {
+                    Variation tv = v;
+                    tv.liveDensity.fill (shift);
+                    tv.liveSwing = (shift + 2) % 7 - 1;
+                    auto applied = LiveTweaks::apply (tv);
+                    checkVariation (applied, s, style + U (" densidad ") + juce::String (shift));
+                    for (auto& t : v.tracks)
+                    {
+                        const auto before = t.notes.size();
+                        const auto after = applied.find (t.type)->notes.size();
+                        if (shift == 0) CHECK (after == before, "densidad 0 cambia notas");
+                        if (shift < 0) CHECK (after <= before && (before == 0 || after >= 1), U ("densidad baja ") << infoFor (t.type).id);
+                        if (shift > 0) CHECK (after >= before, U ("densidad alta ") << infoFor (t.type).id);
+                    }
+                    if (tv.liveSwing >= 0) CHECK (applied.swing == LiveTweaks::swingValues()[(size_t) tv.liveSwing], "swing en vivo");
+                    CHECK (Variation::fromVar (tv.toVar()).liveDensity == tv.liveDensity, "guardar densidad en vivo");
+                }
                 ++count;
             }
     std::cout << "Variaciones por reglas comprobadas: " << count << std::endl;

@@ -122,6 +122,7 @@ private:
     void loadGlobals();
     void refresh();
     void rebuildTabs();
+    void refreshLiveButtons();
     void showSettings();
     void saveAll();
 
@@ -135,7 +136,11 @@ private:
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
                      playButton { "Escuchar" }, soloButton { "Solo" };
 
-    juce::ToggleButton soundToggle { "Sonido interno" }, midiToggle { "Salida MIDI" };
+    juce::ToggleButton soundToggle { "Sonido interno" };
+    juce::ComboBox midiBox;
+    juce::Label densityL, swingL;
+    juce::OwnedArray<juce::TextButton> densityButtons;
+    juce::ComboBox swingLiveBox;
     InstrumentPanel panel { proc };
     juce::Viewport panelViewport;
     juce::OwnedArray<juce::TextButton> tabs;

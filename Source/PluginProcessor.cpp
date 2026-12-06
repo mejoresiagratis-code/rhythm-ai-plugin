@@ -95,7 +95,40 @@ void RhythmAIProcessor::addVariation (Variation v)
 
 const Variation* RhythmAIProcessor::getSelected() const
 {
-    return juce::isPositiveAndBelow (selected, (int) variations.size()) ? &variations[(size_t) selected] : nullptr;
+    return juce::isPositiveAndBelow (selected, (int) variations.size()) ? &selectedView : nullptr;
+}
+
+void RhythmAIProcessor::setLiveDensity (Instrument type, int shift)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    variations[(size_t) selected].liveDensity[(size_t) type] = juce::jlimit (-2, 2, shift);
+    publishSelected();
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::setLiveSwing (int choice)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    variations[(size_t) selected].liveSwing = juce::jlimit (-1, (int) LiveTweaks::swingValues().size() - 1, choice);
+    publishSelected();
+    sendChangeMessage();
+}
+
+int RhythmAIProcessor::getLiveDensity (Instrument type) const
+{
+    return juce::isPositiveAndBelow (selected, (int) variations.size()) ? variations[(size_t) selected].liveDensity[(size_t) type] : 0;
+}
+
+int RhythmAIProcessor::getLiveSwing() const
+{
+    return juce::isPositiveAndBelow (selected, (int) variations.size()) ? variations[(size_t) selected].liveSwing : -1;
+}
+
+juce::StringArray RhythmAIProcessor::midiOutModeNames()
+{
+    juce::StringArray names { "MIDI: apagado", U ("MIDI: pestaña visible"), "MIDI: todos (canal propio)" };
+    for (auto& info : allInstruments()) names.add ("MIDI: " + info.label);
+    return names;
 }
 
 void RhythmAIProcessor::select (int index)
@@ -109,6 +142,14 @@ void RhythmAIProcessor::toggleNote (Instrument type, int step, int pitch, int ve
 {
     if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
     auto& v = variations[(size_t) selected];
+    // Editar a mano fija la densidad en vivo: se parte de lo que se está viendo.
+    bool hasDensity = false;
+    for (auto d : v.liveDensity) hasDensity |= d != 0;
+    if (hasDensity)
+    {
+        v.tracks = LiveTweaks::apply (v).tracks;
+        v.liveDensity.fill (0);
+    }
     auto* t = v.find (type);
     if (t == nullptr || ! juce::isPositiveAndBelow (step, v.totalSteps())) return;
 
@@ -122,8 +163,24 @@ void RhythmAIProcessor::toggleNote (Instrument type, int step, int pitch, int ve
 
 void RhythmAIProcessor::publishSelected()
 {
-    std::shared_ptr<const Variation> copy;
-    if (auto* v = getSelected()) copy = std::make_shared<const Variation> (*v);
+    std::shared_ptr<const Playback> copy;
+    if (juce::isPositiveAndBelow (selected, (int) variations.size()))
+    {
+        selectedView = LiveTweaks::apply (variations[(size_t) selected]);
+        auto pb = std::make_shared<Playback>();
+        pb->v = selectedView;
+        for (int n = 0; n < 128; ++n) pb->drumOut[(size_t) n] = n;
+        if (auto* drums = selectedView.find (Instrument::Drums))
+        {
+            juce::String suffix, label;
+            auto mapped = settings.percussionForExport (*drums, suffix, label);
+            for (size_t i = 0; i < drums->notes.size() && i < mapped.notes.size(); ++i)
+                pb->drumOut[(size_t) juce::jlimit (0, 127, drums->notes[i].pitch)] = mapped.notes[i].pitch;
+        }
+        copy = std::move (pb);
+    }
+    else
+        selectedView = {};
     const juce::SpinLock::ScopedLockType sl (activeLock);
     active = std::move (copy);
 }
@@ -223,7 +280,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     for (const auto m : midi)
     {
         auto msg = m.getMessage();
-        if (msg.isNoteOn()) events.push_back ({ m.samplePosition, true, Instrument::Drums, msg.getNoteNumber(), msg.getVelocity() });
+        if (msg.isNoteOn()) events.push_back ({ m.samplePosition, true, Instrument::Drums, msg.getNoteNumber(), msg.getVelocity(), true });
     }
     midi.clear();
 
@@ -240,10 +297,23 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     const bool playing = hostPlaying || internalPlay;
     if (! hostPlaying) ppq = internalPpq;
 
-    std::shared_ptr<const Variation> v;
+    std::shared_ptr<const Playback> pb;
     {
         const juce::SpinLock::ScopedTryLockType sl (activeLock);
-        if (sl.isLocked()) v = active;
+        if (sl.isLocked()) pb = active;
+    }
+    const Variation* v = pb != nullptr ? &pb->v : nullptr;
+
+    // A qué instrumento va la salida MIDI: -1 = ninguno, -2 = todos (cada uno en su canal).
+    const int mode = midiOutMode.load();
+    const int midiTarget = mode == MidiOff ? -1
+                         : mode == MidiAll ? -2
+                         : mode == MidiVisible ? viewedInstrument.load()
+                         : mode - MidiFirstInstrument;
+    if (midiTarget != lastMidiTarget)
+    {
+        for (int ch = 1; ch <= 16; ++ch) midi.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
+        lastMidiTarget = midiTarget;
     }
 
     const double samplesPerBeat = sampleRate * 60.0 / juce::jmax (20.0, bpm);
@@ -276,11 +346,18 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             toneSynth.render (buffer, cursor, e.sample - cursor);
             cursor = e.sample;
         }
-        const int ch = infoFor (e.type).midiChannel;
-        if (sendMidiOut)
-            midi.addEvent (e.on ? juce::MidiMessage::noteOn (ch, e.note, (juce::uint8) juce::jlimit (1, 127, e.velocity))
-                                : juce::MidiMessage::noteOff (ch, e.note), e.sample);
-        if (previewSound)
+        // Un solo instrumento sale por el canal MIDI 1 (lo que esperan Serum, Sylenth1...) y deja de sonar dentro;
+        // con "todos", cada uno va a su canal.
+        const bool toMidi = ! e.external && (midiTarget == -2 || midiTarget == (int) e.type);
+        if (toMidi)
+        {
+            const int ch = midiTarget == -2 ? infoFor (e.type).midiChannel : 1;
+            const int note = e.type == Instrument::Drums && pb != nullptr ? pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)] : e.note;
+            midi.addEvent (e.on ? juce::MidiMessage::noteOn (ch, note, (juce::uint8) juce::jlimit (1, 127, e.velocity))
+                                : juce::MidiMessage::noteOff (ch, note), e.sample);
+        }
+        const bool mutedInside = toMidi && midiTarget >= 0;
+        if (previewSound && ! mutedInside)
         {
             if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f); }
             else if (e.on) toneSynth.noteOn (e.type, e.note, e.velocity / 127.0f);
@@ -305,7 +382,7 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("variaciones", arr);
     root->setProperty ("seleccion", selected);
     root->setProperty ("sonido", previewSound.load());
-    root->setProperty ("midi", sendMidiOut.load());
+    root->setProperty ("salida_midi", midiOutMode.load());
 
     juce::MemoryOutputStream out (destData, false);
     out.writeString (juce::JSON::toString (juce::var (root), true));
@@ -319,7 +396,7 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     settings.fromVar (root["ajustes"]);
     previewSound = (bool) root.getProperty ("sonido", true);
-    sendMidiOut = (bool) root.getProperty ("midi", true);
+    midiOutMode = juce::jlimit (0, MidiFirstInstrument + kNumInstruments - 1, (int) root.getProperty ("salida_midi", (int) MidiVisible));
 
     variations.clear();
     if (auto* arr = root["variaciones"].getArray())

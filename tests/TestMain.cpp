@@ -1,0 +1,223 @@
+// Pruebas de consola: generan variaciones con todos los instrumentos y estilos,
+// comprueban que las notas son válidas y prueban el parser de respuestas de Ollama.
+#include <juce_core/juce_core.h>
+#include <set>
+#include <juce_events/juce_events.h>
+#include "../Source/Generator.h"
+#include "../Source/OllamaGenerator.h"
+
+static int failures = 0;
+#define CHECK(cond, msg) do { if (! (cond)) { ++failures; std::cout << "FALLO: " << msg << std::endl; } } while (0)
+
+static void checkVariation (const Variation& v, const SongSettings& s, const juce::String& ctx)
+{
+    CHECK (! v.tracks.empty(), ctx << " sin pistas");
+    for (auto& t : v.tracks)
+    {
+        auto [lo, hi] = s.rangeFor (t.type);
+        CHECK (! t.notes.empty() || t.type == Instrument::Synth, ctx << U (" pista vacía ") << infoFor (t.type).id);
+        for (auto& n : t.notes)
+        {
+            CHECK (n.step >= 0 && n.step < v.totalSteps(), ctx << " paso fuera " << n.step);
+            CHECK (n.step + n.length <= v.totalSteps(), ctx << " nota demasiado larga");
+            CHECK (n.velocity >= 1 && n.velocity <= 127, ctx << " velocity " << n.velocity);
+            if (t.type != Instrument::Drums)
+            {
+                CHECK (s.key.contains (n.pitch), ctx << " " << infoFor (t.type).id << " fuera de escala " << n.pitch);
+                CHECK (n.pitch >= lo && n.pitch <= hi, ctx << " " << infoFor (t.type).id << " fuera de rango " << n.pitch);
+            }
+        }
+    }
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    juce::Random rng (42);
+    auto outDir = juce::File (argc > 1 ? argv[1] : "/tmp/rhythmai-test");
+    outDir.createDirectory();
+
+    // 1. Progresiones.
+    CHECK (Theory::parse ("Am F C G", 2).size() == 4, "parse Am F C G");
+    CHECK (Theory::parse ("Lam Fa Do Sol", 2).size() == 4, U ("parse en español"));
+    CHECK (Theory::parse ("Cmaj7 Dm7 G7", 4).size() == 3, U ("parse séptimas"));
+    CHECK (Theory::parse ("hola", 2).empty(), U ("parse inválido"));
+    auto p = Theory::parse ("Am F C G", 2);
+    CHECK (p[1].root == 5 && p[1].start == 8 && p[1].length == 8, "tiempos de acordes");
+
+    // 2. Todos los estilos, escalas y opciones con todos los instrumentos.
+    int count = 0;
+    for (auto& style : availableStyles())
+        for (int scale = 0; scale < (int) Theory::scales().size(); ++scale)
+            for (int opt = 0; opt < 3; ++opt)
+            {
+                SongSettings s;
+                s.style = style;
+                s.key.scale = scale;
+                s.key.root = rng.nextInt (12);
+                s.bars = (int[]) { 1, 2, 4, 8 } [rng.nextInt (4)];
+                for (auto& pc : s.pieces) { pc.enabled = rng.nextFloat() < 0.7f; pc.density = rng.nextFloat(); pc.pattern = rng.nextInt (3); }
+                s.pieces[0].enabled = true;
+                for (auto& c : s.instruments)
+                {
+                    c.enabled = true;
+                    c.optionA = opt % 2 + (opt == 2 ? 1 : 0);
+                    c.optionB = opt;
+                    c.toggle = opt != 1;
+                    c.density = rng.nextFloat();
+                    c.octave = rng.nextInt (3) - 1;
+                }
+                // Recorta opciones al número que admite cada instrumento.
+                for (auto& info : allInstruments())
+                {
+                    auto& c = s.instruments[(size_t) info.type];
+                    c.optionA = juce::jmin (c.optionA, info.optionA.size() - 1);
+                    c.optionB = juce::jmin (c.optionB, info.optionB.size() - 1);
+                }
+                auto v = RuleGenerator::generateVariation (s, count, rng, nullptr);
+                checkVariation (v, s, style + "/" + Theory::scales()[(size_t) scale].name + "/" + juce::String (opt));
+                ++count;
+            }
+    std::cout << "Variaciones por reglas comprobadas: " << count << std::endl;
+
+    // 3. Exporta un ejemplo completo a .mid (uno por instrumento y batería por piezas).
+    {
+        SongSettings s;
+        s.style = "Boom Bap";
+        for (auto& c : s.instruments) c.enabled = true;
+        for (auto id : { "clap", "open_hat", "cymbal", "riser" }) s.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor (id))].enabled = true;
+        auto v = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        v.name = "Ejemplo reglas";
+        for (auto& t : v.tracks)
+        {
+            if (t.type == Instrument::Drums)
+            {
+                juce::String suffix, label;
+                auto perc = s.percussionForExport (t, suffix, label);
+                CHECK (suffix == "percusion", "varios elementos van juntos");
+                std::set<int> notes;
+                for (auto& n : perc.notes) notes.insert (n.pitch);
+                std::set<int> source;
+                for (auto& n : t.notes) source.insert (n.pitch);
+                CHECK (notes.size() == source.size() && notes.size() >= 4, "cada elemento en una nota distinta: " << (int) notes.size());
+                bool riserLong = false;
+                for (auto& n : t.notes) if (n.pitch == DrumMap::kRiserNote && n.length >= 16) riserLong = true;
+                CHECK (riserLong, "riser largo");
+                MidiExport::write (v, perc, 90.0, outDir.getChildFile (MidiExport::fileNameFor (v, suffix)));
+                std::cout << "  " << label << std::endl;
+                continue;
+            }
+            CHECK (MidiExport::write (v, t, 90.0, outDir.getChildFile (MidiExport::fileNameFor (v, t))), "escribir mid");
+        }
+
+        // Un solo elemento: su propio .mid con todas las notas en C5.
+        SongSettings solo;
+        for (auto& pc : solo.pieces) pc.enabled = false;
+        solo.pieces[0].enabled = true;
+        auto vs = RuleGenerator::generateVariation (solo, 0, rng, nullptr);
+        vs.name = "Ejemplo kick solo";
+        juce::String suffix, label;
+        auto perc = solo.percussionForExport (*vs.find (Instrument::Drums), suffix, label);
+        CHECK (suffix == "kick", "kick solo va en su archivo");
+        for (auto& n : perc.notes) CHECK (n.pitch == 60, "kick solo en C5");
+        MidiExport::write (vs, perc, 90.0, outDir.getChildFile (MidiExport::fileNameFor (vs, suffix)));
+        std::cout << "  " << label << std::endl;
+    }
+
+    // 3b. El género guía a los instrumentos: house -> bajo a contratiempo; techno -> bajo rodante.
+    {
+        SongSettings s;
+        s.style = "House";
+        auto v = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        int offbeat = 0, total = 0;
+        for (auto& n : v.find (Instrument::Bass)->notes) { ++total; offbeat += (n.step % 4 == 2) ? 1 : 0; }
+        CHECK (total > 0 && offbeat * 2 >= total, "house: bajo a contratiempo " << offbeat << "/" << total);
+        s.style = "Techno";
+        auto vt = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        CHECK (vt.find (Instrument::Bass)->notes.size() > v.find (Instrument::Bass)->notes.size(), "techno: bajo rodante con más notas");
+        CHECK (genreFor ("trap").bpm == 140 && genreFor ("boom bap").name == "Boom Bap", "perfiles de género");
+        v.name = "Ejemplo house";
+        MidiExport::write (v, *v.find (Instrument::Bass), 124.0, outDir.getChildFile (MidiExport::fileNameFor (v, *v.find (Instrument::Bass))));
+        juce::FileInputStream in (outDir.getChildFile (MidiExport::fileNameFor (v, *v.find (Instrument::Bass))));
+        juce::MidiFile mf;
+        CHECK (mf.readFrom (in) && mf.getNumTracks() == 1, "leer mid del bajo");
+        std::cout << "Ejemplo: " << v.key << " | " << v.chords << std::endl;
+        for (auto& t : v.tracks) std::cout << "  " << infoFor (t.type).label << ": " << t.notes.size() << " notas" << std::endl;
+    }
+
+    // 4. Bloqueo: un instrumento fijado se conserva al regenerar.
+    {
+        SongSettings s;
+        auto first = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        s.instruments[(size_t) Instrument::Bass].locked = true;
+        auto second = RuleGenerator::generateVariation (s, 1, rng, &first);
+        CHECK (second.find (Instrument::Bass)->notes.size() == first.find (Instrument::Bass)->notes.size(), "bajo fijado");
+    }
+
+    // 5. Parser de Ollama con una respuesta con errores típicos de un modelo pequeño.
+    {
+        SongSettings s;     // La menor
+        s.instruments[(size_t) Instrument::Lead].enabled = true;
+        juce::Random r2;
+        auto prog = Theory::parse ("Am F C G", 2);
+        std::vector<Instrument> wanted { Instrument::Drums, Instrument::Bass, Instrument::Chords, Instrument::Lead };
+
+        auto body = OllamaGenerator::buildRequestBody (s, prog, "qwen2.5:3b", wanted);
+        auto parsed = juce::JSON::parse (body);
+        CHECK (parsed["format"]["properties"]["pistas"]["required"].size() == 4, "esquema con 4 pistas");
+        CHECK (parsed["messages"][1]["content"].toString().contains (genreFor (s.style).hint), "la IA recibe el género");
+        outDir.getChildFile ("peticion_ollama.json").replaceWithText (body);
+
+        juce::String content = R"({"nombre":"Noche 90","descripcion":"Boom bap oscuro",
+            "pistas":{"bateria":{"kick":"X.....x...x.....|X.....x.x.......","snare":"....X.......X..g|....X..g....X...","hat":"x.x.x.x.x.x.x...x.x.x.x.x.x.x.x.","cowbell":"X..."},
+            "bajo":[[0,3,33,100],[3,1,34,70],[6,2,45,85],[40,2,33,90],[8,3,10,100]],
+            "acordes":[[0,8,57,80],[0,8,60,80],[0,8,64,80],[8,8,53,80],[8,8,57,80],[8,8,61,80]],
+            "lead":[[0,2,76,95],[2,2,75,80],[4,4,72,200],[30,10,72,90]]}})";
+        auto* msg = new juce::DynamicObject();
+        msg->setProperty ("content", content);
+        auto* resp = new juce::DynamicObject();
+        resp->setProperty ("message", juce::var (msg));
+
+        Variation v;
+        v.bars = 2;
+        juce::String err;
+        CHECK (OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (resp)), s, prog, wanted, v, err), "parse ollama: " << err);
+        CHECK (v.name == "Noche 90", "nombre");
+        CHECK (v.find (Instrument::Drums) && v.find (Instrument::Drums)->notes.size() == 27, U ("27 golpes de batería, hay ")
+               << (v.find (Instrument::Drums) ? (int) v.find (Instrument::Drums)->notes.size() : -1));
+        CHECK (v.find (Instrument::Bass) && v.find (Instrument::Bass)->notes.size() == 4, "bajo: descarta el paso 40");
+        checkVariation (v, s, "ollama");
+        for (auto& n : v.find (Instrument::Lead)->notes) CHECK (n.velocity <= 127 && n.step + n.length <= 32, "lead corregido");
+
+        juce::String err2;
+        Variation v2;
+        CHECK (! OllamaGenerator::parseVariation (R"({"error":"model 'x' not found"})", s, prog, wanted, v2, err2) && err2.contains ("not found"), "error de Ollama");
+    }
+
+    // 6. Llamada real por HTTP a un Ollama (o a un servidor de pruebas) si se pasa la dirección.
+    if (argc > 2)
+    {
+        SongSettings s;
+        s.variations = 2;
+        s.instruments[(size_t) Instrument::Pluck].enabled = true;
+        OllamaGenerator gen;
+        std::vector<Variation> got;
+        juce::String finalStatus;
+        bool done = false;
+        gen.start (s, "qwen2.5:3b", argv[2], {}, [&] (Variation v, int) { got.push_back (v); },
+                   [&] (juce::String st, bool finished) { std::cout << "  estado: " << st << std::endl; if (finished) { finalStatus = st; done = true; } });
+        for (int i = 0; i < 600 && ! done; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        CHECK (done, U ("la generación terminó"));
+        CHECK (got.size() == 2, "2 variaciones recibidas, hay " << (int) got.size());
+        for (auto& v : got)
+        {
+            checkVariation (v, s, "http");
+            int ai = 0;
+            for (auto& t : v.tracks) ai += t.fromAI ? 1 : 0;
+            std::cout << "  " << v.name << ": " << v.tracks.size() << " pistas, " << ai << " de la IA" << std::endl;
+        }
+    }
+
+    std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;
+    return failures == 0 ? 0 : 1;
+}

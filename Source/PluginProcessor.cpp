@@ -1,0 +1,333 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+RhythmAIProcessor::RhythmAIProcessor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+{
+    juce::PropertiesFile::Options o;
+    o.applicationName = "RhythmAI";
+    o.filenameSuffix = ".settings";
+    o.folderName = "RhythmAI";
+    o.osxLibrarySubFolder = "Application Support";
+    userSettings = std::make_unique<juce::PropertiesFile> (o);
+
+    generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
+}
+
+bool RhythmAIProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    auto out = layouts.getMainOutputChannelSet();
+    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+}
+
+void RhythmAIProcessor::prepareToPlay (double sr, int)
+{
+    sampleRate = sr;
+    drumSynth.prepare (sr);
+    toneSynth.prepare (sr);
+}
+
+// ----------------------------------------------------------------------------- Ajustes de usuario
+
+juce::String RhythmAIProcessor::getOllamaModel() const { return userSettings->getValue ("ollamaModel", OllamaGenerator::defaultModel()); }
+void RhythmAIProcessor::setOllamaModel (const juce::String& m) { userSettings->setValue ("ollamaModel", m.trim()); userSettings->saveIfNeeded(); }
+juce::String RhythmAIProcessor::getOllamaHost() const { return userSettings->getValue ("ollamaHost", OllamaGenerator::defaultHost()); }
+void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->setValue ("ollamaHost", h.trim()); userSettings->saveIfNeeded(); }
+
+// ----------------------------------------------------------------------------- Generación
+
+void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
+{
+    variations.clear();
+    for (int i = 0; i < juce::jlimit (1, 8, settings.variations); ++i)
+        variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr));
+    selected = variations.empty() ? -1 : 0;
+    statusText = status;
+    publishSelected();
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::generate (bool useAI)
+{
+    std::optional<Variation> locked;
+    if (auto* v = getSelected()) locked = *v;
+
+    bool anyEnabled = false;
+    for (auto& info : allInstruments()) anyEnabled |= RuleGenerator::isEnabled (settings, info.type);
+    if (! anyEnabled)
+    {
+        statusText = "Activa al menos un instrumento.";
+        sendChangeMessage();
+        return;
+    }
+
+    if (! useAI)
+    {
+        generateWithRules (locked, "Generado con el motor de reglas.");
+        return;
+    }
+
+    variations.clear();
+    selected = -1;
+    publishSelected();
+
+    ollama.start (settings, getOllamaModel(), getOllamaHost(), locked,
+        [this] (Variation v, int) { addVariation (std::move (v)); },
+        [this, locked] (juce::String status, bool finished)
+        {
+            if (finished && variations.empty())
+                generateWithRules (locked, status);
+            else
+            {
+                statusText = status;
+                sendChangeMessage();
+            }
+        });
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::addVariation (Variation v)
+{
+    variations.push_back (std::move (v));
+    if (selected < 0) { selected = 0; publishSelected(); }
+    sendChangeMessage();
+}
+
+const Variation* RhythmAIProcessor::getSelected() const
+{
+    return juce::isPositiveAndBelow (selected, (int) variations.size()) ? &variations[(size_t) selected] : nullptr;
+}
+
+void RhythmAIProcessor::select (int index)
+{
+    selected = juce::isPositiveAndBelow (index, (int) variations.size()) ? index : -1;
+    publishSelected();
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::toggleNote (Instrument type, int step, int pitch, int velocity)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    auto& v = variations[(size_t) selected];
+    auto* t = v.find (type);
+    if (t == nullptr || ! juce::isPositiveAndBelow (step, v.totalSteps())) return;
+
+    // Si ya hay una nota que cubre esa casilla, se borra; si no, se añade.
+    auto it = std::find_if (t->notes.begin(), t->notes.end(), [&] (const Note& n)
+                            { return n.pitch == pitch && step >= n.step && step < n.step + n.length; });
+    if (it != t->notes.end()) t->notes.erase (it);
+    else t->notes.push_back ({ step, type == Instrument::Drums ? 1 : 2, pitch, velocity });
+    publishSelected();
+}
+
+void RhythmAIProcessor::publishSelected()
+{
+    std::shared_ptr<const Variation> copy;
+    if (auto* v = getSelected()) copy = std::make_shared<const Variation> (*v);
+    const juce::SpinLock::ScopedLockType sl (activeLock);
+    active = std::move (copy);
+}
+
+double RhythmAIProcessor::getExportBpm() const
+{
+    auto b = hostBpm.load();
+    return b > 0.0 ? b : settings.bpm;
+}
+
+juce::String RhythmAIProcessor::dragLabel (Instrument type) const
+{
+    if (type == Instrument::Drums)
+        if (auto* v = getSelected())
+            if (auto* t = v->find (type))
+            {
+                juce::String suffix, label;
+                settings.percussionForExport (*t, suffix, label);
+                return label;
+            }
+    return infoFor (type).label;
+}
+
+juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type) const
+{
+    auto* v = getSelected();
+    if (v == nullptr) return {};
+    auto* t = v->find (type);
+    if (t == nullptr) return {};
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("RhythmAI");
+    dir.createDirectory();
+
+    if (type == Instrument::Drums)
+    {
+        juce::String suffix, label;
+        auto perc = settings.percussionForExport (*t, suffix, label);
+        auto file = dir.getChildFile (MidiExport::fileNameFor (*v, suffix));
+        return MidiExport::write (*v, perc, getExportBpm(), file) ? file : juce::File();
+    }
+    auto file = dir.getChildFile (MidiExport::fileNameFor (*v, *t));
+    return MidiExport::write (*v, *t, getExportBpm(), file) ? file : juce::File();
+}
+
+juce::File RhythmAIProcessor::exportAll (const juce::File& folder) const
+{
+    auto* v = getSelected();
+    if (v == nullptr) return {};
+    auto dir = folder.getChildFile (juce::File::createLegalFileName (v->name));
+    dir.createDirectory();
+    for (auto& t : v->tracks)
+    {
+        if (t.type == Instrument::Drums)
+        {
+            juce::String suffix, label;
+            auto perc = settings.percussionForExport (t, suffix, label);
+            MidiExport::write (*v, perc, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, suffix)));
+            continue;
+        }
+        MidiExport::write (*v, t, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, t)));
+    }
+    return dir;
+}
+
+// ----------------------------------------------------------------------------- Audio
+
+void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double ppqEnd, double samplesPerBeat,
+                                  int numSamples, std::vector<Event>& events)
+{
+    const double loopLen = v.lengthInBeats();
+    const double stepLen = 0.25;
+    const int solo = soloInstrument.load();
+    auto toSample = [&] (double ppq) { return juce::jlimit (0, numSamples - 1, (int) ((ppq - ppqStart) * samplesPerBeat)); };
+
+    for (double loopStart = std::floor (ppqStart / loopLen) * loopLen - loopLen; loopStart < ppqEnd; loopStart += loopLen)
+        for (auto& t : v.tracks)
+        {
+            if (solo >= 0 && (int) t.type != solo) continue;
+            for (auto& n : t.notes)
+            {
+                const double on = loopStart + n.step * stepLen + ((n.step % 2 == 1) ? v.swing * stepLen : 0.0);
+                const double off = on + (t.type == Instrument::Drums ? 0.5 : n.length) * stepLen - 0.01;
+                if (on >= ppqStart && on < ppqEnd)  events.push_back ({ toSample (on), true, t.type, n.pitch, n.velocity });
+                if (off >= ppqStart && off < ppqEnd) events.push_back ({ toSample (off), false, t.type, n.pitch, 0 });
+            }
+        }
+}
+
+void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
+    buffer.clear();
+
+    std::vector<Event> events;
+    // Notas que entran (p. ej. del teclado) suenan con la batería interna.
+    for (const auto m : midi)
+    {
+        auto msg = m.getMessage();
+        if (msg.isNoteOn()) events.push_back ({ m.samplePosition, true, Instrument::Drums, msg.getNoteNumber(), msg.getVelocity() });
+    }
+    midi.clear();
+
+    bool hostPlaying = false;
+    double ppq = 0.0, bpm = settings.bpm;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            hostPlaying = pos->getIsPlaying();
+            if (auto b = pos->getBpm()) { bpm = *b; hostBpm = *b; }
+            if (auto q = pos->getPpqPosition()) ppq = *q;
+        }
+
+    const bool playing = hostPlaying || internalPlay;
+    if (! hostPlaying) ppq = internalPpq;
+
+    std::shared_ptr<const Variation> v;
+    {
+        const juce::SpinLock::ScopedTryLockType sl (activeLock);
+        if (sl.isLocked()) v = active;
+    }
+
+    const double samplesPerBeat = sampleRate * 60.0 / juce::jmax (20.0, bpm);
+    const double ppqEnd = ppq + numSamples / samplesPerBeat;
+
+    if (playing && v != nullptr && ! v->tracks.empty())
+    {
+        schedule (*v, ppq, ppqEnd, samplesPerBeat, numSamples, events);
+        playheadStep = std::fmod (ppq, v->lengthInBeats()) / 0.25;
+    }
+    else
+        playheadStep = -1.0;
+
+    if (wasPlaying && ! playing)
+    {
+        for (int ch = 1; ch <= 16; ++ch) midi.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
+        toneSynth.reset();
+    }
+    wasPlaying = playing;
+    internalPpq = (internalPlay && ! hostPlaying) ? ppqEnd : 0.0;
+
+    std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.sample < b.sample; });
+
+    int cursor = 0;
+    for (auto& e : events)
+    {
+        if (e.sample > cursor)
+        {
+            drumSynth.render (buffer, cursor, e.sample - cursor);
+            toneSynth.render (buffer, cursor, e.sample - cursor);
+            cursor = e.sample;
+        }
+        const int ch = infoFor (e.type).midiChannel;
+        if (sendMidiOut)
+            midi.addEvent (e.on ? juce::MidiMessage::noteOn (ch, e.note, (juce::uint8) juce::jlimit (1, 127, e.velocity))
+                                : juce::MidiMessage::noteOff (ch, e.note), e.sample);
+        if (previewSound)
+        {
+            if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f); }
+            else if (e.on) toneSynth.noteOn (e.type, e.note, e.velocity / 127.0f);
+            else toneSynth.noteOff (e.type, e.note);
+        }
+    }
+    drumSynth.render (buffer, cursor, numSamples - cursor);
+    toneSynth.render (buffer, cursor, numSamples - cursor);
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        for (int i = 0; i < numSamples; ++i)
+            buffer.setSample (ch, i, std::tanh (buffer.getSample (ch, i)));
+}
+
+// ----------------------------------------------------------------------------- Estado
+
+void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto* root = new juce::DynamicObject();
+    root->setProperty ("ajustes", settings.toVar());
+    juce::Array<juce::var> arr;
+    for (auto& v : variations) arr.add (v.toVar());
+    root->setProperty ("variaciones", arr);
+    root->setProperty ("seleccion", selected);
+    root->setProperty ("sonido", previewSound.load());
+    root->setProperty ("midi", sendMidiOut.load());
+
+    juce::MemoryOutputStream out (destData, false);
+    out.writeString (juce::JSON::toString (juce::var (root), true));
+}
+
+void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    juce::MemoryInputStream in (data, (size_t) sizeInBytes, false);
+    auto root = juce::JSON::parse (in.readString());
+    if (! root.isObject()) return;
+
+    settings.fromVar (root["ajustes"]);
+    previewSound = (bool) root.getProperty ("sonido", true);
+    sendMidiOut = (bool) root.getProperty ("midi", true);
+
+    variations.clear();
+    if (auto* arr = root["variaciones"].getArray())
+        for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
+    selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
+    statusText = U ("Sesión restaurada.");
+    publishSelected();
+    sendChangeMessage();
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new RhythmAIProcessor(); }

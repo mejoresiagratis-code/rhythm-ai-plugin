@@ -1,0 +1,149 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include "PluginProcessor.h"
+
+// Fila de configuración de un instrumento.
+class InstrumentStrip : public juce::Component
+{
+public:
+    InstrumentStrip (RhythmAIProcessor&, Instrument);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+
+private:
+    void store();
+    RhythmAIProcessor& proc;
+    Instrument type;
+    juce::ToggleButton enable, toggle;
+    juce::TextButton lock;
+    juce::Slider density;
+    juce::ComboBox octave, optionA, optionB;
+};
+
+// Fila de un elemento de percusión (kick, snare...): cada uno es un instrumento propio.
+class PieceStrip : public juce::Component
+{
+public:
+    PieceStrip (RhythmAIProcessor&, int pieceIndex);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+
+private:
+    void store();
+    RhythmAIProcessor& proc;
+    int index;
+    juce::ToggleButton enable;
+    juce::TextButton lock;
+    juce::Slider density;
+    juce::ComboBox pattern, note;
+};
+
+// Panel izquierdo: instrumentos agrupados por tipo (Percusión y Melódicos).
+class InstrumentPanel : public juce::Component
+{
+public:
+    explicit InstrumentPanel (RhythmAIProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+    int idealHeight() const;
+
+private:
+    RhythmAIProcessor& proc;
+    juce::Label percHeader, melodicHeader, swingLabel;
+    juce::ComboBox swingBox;
+    juce::ToggleButton fillsToggle;
+    juce::OwnedArray<PieceStrip> pieces;
+    juce::OwnedArray<InstrumentStrip> melodic;
+    static constexpr int headerH = 30, pieceH = 30, stripH = 58;
+};
+
+// Vista de la pista elegida: rejilla de batería o mini piano roll.
+class TrackView : public juce::Component
+{
+public:
+    explicit TrackView (RhythmAIProcessor& p) : proc (p) {}
+    void setInstrument (Instrument t) { type = t; repaint(); }
+    Instrument getInstrument() const { return type; }
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    std::vector<int> rows (const Variation&, const Track&) const;   // de arriba abajo
+    juce::Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft (labelWidth).reduced (2); }
+    static constexpr int labelWidth = 86;
+    RhythmAIProcessor& proc;
+    Instrument type = Instrument::Drums;
+};
+
+// Zona desde la que se arrastra el .mid del instrumento visible al canal de FL.
+class DragToDawArea : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    DragToDawArea (RhythmAIProcessor& p, TrackView& v) : proc (p), view (v)
+    {
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        setTooltip ("Arrastra este bloque a un canal del Channel Rack de FL Studio: las notas se abren en su piano roll.");
+    }
+    void paint (juce::Graphics&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override { dragging = false; repaint(); }
+
+private:
+    RhythmAIProcessor& proc;
+    TrackView& view;
+    bool dragging = false;
+};
+
+class RhythmAIEditor : public juce::AudioProcessorEditor,
+                       public juce::DragAndDropContainer,
+                       private juce::ChangeListener,
+                       private juce::ListBoxModel,
+                       private juce::Timer
+{
+public:
+    explicit RhythmAIEditor (RhythmAIProcessor&);
+    ~RhythmAIEditor() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    int getNumRows() override;
+    void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
+    void selectedRowsChanged (int lastRowSelected) override;
+
+    void readGlobals();
+    void loadGlobals();
+    void refresh();
+    void rebuildTabs();
+    void showSettings();
+    void saveAll();
+
+    RhythmAIProcessor& proc;
+
+    juce::Label title, status;
+    juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL;
+    juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
+    juce::Slider bpmSlider;
+    juce::TextEditor chordsEditor, descriptionEditor;
+    juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
+                     playButton { "Escuchar" }, soloButton { "Solo" };
+
+    juce::ToggleButton soundToggle { "Sonido interno" }, midiToggle { "Salida MIDI" };
+    InstrumentPanel panel { proc };
+    juce::Viewport panelViewport;
+    juce::OwnedArray<juce::TextButton> tabs;
+    juce::ListBox list { "Variaciones", this };
+    TrackView view { proc };
+    DragToDawArea dragArea { proc, view };
+    juce::TooltipWindow tooltips { this };
+    std::unique_ptr<juce::FileChooser> chooser;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RhythmAIEditor)
+};

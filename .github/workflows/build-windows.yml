@@ -1,0 +1,27 @@
+# Compila el VST3 para Windows en GitHub (gratis en repositorios personales)
+# y deja el plugin listo para descargar en la pestaña Actions.
+name: Compilar para Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Compilar
+        run: cmake --build build --config Release --target RhythmAI_VST3 RhythmAI_Standalone
+
+      - name: Subir el plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: RhythmAI-Windows
+          path: |
+            build/RhythmAI_artefacts/Release/VST3/
+            build/RhythmAI_artefacts/Release/Standalone/

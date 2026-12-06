@@ -1,0 +1,301 @@
+#include "OllamaGenerator.h"
+
+namespace
+{
+    juce::var obj (std::initializer_list<std::pair<const char*, juce::var>> props)
+    {
+        auto* o = new juce::DynamicObject();
+        for (auto& p : props) o->setProperty (p.first, p.second);
+        return juce::var (o);
+    }
+
+    juce::var strArr (const juce::StringArray& a)
+    {
+        juce::Array<juce::var> r;
+        for (auto& s : a) r.add (s);
+        return r;
+    }
+
+    // Elementos de percusión que escribe la IA (el riser lo pone el motor de reglas).
+    juce::StringArray drumPiecesFor (const SongSettings& s)
+    {
+        juce::StringArray r;
+        for (size_t i = 0; i < s.pieces.size(); ++i)
+            if (s.pieces[i].enabled && ! s.pieces[i].locked && DrumMap::all()[i].note != DrumMap::kRiserNote)
+                r.add (DrumMap::all()[i].id);
+        return r;
+    }
+
+    juce::var schemaFor (const SongSettings& s, const std::vector<Instrument>& wanted)
+    {
+        auto* pistasProps = new juce::DynamicObject();
+        juce::StringArray required;
+
+        for (auto type : wanted)
+        {
+            auto id = infoFor (type).id;
+            required.add (id);
+            if (type == Instrument::Drums)
+            {
+                auto* pieces = new juce::DynamicObject();
+                for (auto& p : drumPiecesFor (s)) pieces->setProperty (p, obj ({ { "type", "string" } }));
+                pistasProps->setProperty (id, obj ({ { "type", "object" }, { "properties", juce::var (pieces) },
+                                                     { "required", strArr (drumPiecesFor (s)) } }));
+            }
+            else
+            {
+                auto note = obj ({ { "type", "array" }, { "items", obj ({ { "type", "integer" } }) }, { "minItems", 4 }, { "maxItems", 4 } });
+                pistasProps->setProperty (id, obj ({ { "type", "array" }, { "items", note } }));
+            }
+        }
+
+        return obj ({ { "type", "object" },
+                      { "properties", obj ({ { "nombre", obj ({ { "type", "string" } }) },
+                                             { "descripcion", obj ({ { "type", "string" } }) },
+                                             { "pistas", obj ({ { "type", "object" }, { "properties", juce::var (pistasProps) },
+                                                                { "required", strArr (required) } }) } }) },
+                      { "required", strArr ({ "nombre", "descripcion", "pistas" }) } });
+    }
+
+    juce::String describeInstrument (const SongSettings& s, Instrument type)
+    {
+        auto& info = infoFor (type);
+        auto& cfg = s.instruments[(size_t) type];
+        auto [lo, hi] = s.rangeFor (type);
+        juce::String d;
+        if (type == Instrument::Drums)
+        {
+            d << "- " << info.id << U (" (percusión, cada elemento es un sample distinto): ");
+            juce::StringArray parts;
+            static const char* const patterns[] = { "del género", "simple", "complejo" };
+            for (size_t i = 0; i < s.pieces.size(); ++i)
+                if (s.pieces[i].enabled && ! s.pieces[i].locked && DrumMap::all()[i].note != DrumMap::kRiserNote)
+                    parts.add (juce::String (DrumMap::all()[i].id) + " (densidad " + juce::String (juce::roundToInt (s.pieces[i].density * 100))
+                               + U ("%, patrón ") + U (patterns[juce::jlimit (0, 2, s.pieces[i].pattern)]) + ")");
+            d << parts.joinIntoString (", ") << ". Swing: " << info.optionB[cfg.optionB]
+              << ". Redobles al final: " << (cfg.toggle ? U ("sí") : juce::String ("no"));
+            return d << "\n";
+        }
+        auto optionText = [] (const juce::StringArray& opts, int idx) { return opts[juce::jlimit (0, opts.size() - 1, idx)]; };
+        d << "- " << info.id << " (" << info.label << "): densidad " << juce::roundToInt (cfg.density * 100) << "%, "
+          << info.optionAName << " = " << optionText (info.optionA, cfg.optionA) << ", "
+          << info.optionBName << " = " << optionText (info.optionB, cfg.optionB) << ", "
+          << info.toggleName << " = " << (cfg.toggle ? U ("sí") : juce::String ("no"));
+        d << ". Notas MIDI entre " << lo << " y " << hi;
+        if (type == Instrument::Pluck) d << ". Es un pluck de techno: notas cortas y repetitivas";
+        return d << "\n";
+    }
+
+    const juce::String systemPrompt = U (
+        "Eres un productor musical experto. Escribes patrones MIDI para FL Studio en JSON.\n"
+        "Rejilla: 16 pasos (semicorcheas) por compás de 4/4. El paso 0 es el primer tiempo.\n"
+        "Batería: una cadena por pieza con un carácter por paso: X = golpe fuerte, x = golpe normal, "
+        "g = nota fantasma, . = silencio. Puedes separar compases con |.\n"
+        "Instrumentos melódicos: lista de notas [paso, duracion_en_pasos, nota_midi, velocity]. "
+        "Un acorde son varias notas con el mismo paso. Usa solo notas de la tonalidad, respeta el rango "
+        "y sigue la progresión de acordes indicada. Las partes deben encajar entre sí "
+        "(el bajo con el bombo, la melodía sobre los acordes).\n"
+        "'nombre': 2-4 palabras en español. 'descripcion': una frase en español sobre el groove.");
+}
+
+OllamaGenerator::OllamaGenerator() : juce::Thread ("OllamaGenerator") {}
+
+OllamaGenerator::~OllamaGenerator()
+{
+    alive->store (false);
+    stopThread (4000);
+}
+
+bool OllamaGenerator::start (const SongSettings& s, const juce::String& model, const juce::String& host,
+                             std::optional<Variation> locked, VariationCallback v, StatusCallback st)
+{
+    if (isThreadRunning()) return false;
+    settings = s;
+    modelName = model.isNotEmpty() ? model : defaultModel();
+    hostUrl = host.isNotEmpty() ? host : defaultHost();
+    lockedSource = std::move (locked);
+    onVariation = std::move (v);
+    onStatus = std::move (st);
+    startThread();
+    return true;
+}
+
+juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const Theory::Progression& prog,
+                                                const juce::String& model, const std::vector<Instrument>& wanted)
+{
+    juce::String user;
+    user << U ("Género: ") << s.style << "\n" << genreFor (s.style).hint << "\n";
+    user << U ("Donde una opción diga \"Según género\", decide tú lo típico del género.\n");
+    if (s.description.isNotEmpty()) user << U ("Descripción: ") << s.description << "\n";
+    user << "Tempo: " << juce::roundToInt (s.bpm) << " BPM. Compases: " << s.bars
+         << " (pasos 0 a " << s.bars * 16 - 1 << U ("; cada cadena de batería tiene ") << s.bars * 16 << " caracteres)\n"
+         << "Tonalidad: " << s.key.toString() << "\n"
+         << U ("Progresión:");
+    for (auto& c : prog) user << " " << c.symbol << " (pasos " << c.start << "-" << c.start + c.length - 1 << ")";
+    user << "\nInstrumentos:\n";
+    for (auto t : wanted) user << describeInstrument (s, t);
+
+    auto body = obj ({
+        { "model", model },
+        { "stream", false },
+        { "format", schemaFor (s, wanted) },
+        { "messages", juce::Array<juce::var> { obj ({ { "role", "system" }, { "content", systemPrompt } }),
+                                               obj ({ { "role", "user" }, { "content", user } }) } },
+        { "options", obj ({ { "temperature", 0.9 }, { "num_ctx", 8192 } }) },
+    });
+    return juce::JSON::toString (body, true);
+}
+
+bool OllamaGenerator::parseVariation (const juce::String& responseBody, const SongSettings& s, const Theory::Progression& prog,
+                                      const std::vector<Instrument>& wanted, Variation& out, juce::String& error)
+{
+    auto json = juce::JSON::parse (responseBody);
+    if (json["error"].toString().isNotEmpty()) { error = json["error"].toString(); return false; }
+
+    auto content = juce::JSON::parse (json["message"]["content"].toString());
+    if (! content.isObject()) { error = U ("respuesta no válida del modelo"); return false; }
+
+    const int total = s.bars * kStepsPerBar;
+    out.name = content["nombre"].toString().substring (0, 40);
+    out.description = content["descripcion"].toString().substring (0, 160);
+
+    auto pistas = content["pistas"];
+    for (auto type : wanted)
+    {
+        Track t { type, {}, true };
+        auto data = pistas[infoFor (type).id];
+
+        if (type == Instrument::Drums)
+        {
+            if (auto* pieces = data.getDynamicObject())
+                for (auto& p : pieces->getProperties())
+                {
+                    const int note = DrumMap::noteFor (p.name.toString());
+                    if (note < 0) continue;
+                    auto grid = p.value.toString().removeCharacters ("| \n\t");
+                    for (int i = 0; i < juce::jmin (total, grid.length()); ++i)
+                    {
+                        auto c = grid[i];
+                        int vel = c == 'X' ? 110 : c == 'x' ? 90 : (c == 'g' || c == 'G') ? 50 : 0;
+                        if (vel > 0) t.notes.push_back ({ i, 1, note, vel });
+                    }
+                }
+        }
+        else if (auto* notes = data.getArray())
+        {
+            for (auto& n : *notes)
+                if (n.size() >= 4)
+                    t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
+        }
+
+        RuleGenerator::correct (t, s, total);
+        if (! t.notes.empty()) out.tracks.push_back (std::move (t));
+    }
+    juce::ignoreUnused (prog);
+    return ! out.tracks.empty();
+}
+
+void OllamaGenerator::post (std::function<void()> fn)
+{
+    juce::MessageManager::callAsync ([flag = alive, fn = std::move (fn)] { if (flag->load()) fn(); });
+}
+
+void OllamaGenerator::run()
+{
+    juce::Random rng;
+    int produced = 0;
+    juce::String lastError;
+
+    for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
+    {
+        post ([this, i] { onStatus (U ("IA local: variación ") + juce::String (i + 1) + " de " + juce::String (settings.variations)
+                                    + (i == 0 ? U (" (la primera vez tarda más mientras carga el modelo)...") : "..."), false); });
+
+        auto prog = RuleGenerator::progressionFor (settings, rng);
+
+        std::vector<Instrument> wanted;
+        for (auto& info : allInstruments())
+        {
+            auto& cfg = settings.instruments[(size_t) info.type];
+            if (info.type == Instrument::Drums)
+            {
+                if (drumPiecesFor (settings).size() > 0) wanted.push_back (info.type);
+            }
+            else if (cfg.enabled && ! (cfg.locked && lockedSource && lockedSource->find (info.type)))
+                wanted.push_back (info.type);
+        }
+
+        Variation v;
+        v.bars = settings.bars;
+        v.swing = RuleGenerator::swingFor (settings);
+        v.key = settings.key.toString();
+        v.chords = Theory::toText (prog);
+
+        juce::String error;
+        bool ok = false;
+        if (! wanted.empty())
+        {
+            int status = 0;
+            auto url = juce::URL (hostUrl + "/api/chat").withPOSTData (buildRequestBody (settings, prog, modelName, wanted));
+            auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
+                               .withExtraHeaders ("Content-Type: application/json\r\n")
+                               .withConnectionTimeoutMs (240000)
+                               .withStatusCode (&status)
+                               .withHttpRequestCmd ("POST");
+
+            if (auto stream = url.createInputStream (options))
+                ok = parseVariation (stream->readEntireStreamAsString(), settings, prog, wanted, v, error);
+            else
+                error = "no se pudo conectar con Ollama";
+
+            if (! ok && status == 404) error = "falta el modelo. Abre una terminal y ejecuta: ollama pull " + modelName;
+        }
+
+        if (! ok && ! wanted.empty())
+        {
+            lastError = error;
+            if (error == "no se pudo conectar con Ollama") break;   // no tiene sentido reintentar el resto
+        }
+
+        // Lo que la IA no haya escrito (o los bloqueados) se completa con reglas.
+        Variation full;
+        full.bars = v.bars; full.swing = v.swing; full.key = v.key; full.chords = v.chords;
+        full.name = v.name.isNotEmpty() ? v.name : settings.style + " IA " + juce::String (i + 1);
+        full.description = (v.description.isNotEmpty() ? v.description + U (" · ") : juce::String()) + v.key + U (" · ") + v.chords;
+
+        const Variation* lockedPtr = lockedSource ? &*lockedSource : nullptr;
+        for (auto& info : allInstruments())
+        {
+            auto& cfg = settings.instruments[(size_t) info.type];
+            if (! RuleGenerator::isEnabled (settings, info.type)) continue;
+
+            if (info.type == Instrument::Drums)
+            {
+                // Percusión: lo que escribió la IA + reglas para lo que falte (riser, elementos vacíos) + fijados.
+                auto rules = RuleGenerator::generateTrack (info.type, settings, prog, nullptr, rng);
+                Track t = v.find (Instrument::Drums) ? *v.find (Instrument::Drums) : rules;
+                if (v.find (Instrument::Drums))
+                    for (auto& n : rules.notes)
+                        if (std::none_of (t.notes.begin(), t.notes.end(), [&] (const Note& o) { return o.pitch == n.pitch; }))
+                            t.notes.push_back (n);
+                RuleGenerator::applyLockedPieces (t, settings, lockedPtr);
+                full.tracks.push_back (std::move (t));
+                continue;
+            }
+            if (cfg.locked && lockedSource)
+                if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
+            if (auto* ai = v.find (info.type)) { full.tracks.push_back (*ai); continue; }
+            full.tracks.push_back (RuleGenerator::generateTrack (info.type, settings, prog, full.find (Instrument::Drums), rng));
+        }
+
+        if (ok) ++produced;
+        post ([this, full, i] { onVariation (full, i); });
+    }
+
+    juce::String summary;
+    if (produced > 0)
+        summary = "Listo: " + juce::String (produced) + " variaciones con IA local. Elige una y arrastra cada instrumento a su canal.";
+    else
+        summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
+    post ([this, summary] { onStatus (summary, true); });
+}

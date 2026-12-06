@@ -1,0 +1,69 @@
+#pragma once
+#include "Song.h"
+#include "Theory.h"
+#include <map>
+
+// Lo que el usuario pide: parte común + configuración por instrumento.
+struct SongSettings
+{
+    juce::String style = "Boom Bap";
+    juce::String description;               // texto libre para la IA
+    double bpm = 90.0;
+    int bars = 2;
+    Theory::Key key;                        // La menor por defecto
+    juce::String chordsText;                // vacío = automático
+    int variations = 4;
+    std::array<InstrumentConfig, kNumInstruments> instruments;
+    std::array<PieceConfig, DrumMap::kNumPieces> pieces;   // percusión: un elemento = un instrumento
+
+    bool percussionEnabled() const;
+    int enabledPieceCount() const;
+    // Nota con la que sale un elemento: la elegida, o C5 si va solo, o su nota GM si van varios.
+    int outputNoteFor (int pieceIndex, bool alone) const;
+    // Percusión lista para exportar. Un elemento: su .mid en C5. Varios: un .mid, cada uno en su nota.
+    Track percussionForExport (const Track& drums, juce::String& fileSuffix, juce::String& label) const;
+
+    SongSettings();
+    juce::var toVar() const;
+    void fromVar (const juce::var&);
+    // Rango efectivo (con octava y registro) de un instrumento.
+    std::pair<int, int> rangeFor (Instrument) const;
+};
+
+juce::StringArray availableStyles();
+
+// Cómo suena cada género: guía a todos los instrumentos cuando su opción está en "Según género"
+// y se le describe a la IA en la petición.
+struct GenreProfile
+{
+    juce::String name;
+    double bpm;
+    bool minor;
+    int bassMove;      // 0 raíces, 1 raíz y octava, 2 caminante, 3 contratiempo, 4 rodante 1/16, 5 808 largo
+    int bassLong;      // 0 cortas, 1 largas
+    int chordRhythm;   // 0 sostenido, 1 staccato, 2 arpegiado
+    int leadStyle;     // 0 melódico, 1 rítmico, 2 espaciado
+    int pluckPattern;  // 0 arpegio, 1 rítmico
+    int synthRole;     // 0 riff, 1 stab, 2 contramelodía
+    juce::String hint; // descripción para la IA
+};
+const GenreProfile& genreFor (const juce::String& style);
+
+// Generador por reglas y azar (instantáneo, sin internet) y corrector de teoría.
+namespace RuleGenerator
+{
+    Theory::Progression progressionFor (const SongSettings&, juce::Random&);
+    float swingFor (const SongSettings&);
+
+    Track generateTrack (Instrument, const SongSettings&, const Theory::Progression&, const Track* drums, juce::Random&);
+
+    // Crea una variación completa. Los instrumentos bloqueados se copian de 'locked'.
+    Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked);
+
+    bool isEnabled (const SongSettings&, Instrument);
+    // Los elementos de percusión fijados conservan sus notas de la variación anterior.
+    void applyLockedPieces (Track& drums, const SongSettings&, const Variation* locked);
+
+    // Ajusta notas (de la IA o editadas) a la escala, al rango y a la rejilla.
+    void correct (Track&, const SongSettings&, int totalSteps);
+}

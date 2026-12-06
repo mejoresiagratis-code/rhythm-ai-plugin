@@ -61,7 +61,8 @@ namespace
     {
         auto& info = infoFor (type);
         auto& cfg = s.instruments[(size_t) type];
-        auto [lo, hi] = s.rangeFor (type);
+        const auto range = s.rangeFor (type);
+        const int lo = range.first, hi = range.second;
         juce::String d;
         if (type == Instrument::Drums)
         {

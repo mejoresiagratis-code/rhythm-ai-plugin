@@ -1,6 +1,8 @@
 #pragma once
 #include "Generator.h"
 #include <juce_events/juce_events.h>
+#include <optional>
+#include <functional>
 
 // IA local y gratuita: habla con Ollama (http://localhost:11434) en el mismo PC.
 // Pide una variación por llamada, con un esquema JSON que obliga al formato,

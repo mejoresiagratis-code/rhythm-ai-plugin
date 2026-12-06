@@ -243,6 +243,9 @@ namespace
         return styleTemplates()[0];
     }
 
+    // Elige un valor de una lista (válido en todos los compiladores, también MSVC).
+    int pick (std::initializer_list<int> values, int index) { return *(values.begin() + index); }
+
     // Opción con "Según género" en la posición 0: devuelve el valor efectivo (0..n-1).
     int eff (int option, int genreDefault) { return option <= 0 ? genreDefault : option - 1; }
 
@@ -377,7 +380,8 @@ namespace
     Track bass (const SongSettings& s, const Theory::Progression& prog, const Track* drumTrack, juce::Random& rng)
     {
         auto& cfg = s.instruments[(size_t) Instrument::Bass];
-        auto [lo, hi] = s.rangeFor (Instrument::Bass);
+        const auto range = s.rangeFor (Instrument::Bass);
+        const int lo = range.first, hi = range.second;
         const int total = s.bars * kStepsPerBar;
         Track t { Instrument::Bass, {}, false };
 
@@ -442,7 +446,8 @@ namespace
     Track chords (const SongSettings& s, const Theory::Progression& prog, juce::Random& rng)
     {
         auto& cfg = s.instruments[(size_t) Instrument::Chords];
-        auto [lo, hi] = s.rangeFor (Instrument::Chords);
+        const auto range = s.rangeFor (Instrument::Chords);
+        const int lo = range.first, hi = range.second;
         Track t { Instrument::Chords, {}, false };
         std::vector<int> prev;
 
@@ -479,7 +484,8 @@ namespace
     Track pad (const SongSettings& s, const Theory::Progression& prog, juce::Random& rng)
     {
         auto& cfg = s.instruments[(size_t) Instrument::Pad];
-        auto [lo, hi] = s.rangeFor (Instrument::Pad);
+        const auto range = s.rangeFor (Instrument::Pad);
+        const int lo = range.first, hi = range.second;
         const int total = s.bars * kStepsPerBar;
         Track t { Instrument::Pad, {}, false };
         const int voices = 3 + cfg.optionB;
@@ -516,13 +522,13 @@ namespace
             int len;
             if (style == 1)      len = rng.nextFloat() < 0.7f ? 1 : 2;                       // rítmico
             else if (style == 2) len = 4 + rng.nextInt (5);                                  // espaciado
-            else                 len = (int[]) { 1, 2, 2, 2, 3, 4, 4, 6 } [rng.nextInt (8)];   // melódico
+            else                 len = pick ({ 1, 2, 2, 2, 3, 4, 4, 6 }, rng.nextInt (8));   // melódico
 
             const bool rest = rng.nextFloat() > 0.35f + density * 0.6f;
             if (! rest)
             {
                 auto& chord = Theory::chordAt (prog, st);
-                int move = (int[]) { -2, -1, -1, 0, 1, 1, 2, 3, -3 } [rng.nextInt (9)];
+                int move = pick ({ -2, -1, -1, 0, 1, 1, 2, 3, -3 }, rng.nextInt (9));
                 pitch = scaleStep (pitch, move == 0 ? 1 : move, s.key);
                 if (strong (st)) pitch = Theory::nearestChordTone (pitch, chord);
                 if (pitch > hi) pitch = scaleStep (pitch, -3, s.key);
@@ -540,7 +546,8 @@ namespace
     Track lead (const SongSettings& s, const Theory::Progression& prog, juce::Random& rng)
     {
         auto& cfg = s.instruments[(size_t) Instrument::Lead];
-        auto [lo, hi] = s.rangeFor (Instrument::Lead);
+        const auto range = s.rangeFor (Instrument::Lead);
+        const int lo = range.first, hi = range.second;
         const int total = s.bars * kStepsPerBar;
         Track t { Instrument::Lead, {}, false };
         int pitch = Theory::nearestChordTone ((lo + hi) / 2, prog.front());
@@ -574,7 +581,8 @@ namespace
     Track pluck (const SongSettings& s, const Theory::Progression& prog, juce::Random& rng)
     {
         auto& cfg = s.instruments[(size_t) Instrument::Pluck];
-        auto [lo, hi] = s.rangeFor (Instrument::Pluck);
+        const auto range = s.rangeFor (Instrument::Pluck);
+        const int lo = range.first, hi = range.second;
         Track t { Instrument::Pluck, {}, false };
         const int rate = cfg.optionB == 0 ? 2 : 1;
         const bool upDown = rng.nextBool();
@@ -608,7 +616,8 @@ namespace
     Track synth (const SongSettings& s, const Theory::Progression& prog, juce::Random& rng)
     {
         auto& cfg = s.instruments[(size_t) Instrument::Synth];
-        auto [lo, hi] = s.rangeFor (Instrument::Synth);
+        const auto range = s.rangeFor (Instrument::Synth);
+        const int lo = range.first, hi = range.second;
         const int total = s.bars * kStepsPerBar;
         Track t { Instrument::Synth, {}, false };
         const int noteLen = cfg.optionB == 0 ? 1 : 3;
@@ -619,7 +628,7 @@ namespace
             auto bar = rhythm (cfg.density, rng, cfg.toggle);
             int pitch = Theory::nearestChordTone ((lo + hi) / 2 - 6, prog.front());
             std::vector<int> offsets;
-            for (size_t i = 0; i < bar.size(); ++i) offsets.push_back ((int[]) { 0, 0, 2, -1, 4, 1, -2 } [rng.nextInt (7)]);
+            for (size_t i = 0; i < bar.size(); ++i) offsets.push_back (pick ({ 0, 0, 2, -1, 4, 1, -2 }, rng.nextInt (7)));
             for (int b = 0; b < s.bars; ++b)
                 for (size_t i = 0; i < bar.size(); ++i)
                 {
@@ -770,7 +779,8 @@ void applyLockedPieces (Track& drums, const SongSettings& s, const Variation* lo
 
 void correct (Track& t, const SongSettings& s, int totalSteps)
 {
-    auto [lo, hi] = s.rangeFor (t.type);
+    const auto range = s.rangeFor (t.type);
+        const int lo = range.first, hi = range.second;
     std::vector<Note> out;
     for (auto n : t.notes)
     {

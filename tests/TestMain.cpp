@@ -7,6 +7,7 @@
 #include "../Source/OllamaGenerator.h"
 
 static int failures = 0;
+static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
 #define CHECK(cond, msg) do { if (! (cond)) { ++failures; std::cout << "FALLO: " << msg << std::endl; } } while (0)
 
 static void checkVariation (const Variation& v, const SongSettings& s, const juce::String& ctx)
@@ -14,7 +15,8 @@ static void checkVariation (const Variation& v, const SongSettings& s, const juc
     CHECK (! v.tracks.empty(), ctx << " sin pistas");
     for (auto& t : v.tracks)
     {
-        auto [lo, hi] = s.rangeFor (t.type);
+        const auto range = s.rangeFor (t.type);
+        const int lo = range.first, hi = range.second;
         CHECK (! t.notes.empty() || t.type == Instrument::Synth, ctx << U (" pista vacía ") << infoFor (t.type).id);
         for (auto& n : t.notes)
         {
@@ -55,7 +57,7 @@ int main (int argc, char** argv)
                 s.style = style;
                 s.key.scale = scale;
                 s.key.root = rng.nextInt (12);
-                s.bars = (int[]) { 1, 2, 4, 8 } [rng.nextInt (4)];
+                s.bars = pick ({ 1, 2, 4, 8 }, rng.nextInt (4));
                 for (auto& pc : s.pieces) { pc.enabled = rng.nextFloat() < 0.7f; pc.density = rng.nextFloat(); pc.pattern = rng.nextInt (3); }
                 s.pieces[0].enabled = true;
                 for (auto& c : s.instruments)

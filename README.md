@@ -102,6 +102,13 @@ Herramientas:
 - **variaciones_de_melodia:** un .mid del PC o notas dictadas → variaciones de "Tu melodía" (build 8 o 16).
 - **elegir_variacion** y **guardar_midis**.
 
+### Escuchar con tus samples
+Arrastra un audio (WAV, AIFF, FLAC, OGG o MP3) desde el **browser de FL** o el **Explorador de Windows** sobre cualquier instrumento o pieza de percusión (o pulsa su botón **Sample** > *Cargar sample...*). Desde ese momento, **Escuchar** usa ese audio en vez del sonido interno:
+- **Percusión:** cada golpe dispara el sample entero (con el afinado del kick si lo hay).
+- **Melódicos:** el sample se afina a cada nota y suena mientras dura. La **nota raíz** (por defecto C5, la nota en la que suena tal cual) se cambia con clic en el botón del sample.
+
+El botón muestra el nombre del audio; *Quitar* vuelve al sonido interno. Los samples se recuerdan con el proyecto de FL (se guarda la ruta: si mueves el archivo, el plugin avisa). Solo afecta a la escucha dentro del plugin; lo que arrastras a FL sigue siendo MIDI.
+
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
 - **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
@@ -134,6 +141,7 @@ Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de 
 | `Source/McpFormat.*` | Formato JSON de las órdenes y variaciones de Claude |
 | `Source/McpServer.*` | Servidor MCP del plugin (HTTP en 127.0.0.1), herramientas e instalación en Claude Desktop |
 | `Source/OllamaGenerator.*` | IA local: petición a Ollama con esquema JSON y lectura de la respuesta |
+| `Source/SamplePlayer.*` | Tus samples para escuchar: carga de audio y reproductor |
 | `Source/DrumSynth.*`, `Source/ToneSynth.*` | Sonidos simples para escuchar dentro del plugin |
 | `Source/PluginProcessor.*`, `Source/PluginEditor.*` | El plugin y su interfaz |
 | `tests/TestMain.cpp` | Pruebas (`-DRHYTHMAI_BUILD_TESTS=ON`) |

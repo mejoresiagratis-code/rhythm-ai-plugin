@@ -9,6 +9,7 @@
 #include "Melody.h"
 #include "McpFormat.h"
 #include "McpServer.h"
+#include "SamplePlayer.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -78,6 +79,13 @@ public:
     bool isRecording() const { return recordArmed.load(); }
     int recordedNoteCount() const { return (int) recNotes.size(); }
 
+    // --- Tus samples para escuchar (un slot por instrumento y por pieza de percusión) ---
+    bool loadSample (int slot, const juce::File&);      // deja el resultado en statusText
+    void clearSample (int slot);
+    std::shared_ptr<const SampleSlot> sampleIn (int slot) const;
+    int getSampleRoot (int slot) const { return sampleRoot[(size_t) slot].load(); }
+    void setSampleRoot (int slot, int note) { sampleRoot[(size_t) slot] = juce::jlimit (0, 127, note); }
+
     // --- Claude (servidor MCP dentro del plugin, en 127.0.0.1) ---
     juce::var handleMcpCommand (const juce::var&);  // devuelve la respuesta
     juce::String mcpStatus() const { return mcp.statusText(); }
@@ -126,6 +134,14 @@ private:
     juce::SpinLock activeLock;
     std::shared_ptr<const Playback> active;
     int lastMidiTarget = -100;
+
+    SampleSet samples;                                       // hilo de mensajes
+    std::shared_ptr<const SampleSet> activeSamples;          // copia para el hilo de audio (con activeLock)
+    std::vector<std::shared_ptr<const SampleSlot>> retiredSamples;   // se liberan fuera del hilo de audio
+    std::vector<std::shared_ptr<const SampleSet>> retiredSets;
+    std::array<std::atomic<int>, Samples::kNumSlots> sampleRoot;
+    void publishSamples();
+    SamplePlayer samplePlayer;
 
     OllamaGenerator ollama;
     DrumSynth drumSynth;

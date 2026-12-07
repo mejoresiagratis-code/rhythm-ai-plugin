@@ -11,6 +11,7 @@ RhythmAIProcessor::RhythmAIProcessor()
     o.osxLibrarySubFolder = "Application Support";
     userSettings = std::make_unique<juce::PropertiesFile> (o);
     for (auto& info : allInstruments()) midiChannelFor[(size_t) info.type] = info.midiChannel;
+    for (auto& r : sampleRoot) r = 60;
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
     startTimerHz (10);
@@ -28,6 +29,7 @@ void RhythmAIProcessor::prepareToPlay (double sr, int)
     sampleRate = sr;
     drumSynth.prepare (sr);
     toneSynth.prepare (sr);
+    samplePlayer.prepare (sr);
 }
 
 // ----------------------------------------------------------------------------- Ajustes de usuario
@@ -322,6 +324,13 @@ void RhythmAIProcessor::stopRecording()
 void RhythmAIProcessor::timerCallback()
 {
     drainRecording();
+    // Samples sustituidos: se liberan aquí cuando ya no los usa ninguna voz.
+    retiredSamples.erase (std::remove_if (retiredSamples.begin(), retiredSamples.end(),
+                                          [] (const std::shared_ptr<const SampleSlot>& p) { return p.use_count() <= 1; }),
+                          retiredSamples.end());
+    retiredSets.erase (std::remove_if (retiredSets.begin(), retiredSets.end(),
+                                       [] (const std::shared_ptr<const SampleSet>& p) { return p.use_count() <= 1; }),
+                       retiredSets.end());
     if (recordArmed.load() && recHostStopped.load()) finishRecording();
 }
 
@@ -368,6 +377,62 @@ void RhythmAIProcessor::finishRecording()
     src.name = U ("Grabación");
     melody = std::move (src);
     createMelodyVariations();
+}
+
+// ----------------------------------------------------------------------------- Tus samples
+
+void RhythmAIProcessor::publishSamples()
+{
+    auto copy = std::make_shared<const SampleSet> (samples);
+    std::shared_ptr<const SampleSet> old;
+    {
+        const juce::SpinLock::ScopedLockType sl (activeLock);
+        old = std::move (activeSamples);
+        activeSamples = std::move (copy);
+    }
+    if (old != nullptr)
+    {
+        // Solo los que dejan de usarse, una vez cada uno.
+        for (auto& p : *old)
+            if (p != nullptr && std::find (samples.begin(), samples.end(), p) == samples.end()
+                && std::find (retiredSamples.begin(), retiredSamples.end(), p) == retiredSamples.end())
+                retiredSamples.push_back (p);
+        retiredSets.push_back (std::move (old));
+    }
+}
+
+bool RhythmAIProcessor::loadSample (int slot, const juce::File& file)
+{
+    if (! juce::isPositiveAndBelow (slot, Samples::kNumSlots)) return false;
+    juce::String error;
+    auto s = Samples::load (file, error);
+    if (s == nullptr)
+    {
+        statusText = U ("No se pudo cargar el sample: ") + error;
+        sendChangeMessage();
+        return false;
+    }
+    samples[(size_t) slot] = std::move (s);
+    publishSamples();
+    const auto who = slot < kNumInstruments ? infoFor (static_cast<Instrument> (slot)).label
+                                            : DrumMap::all()[(size_t) (slot - kNumInstruments)].label;
+    statusText = who + U (": se escucha con ") + file.getFileName()
+               + (slot < kNumInstruments ? U (" (nota raíz ") + juce::MidiMessage::getMidiNoteName (getSampleRoot (slot), true, true, 5) + U (", cámbiala con clic en el nombre)") : juce::String());
+    sendChangeMessage();
+    return true;
+}
+
+void RhythmAIProcessor::clearSample (int slot)
+{
+    if (! juce::isPositiveAndBelow (slot, Samples::kNumSlots)) return;
+    samples[(size_t) slot] = nullptr;
+    publishSamples();
+    sendChangeMessage();
+}
+
+std::shared_ptr<const SampleSlot> RhythmAIProcessor::sampleIn (int slot) const
+{
+    return juce::isPositiveAndBelow (slot, Samples::kNumSlots) ? samples[(size_t) slot] : nullptr;
 }
 
 // ----------------------------------------------------------------------------- Claude (MCP)
@@ -625,6 +690,11 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         if (sl.isLocked()) pb = active;
     }
     const Variation* v = pb != nullptr ? &pb->v : nullptr;
+    std::shared_ptr<const SampleSet> smp;
+    {
+        const juce::SpinLock::ScopedTryLockType sl (activeLock);
+        if (sl.isLocked()) smp = activeSamples;
+    }
 
     // A qué instrumento va la salida MIDI: -1 = ninguno, -2 = todos (cada uno en su canal).
     const int mode = midiOutMode.load();
@@ -669,6 +739,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     {
         for (int ch = 1; ch <= 16; ++ch) midi.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
         toneSynth.reset();
+        samplePlayer.reset();
     }
     wasPlaying = playing;
     internalPpq = (internalPlay && ! hostPlaying) ? ppqEnd : 0.0;
@@ -682,6 +753,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         {
             drumSynth.render (buffer, cursor, e.sample - cursor);
             toneSynth.render (buffer, cursor, e.sample - cursor);
+            samplePlayer.render (buffer, cursor, e.sample - cursor);
             cursor = e.sample;
         }
         // Un solo instrumento sale por el canal MIDI 1 (lo que esperan Serum, Sylenth1...) y deja de sonar dentro;
@@ -698,13 +770,24 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         const bool mutedInside = toMidi;   // lo que sale por MIDI ya suena en el otro canal de FL
         if (previewSound && ! mutedInside)
         {
-            if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f); }
+            // Con un sample tuyo en ese instrumento o pieza, suena el sample; si no, el sonido interno.
+            const int piece = e.type == Instrument::Drums ? DrumMap::indexForNote (e.note) : -1;
+            const int slot = e.type == Instrument::Drums ? (piece >= 0 ? Samples::slotForPiece (piece) : -1) : Samples::slotForInstrument (e.type);
+            const std::shared_ptr<const SampleSlot>* sample = (smp != nullptr && slot >= 0 && (*smp)[(size_t) slot] != nullptr) ? &(*smp)[(size_t) slot] : nullptr;
+            if (sample != nullptr)
+            {
+                if (e.type == Instrument::Drums) { if (e.on) samplePlayer.noteOn (*sample, slot, e.note, e.velocity / 127.0f, e.tune, true); }
+                else if (e.on) samplePlayer.noteOn (*sample, slot, e.note, e.velocity / 127.0f, e.note - sampleRoot[(size_t) slot].load(), false);
+                else samplePlayer.noteOff (slot, e.note);
+            }
+            else if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f); }
             else if (e.on) toneSynth.noteOn (e.type, e.note, e.velocity / 127.0f);
             else toneSynth.noteOff (e.type, e.note);
         }
     }
     drumSynth.render (buffer, cursor, numSamples - cursor);
     toneSynth.render (buffer, cursor, numSamples - cursor);
+    samplePlayer.render (buffer, cursor, numSamples - cursor);
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         for (int i = 0; i < numSamples; ++i)
             buffer.setSample (ch, i, std::tanh (buffer.getSample (ch, i)));
@@ -726,6 +809,17 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     for (auto& c : midiChannelFor) chans.add (c.load());
     root->setProperty ("canales_midi", chans);
     if (! melody.empty()) root->setProperty ("melodia", melody.toVar());
+    juce::Array<juce::var> sampleList;
+    for (int i = 0; i < Samples::kNumSlots; ++i)
+        if (auto& sm = samples[(size_t) i]; sm != nullptr)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("slot", i);
+            o->setProperty ("archivo", sm->path);
+            o->setProperty ("raiz", getSampleRoot (i));
+            sampleList.add (juce::var (o));
+        }
+    root->setProperty ("samples", sampleList);
     root->setProperty ("melodia_es", (int) melodyOptions.as);
     root->setProperty ("melodia_build", melodyOptions.buildBars);
     root->setProperty ("melodia_tono_detectado", melodyOptions.useDetectedKey);
@@ -747,6 +841,20 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
             midiChannelFor[(size_t) i] = juce::jlimit (0, 16, (int) (*chans)[i]);
     midiOutMode = juce::jlimit (0, MidiFirstInstrument + kNumInstruments - 1, (int) root.getProperty ("salida_midi", (int) MidiVisible));
 
+    juce::StringArray missing;
+    for (auto& sm : samples) sm = nullptr;
+    if (auto* list = root["samples"].getArray())
+        for (auto& o : *list)
+        {
+            const int slot = (int) o.getProperty ("slot", -1);
+            if (! juce::isPositiveAndBelow (slot, Samples::kNumSlots)) continue;
+            setSampleRoot (slot, (int) o.getProperty ("raiz", 60));
+            juce::File f (o["archivo"].toString());
+            juce::String err;
+            if (auto loaded = f.existsAsFile() ? Samples::load (f, err) : nullptr) samples[(size_t) slot] = std::move (loaded);
+            else missing.add (f.getFileName());
+        }
+    publishSamples();
     melody = Melody::Source::fromVar (root["melodia"]);
     melodyOptions.as = static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, (int) root.getProperty ("melodia_es", (int) Instrument::Lead)));
     if (melodyOptions.as == Instrument::Drums) melodyOptions.as = Instrument::Lead;
@@ -757,7 +865,8 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto* arr = root["variaciones"].getArray())
         for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
     selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
-    statusText = U ("Sesión restaurada.");
+    statusText = missing.isEmpty() ? U ("Sesión restaurada.")
+                                   : U ("Sesión restaurada. No encuentro estos samples: ") + missing.joinIntoString (", ");
     publishSelected();
     sendChangeMessage();
 }

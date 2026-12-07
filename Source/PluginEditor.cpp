@@ -146,9 +146,94 @@ juce::String MoreOptionsPanel::buttonText (const RhythmAIProcessor& proc, Instru
     return custom ? U ("Más •") : U ("Más");
 }
 
+// ============================================================================= Samples
+
+SampleButton::SampleButton (RhythmAIProcessor& p, int s, bool m) : proc (p), slot (s), melodic (m)
+{
+    onClick = [this] { showMenu(); };
+    refresh();
+}
+
+void SampleButton::refresh()
+{
+    auto sm = proc.sampleIn (slot);
+    setButtonText (sm != nullptr ? sm->name : juce::String ("Sample"));
+    setColour (juce::TextButton::buttonColourId, sm != nullptr ? Palette::accent.withAlpha (0.45f) : Palette::cell);
+    setColour (juce::TextButton::textColourOffId, sm != nullptr ? Palette::text : Palette::dim);
+    setTooltip (sm != nullptr ? U ("Se escucha con ") + sm->path + (melodic ? U ("\nNota raíz: ") + juce::MidiMessage::getMidiNoteName (proc.getSampleRoot (slot), true, true, 5) : juce::String())
+                              : U ("Arrastra aquí un audio (del browser de FL o del Explorador) para escuchar con tu sonido, o haz clic para buscarlo."));
+}
+
+void SampleButton::loadFile (const juce::File& f)
+{
+    proc.loadSample (slot, f);
+    refresh();
+}
+
+void SampleButton::showMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (1, U ("Cargar sample..."));
+    const bool has = proc.sampleIn (slot) != nullptr;
+    m.addItem (2, U ("Quitar (vuelve el sonido interno)"), has);
+    if (melodic)
+    {
+        juce::PopupMenu roots;
+        for (int n = 24; n <= 96; ++n)
+            roots.addItem (1000 + n, juce::MidiMessage::getMidiNoteName (n, true, true, 5) + (n == 60 ? U (" (por defecto)") : juce::String()),
+                           true, proc.getSampleRoot (slot) == n);
+        m.addSubMenu (U ("Nota raíz (la nota en la que suena tal cual)"), roots);
+    }
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<SampleButton> (this)] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        auto* b = safe.getComponent();
+        if (r == 1)
+        {
+            b->chooser = std::make_unique<juce::FileChooser> (U ("Elige un audio"), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+            b->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                [safe] (const juce::FileChooser& fc)
+                {
+                    if (safe != nullptr && fc.getResult().existsAsFile()) safe->loadFile (fc.getResult());
+                });
+        }
+        else if (r == 2) { b->proc.clearSample (b->slot); b->refresh(); }
+        else if (r >= 1000) { b->proc.setSampleRoot (b->slot, r - 1000); b->refresh(); }
+    });
+}
+
+bool SampleDropTarget::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files) if (Samples::isAudioFile (f)) return true;
+    return false;
+}
+
+void SampleDropTarget::fileDragEnter (const juce::StringArray&, int, int) { dropHover = true; dropComponent().repaint(); }
+void SampleDropTarget::fileDragExit (const juce::StringArray&) { dropHover = false; dropComponent().repaint(); }
+
+void SampleDropTarget::filesDropped (const juce::StringArray& files, int, int)
+{
+    dropHover = false;
+    dropComponent().repaint();
+    for (auto& f : files)
+        if (Samples::isAudioFile (f)) { sampleButton().loadFile (juce::File (f)); return; }
+}
+
+void SampleDropTarget::paintDropHighlight (juce::Graphics& g)
+{
+    if (! dropHover) return;
+    auto r = dropComponent().getLocalBounds().toFloat();
+    g.setColour (Palette::accent.withAlpha (0.25f));
+    g.fillRoundedRectangle (r, 5.0f);
+    g.setColour (Palette::accent);
+    g.drawRoundedRectangle (r.reduced (1.0f), 5.0f, 2.0f);
+    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.drawText (U ("Suelta para escuchar con este audio"), r.toNearestInt(), juce::Justification::centred);
+}
+
 // ============================================================================= InstrumentStrip
 
-InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p), type (t)
+InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p), type (t), sample (p, Samples::slotForInstrument (t), true)
 {
     auto& info = infoFor (t);
     enable.setButtonText (info.label);
@@ -180,7 +265,7 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); }); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &enable, &toggle, &lock, &more, &density, &octave, &optionA, &optionB })
+    for (auto* c : std::initializer_list<juce::Component*> { &enable, &toggle, &lock, &more, &sample, &density, &octave, &optionA, &optionB })
         addAndMakeVisible (c);
 
     enable.onClick = toggle.onClick = lock.onClick = [this] { store(); };
@@ -191,6 +276,7 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
 
 void InstrumentStrip::refresh()
 {
+    sample.refresh();
     auto& c = proc.settings.instruments[(size_t) type];
     enable.setToggleState (c.enabled, juce::dontSendNotification);
     toggle.setToggleState (c.toggle, juce::dontSendNotification);
@@ -234,6 +320,8 @@ void InstrumentStrip::resized()
     lock.setBounds (top.removeFromRight (52).reduced (0, 2));
     top.removeFromRight (4);
     more.setBounds (top.removeFromRight (52).reduced (0, 2));
+    top.removeFromRight (4);
+    sample.setBounds (top.removeFromRight (86).reduced (0, 2));
     top.removeFromRight (6);
     density.setBounds (top);
     r.removeFromTop (2);
@@ -250,7 +338,7 @@ void InstrumentStrip::resized()
 
 // ============================================================================= PieceStrip
 
-PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i)
+PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), sample (p, Samples::slotForPiece (i), false)
 {
     auto& piece = DrumMap::all()[(size_t) i];
     enable.setButtonText (piece.label);
@@ -282,7 +370,7 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i)
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); }); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &enable, &lock, &more, &density, &pattern, &note })
+    for (auto* c : std::initializer_list<juce::Component*> { &enable, &lock, &more, &sample, &density, &pattern, &note })
         addAndMakeVisible (c);
 
     enable.onClick = lock.onClick = [this] { store(); };
@@ -293,6 +381,7 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i)
 
 void PieceStrip::refresh()
 {
+    sample.refresh();
     auto& c = proc.settings.pieces[(size_t) index];
     enable.setToggleState (c.enabled, juce::dontSendNotification);
     lock.setToggleState (c.locked, juce::dontSendNotification);
@@ -326,14 +415,16 @@ void PieceStrip::paint (juce::Graphics& g)
 void PieceStrip::resized()
 {
     auto r = getLocalBounds().reduced (6, 3);
-    enable.setBounds (r.removeFromLeft (100));
+    enable.setBounds (r.removeFromLeft (88));
     lock.setBounds (r.removeFromRight (46).reduced (0, 1));
     r.removeFromRight (3);
     more.setBounds (r.removeFromRight (46).reduced (0, 1));
     r.removeFromRight (4);
-    note.setBounds (r.removeFromRight (62));
+    note.setBounds (r.removeFromRight (60));
     r.removeFromRight (4);
-    pattern.setBounds (r.removeFromRight (88));
+    pattern.setBounds (r.removeFromRight (84));
+    r.removeFromRight (4);
+    sample.setBounds (r.removeFromRight (66).reduced (0, 1));
     r.removeFromRight (4);
     density.setBounds (r);
 }

@@ -42,6 +42,7 @@ target_sources(RhythmAI PRIVATE
     Source/Melody.cpp
     Source/McpFormat.cpp
     Source/McpServer.cpp
+    Source/SamplePlayer.cpp
     Source/OllamaGenerator.cpp
     Source/DrumSynth.cpp
     Source/ToneSynth.cpp
@@ -63,7 +64,8 @@ target_compile_definitions(RhythmAI PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=1
     JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_USE_MP3AUDIOFORMAT=1)
 
 target_link_libraries(RhythmAI
     PRIVATE juce::juce_audio_utils juce::juce_audio_processors
@@ -73,12 +75,12 @@ target_link_libraries(RhythmAI
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/McpFormat.cpp Source/OllamaGenerator.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/McpFormat.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp)
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)
         target_compile_options(RhythmAITests PRIVATE /utf-8)
     endif()
-    target_link_libraries(RhythmAITests PRIVATE juce::juce_audio_basics juce::juce_events juce::juce_recommended_config_flags)
+    target_link_libraries(RhythmAITests PRIVATE juce::juce_audio_basics juce::juce_audio_formats juce::juce_events juce::juce_recommended_config_flags)
     if(UNIX AND NOT APPLE)
         target_link_libraries(RhythmAITests PRIVATE CURL::libcurl)
     endif()

@@ -9,6 +9,7 @@
 #include "../Source/Rhythm.h"
 #include "../Source/Melody.h"
 #include "../Source/McpFormat.h"
+#include "../Source/SamplePlayer.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -412,6 +413,47 @@ int main (int argc, char** argv)
         CHECK (McpFormat::parseVariation (back, s, v2, err2) && v2.tracks.size() == v.tracks.size(), U ("ida y vuelta: ") << err2);
         CHECK (! McpFormat::parseVariation (juce::JSON::parse (R"({"pistas":{"nada":[]}})"), s, v2, err2), U ("variación vacía rechazada"));
         CHECK (! McpFormat::parseVariation (juce::JSON::parse (R"({"pasos_por_compas":10,"pistas":{}})"), s, v2, err2), U ("rejilla inválida rechazada"));
+    }
+
+    // 9. Samples para escuchar.
+    {
+        // Un WAV de prueba: 0,5 s de seno a 440 Hz, 48 kHz, mono.
+        auto wav = outDir.getChildFile ("sample-prueba.wav");
+        wav.deleteFile();
+        {
+            juce::AudioBuffer<float> b (1, 24000);
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / 48000.0));
+            juce::WavAudioFormat fmt;
+            std::unique_ptr<juce::OutputStream> os (wav.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), 48000.0, 1, 16, {}, 0));
+            if (w != nullptr) { os.release(); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+        }
+        CHECK (Samples::isAudioFile ("C:/x/Kick 01.WAV") && ! Samples::isAudioFile ("a.mid"), "tipos de audio");
+        juce::String err;
+        auto slot = Samples::load (wav, err);
+        CHECK (slot != nullptr && slot->audio.getNumSamples() == 24000 && slot->rate == 48000.0, "carga del wav: " << err);
+        if (slot != nullptr)
+        {
+            std::shared_ptr<const SampleSlot> cs = slot;
+            SamplePlayer player;
+            player.prepare (48000.0);
+            juce::AudioBuffer<float> out (2, 48000);
+            out.clear();
+            player.noteOn (cs, 0, 72, 1.0f, 12.0, true);   // una octava arriba: dura la mitad
+            player.render (out, 0, 48000);
+            int lastNonZero = 0;
+            for (int i = 0; i < 48000; ++i) if (std::abs (out.getSample (0, i)) > 1.0e-4f) lastNonZero = i;
+            CHECK (out.getMagnitude (0, 0, 12000) > 0.3f && lastNonZero > 11000 && lastNonZero < 12100, U ("una octava arriba dura la mitad: ") << lastNonZero);
+            out.clear();
+            player.noteOn (cs, 3, 60, 1.0f, 0.0, false);
+            player.render (out, 0, 4800);
+            player.noteOff (3, 60);
+            player.render (out, 4800, 43200);
+            int end = 0;
+            for (int i = 0; i < 48000; ++i) if (std::abs (out.getSample (1, i)) > 1.0e-4f) end = i;
+            CHECK (end > 4800 && end < 4800 + 2100, U ("nota melódica se corta al soltar: ") << end);
+        }
+        CHECK (Samples::load (outDir.getChildFile ("no-existe.wav"), err) == nullptr, "audio que no existe");
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

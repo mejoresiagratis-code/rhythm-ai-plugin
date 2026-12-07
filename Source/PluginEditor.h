@@ -68,12 +68,44 @@ private:
     juce::TextEditor code;
 };
 
+// Botón del sample de un instrumento o pieza: muestra el audio que se usa para escuchar.
+class SampleButton : public juce::TextButton
+{
+public:
+    SampleButton (RhythmAIProcessor&, int slot, bool melodic);
+    void refresh();
+    void loadFile (const juce::File&);
+    void showMenu();
+
+private:
+    RhythmAIProcessor& proc;
+    int slot;
+    bool melodic;
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
+// Las filas aceptan audios arrastrados (browser de FL, Explorador) para escuchar con ellos.
+struct SampleDropTarget : public juce::FileDragAndDropTarget
+{
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override;
+    void fileDragExit (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray& files, int, int) override;
+    virtual SampleButton& sampleButton() = 0;
+    virtual juce::Component& dropComponent() = 0;
+    void paintDropHighlight (juce::Graphics&);
+    bool dropHover = false;
+};
+
 // Fila de configuración de un instrumento.
-class InstrumentStrip : public juce::Component
+class InstrumentStrip : public juce::Component, public SampleDropTarget
 {
 public:
     InstrumentStrip (RhythmAIProcessor&, Instrument);
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics& g) override { paintDropHighlight (g); }
+    SampleButton& sampleButton() override { return sample; }
+    juce::Component& dropComponent() override { return *this; }
     void resized() override;
     void refresh();
 
@@ -83,16 +115,20 @@ private:
     Instrument type;
     juce::ToggleButton enable, toggle;
     juce::TextButton lock, more;
+    SampleButton sample;
     juce::Slider density;
     juce::ComboBox octave, optionA, optionB;
 };
 
 // Fila de un elemento de percusión (kick, snare...): cada uno es un instrumento propio.
-class PieceStrip : public juce::Component
+class PieceStrip : public juce::Component, public SampleDropTarget
 {
 public:
     PieceStrip (RhythmAIProcessor&, int pieceIndex);
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics& g) override { paintDropHighlight (g); }
+    SampleButton& sampleButton() override { return sample; }
+    juce::Component& dropComponent() override { return *this; }
     void resized() override;
     void refresh();
 
@@ -102,6 +138,7 @@ private:
     int index;
     juce::ToggleButton enable;
     juce::TextButton lock, more;
+    SampleButton sample;
     juce::Slider density;
     juce::ComboBox pattern, note;
 };

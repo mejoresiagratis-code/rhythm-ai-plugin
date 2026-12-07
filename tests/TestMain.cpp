@@ -8,6 +8,7 @@
 #include "../Source/Tweaks.h"
 #include "../Source/Rhythm.h"
 #include "../Source/Melody.h"
+#include "../Source/McpFormat.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -379,6 +380,38 @@ int main (int argc, char** argv)
                 for (auto& t : v.tracks) MidiExport::write (v, t, 165.0, outDir.getChildFile ("melodia-" + juce::File::createLegalFileName (v.name + " " + infoFor (t.type).id) + ".mid"));
             }
         }
+    }
+
+    // 8. Formato de Claude (MCP).
+    {
+        CHECK (McpFormat::parseNoteName ("C4") == 60 && McpFormat::parseNoteName ("A4") == 69 && McpFormat::parseNoteName ("F#1") == 30
+               && McpFormat::parseNoteName ("Bb2") == 46 && McpFormat::parseNoteName ("64") == 64 && McpFormat::parseNoteName ("H7") == -1, "nombres de nota");
+        SongSettings s;
+        juce::StringArray errs;
+        auto changed = McpFormat::applySettings (s, juce::JSON::parse (R"({"genero":"gabber 90s","tonica":"F#","escala":"minor","acordes":"F#m D E","instrumentos":{"lead":true},"percusion":{"clap":true,"nada":true}})"), errs);
+        CHECK (s.style == "Gabber 90s" && s.bpm == 180.0 && s.key.root == 6 && s.key.scale == 1 && s.chordsText == "F#m D E", U ("ajustes de Claude: ") << changed.joinIntoString (", "));
+        CHECK (s.instruments[(size_t) Instrument::Lead].enabled && s.pieces[2].enabled && errs.size() == 1, U ("instrumentos y error de pieza"));
+
+        Variation v; juce::String err;
+        auto json = juce::JSON::parse (R"({"nombre":"t","compases":2,"pasos_por_compas":16,"swing":0.1,
+            "pistas":{"bateria":{"kick":"X...x...|X...x...|X...X...X...XXXX","clap":[[4,100],[12,1,110]]},
+                      "bajo":[[0,2,"F#1",100],[30,8,31,90]],
+                      "lead":[[0,4,"G4",100]]}})");
+        CHECK (McpFormat::parseVariation (json, s, v, err), "variación de Claude: " << err);
+        CHECK (v.bars == 2 && v.tracks.size() == 3, U ("pistas de Claude"));
+        if (auto* d = v.find (Instrument::Drums))
+        {
+            int kicks = 0; for (auto& n : d->notes) kicks += n.pitch == 36 ? 1 : 0;
+            CHECK (kicks == 11, "kicks " << kicks);
+        }
+        if (auto* b = v.find (Instrument::Bass)) CHECK (b->notes.back().step == 30 * kSixteenth && b->notes.back().step + b->notes.back().length <= v.totalSteps(), "bajo recortado al final");
+        if (auto* l = v.find (Instrument::Lead)) CHECK (s.key.contains (l->notes[0].pitch), "lead ajustado a la escala");
+        auto back = McpFormat::variationToVar (v, true);
+        CHECK ((int) back["pasos_por_compas"] == 16, "estado en semicorcheas");
+        Variation v2; juce::String err2;
+        CHECK (McpFormat::parseVariation (back, s, v2, err2) && v2.tracks.size() == v.tracks.size(), U ("ida y vuelta: ") << err2);
+        CHECK (! McpFormat::parseVariation (juce::JSON::parse (R"({"pistas":{"nada":[]}})"), s, v2, err2), U ("variación vacía rechazada"));
+        CHECK (! McpFormat::parseVariation (juce::JSON::parse (R"({"pasos_por_compas":10,"pistas":{}})"), s, v2, err2), U ("rejilla inválida rechazada"));
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

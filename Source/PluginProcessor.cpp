@@ -13,6 +13,7 @@ RhythmAIProcessor::RhythmAIProcessor()
     for (auto& info : allInstruments()) midiChannelFor[(size_t) info.type] = info.midiChannel;
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
+    startTimerHz (10);
 }
 
 bool RhythmAIProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -307,7 +308,6 @@ void RhythmAIProcessor::startRecording()
     recHostStopped = false;
     recordAs = (int) melodyOptions.as;
     recordArmed = true;
-    startTimerHz (20);
     statusText = U ("Grabando: toca tu melodía (Rhythm AI tiene que recibir el MIDI). Se para al parar FL o al pulsar Parar.");
     sendChangeMessage();
 }
@@ -319,6 +319,13 @@ void RhythmAIProcessor::stopRecording()
 }
 
 void RhythmAIProcessor::timerCallback()
+{
+    drainRecording();
+    if (recordArmed.load() && recHostStopped.load()) finishRecording();
+    if (++timerTicks % 4 == 0) pollMcp();
+}
+
+void RhythmAIProcessor::drainRecording()
 {
     // Recoge lo que dejó el hilo de audio.
     const int ready = recFifo.getNumReady();
@@ -343,14 +350,12 @@ void RhythmAIProcessor::timerCallback()
         take (scope.startIndex1, scope.blockSize1);
         take (scope.startIndex2, scope.blockSize2);
     }
-    if (recordArmed.load() && recHostStopped.load()) finishRecording();
 }
 
 void RhythmAIProcessor::finishRecording()
 {
     recordArmed = false;
-    timerCallback();     // lo último que quedara
-    stopTimer();
+    drainRecording();    // lo último que quedara
     for (auto& o : recOpen) recNotes.push_back ({ o.second.first, juce::jmax (recLastBeat, o.second.first + 0.25), o.first, o.second.second });
     recOpen.clear();
     if (recNotes.empty())
@@ -363,6 +368,231 @@ void RhythmAIProcessor::finishRecording()
     src.name = U ("Grabación");
     melody = std::move (src);
     createMelodyVariations();
+}
+
+// ----------------------------------------------------------------------------- Claude (MCP)
+
+juce::File RhythmAIProcessor::mcpFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI").getChildFile ("mcp");
+}
+
+void RhythmAIProcessor::pollMcp()
+{
+    auto inbox = mcpFolder().getChildFile ("entrada");
+    if (! inbox.isDirectory()) return;
+    auto files = inbox.findChildFiles (juce::File::findFiles, false, "*.json");
+    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName() < b.getFileName(); });
+    auto outbox = mcpFolder().getChildFile ("salida");
+    outbox.createDirectory();
+    for (auto& f : files)
+    {
+        // Si hay varios Rhythm AI abiertos, la orden es del primero que la coja.
+        auto claimed = f.withFileExtension (".tomada" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        if (! f.moveFileTo (claimed)) continue;
+        const auto text = claimed.loadFileAsString();
+        claimed.deleteFile();
+        juce::var reply;
+        const auto cmd = juce::JSON::parse (text);
+        if (! cmd.isObject())
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("ok", false);
+            o->setProperty ("error", U ("la orden no es JSON válido"));
+            reply = juce::var (o);
+        }
+        else
+            reply = handleMcpCommand (cmd);
+        const auto id = cmd.isObject() ? cmd.getProperty ("id", f.getFileNameWithoutExtension()).toString() : f.getFileNameWithoutExtension();
+        auto tmp = outbox.getChildFile (id + ".tmp");
+        tmp.replaceWithText (juce::JSON::toString (reply, false));
+        tmp.moveFileTo (outbox.getChildFile (id + ".json"));
+    }
+    // Respuestas viejas que nadie recogió.
+    for (auto& old : outbox.findChildFiles (juce::File::findFiles, false, "*.json"))
+        if (old.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::minutes (5)) old.deleteFile();
+}
+
+juce::var RhythmAIProcessor::stateForMcp (bool withSelectedNotes) const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("ajustes", McpFormat::settingsToVar (settings));
+    o->setProperty ("tempo_de_fl", hostBpm.load());
+    juce::Array<juce::var> list;
+    for (auto& v : variations) list.add (McpFormat::variationToVar (v, false));
+    o->setProperty ("variaciones", list);
+    o->setProperty ("seleccionada", selected);
+    if (auto* v = getSelected(); v != nullptr && withSelectedNotes) o->setProperty ("variacion_seleccionada", McpFormat::variationToVar (*v, true));
+    if (! melody.empty())
+    {
+        auto* m = new juce::DynamicObject();
+        m->setProperty ("resumen", melodySummary());
+        m->setProperty ("es", infoFor (melodyOptions.as).id);
+        m->setProperty ("compases", melody.bars);
+        o->setProperty ("melodia", juce::var (m));
+    }
+    o->setProperty ("grabando", recordArmed.load());
+    o->setProperty ("estado", statusText);
+    o->setProperty ("vocabulario", McpFormat::vocabulary());
+    return juce::var (o);
+}
+
+juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
+{
+    auto* reply = new juce::DynamicObject();
+    juce::var replyVar (reply);
+    const auto action = cmd["accion"].toString();
+    juce::StringArray errors, done;
+    bool ok = true;
+
+    auto applySettings = [&]
+    {
+        if (! cmd.hasProperty ("ajustes")) return;
+        auto changed = McpFormat::applySettings (settings, cmd["ajustes"], errors);
+        if (! changed.isEmpty()) { done.add (U ("Ajustes: ") + changed.joinIntoString (", ")); ++settingsVersion; }
+    };
+
+    if (action == "estado")
+    {
+        reply->setProperty ("estado", stateForMcp ((bool) cmd.getProperty ("con_notas", true)));
+    }
+    else if (action == "ajustes")
+    {
+        applySettings();
+        sendChangeMessage();
+    }
+    else if (action == "generar")
+    {
+        applySettings();
+        const bool ai = (bool) cmd.getProperty ("usar_ia", false);
+        generate (ai);
+        done.add (ai ? U ("Generando con la IA local (Ollama); las variaciones irán apareciendo.") : statusText);
+    }
+    else if (action == "variaciones")
+    {
+        applySettings();
+        std::vector<Variation> parsed;
+        if (auto* arr = cmd["variaciones"].getArray())
+            for (int i = 0; i < arr->size(); ++i)
+            {
+                Variation v; juce::String err;
+                if (McpFormat::parseVariation ((*arr)[i], settings, v, err)) parsed.push_back (std::move (v));
+                if (err.isNotEmpty()) errors.add (U ("variación ") + juce::String (i + 1) + ": " + err);
+            }
+        if (parsed.empty()) { ok = false; errors.add (U ("no llegó ninguna variación válida")); }
+        else
+        {
+            const bool replace = (bool) cmd.getProperty ("reemplazar", true);
+            if (replace) variations.clear();
+            const int first = (int) variations.size();
+            for (auto& v : parsed) variations.push_back (std::move (v));
+            selected = first;
+            statusText = juce::String ((int) parsed.size()) + U (" variaciones de Claude. Escúchalas y arrastra cada pista a su canal.");
+            publishSelected();
+            sendChangeMessage();
+            done.add (statusText);
+        }
+    }
+    else if (action == "melodia")
+    {
+        applySettings();
+        if (auto* m = cmd["opciones"].getDynamicObject())
+        {
+            const int idx = instrumentIndex (m->getProperty ("es").toString());
+            if (idx > 0) melodyOptions.as = static_cast<Instrument> (idx);
+            if (m->hasProperty ("build")) melodyOptions.buildBars = (int) m->getProperty ("build") == 16 ? 16 : 8;
+            if (m->hasProperty ("tonalidad_detectada")) melodyOptions.useDetectedKey = (bool) m->getProperty ("tonalidad_detectada");
+        }
+        const auto path = cmd["archivo"].toString();
+        if (path.isNotEmpty())
+        {
+            ok = loadMelodyFile (juce::File (path));
+        }
+        else if (auto* notes = cmd["notas"].getArray())
+        {
+            // Melodía dictada por Claude: [paso, duración, nota, velocity] en pasos_por_compas.
+            const int ppb = (int) cmd.getProperty ("pasos_por_compas", 16);
+            if (ppb <= 0 || kStepsPerBar % ppb != 0) { ok = false; errors.add (U ("pasos_por_compas debe dividir 96")); }
+            else
+            {
+                const double perBeat = ppb / 4.0;
+                std::vector<Melody::RecordedNote> rec;
+                for (auto& n : *notes)
+                {
+                    if (! n.isArray() || n.size() < 3) continue;
+                    const int pitch = n[2].isString() ? McpFormat::parseNoteName (n[2].toString()) : (int) n[2];
+                    if (pitch < 0) continue;
+                    const double start = (double) n[0] / perBeat;
+                    rec.push_back ({ start, start + juce::jmax (1.0, (double) n[1]) / perBeat, pitch, n.size() >= 4 ? (int) n[3] : 100 });
+                }
+                if (rec.empty()) { ok = false; errors.add (U ("la melodía no tiene notas válidas")); }
+                else
+                {
+                    auto src = Melody::fromRecording (rec, getExportBpm());
+                    // fromRecording empieza en el compás de la primera nota; aquí el paso 0 es el compás 1.
+                    if (! rec.empty())
+                    {
+                        double first = rec.front().start;
+                        for (auto& r : rec) first = juce::jmin (first, r.start);
+                        const int shift = (int) (std::floor (first / 4.0 + 1.0e-6)) * kStepsPerBar;
+                        for (auto& n : src.notes) n.step += shift;
+                        src.bars = juce::jlimit (1, Melody::kMaxBars, src.bars + shift / kStepsPerBar);
+                    }
+                    src.name = cmd.getProperty ("nombre", U ("Melodía de Claude")).toString();
+                    melody = std::move (src);
+                    createMelodyVariations();
+                }
+            }
+        }
+        else if (! melody.empty())
+            createMelodyVariations();
+        else { ok = false; errors.add (U ("no hay melodía: manda \"archivo\" o \"notas\"")); }
+        if (ok) done.add (statusText);
+        else if (path.isNotEmpty()) errors.add (statusText);
+    }
+    else if (action == "elegir")
+    {
+        const int i = (int) cmd.getProperty ("indice", 1) - 1;
+        if (juce::isPositiveAndBelow (i, (int) variations.size())) { select (i); done.add (U ("Elegida la ") + juce::String (i + 1) + ": " + variations[(size_t) i].name); }
+        else { ok = false; errors.add (U ("no hay variación ") + juce::String (i + 1)); }
+        sendChangeMessage();
+    }
+    else if (action == "guardar")
+    {
+        auto folder = cmd["carpeta"].toString().isNotEmpty() ? juce::File (cmd["carpeta"].toString())
+                                                             : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Rhythm AI");
+        folder.createDirectory();
+        auto dir = exportAll (folder);
+        if (dir.isDirectory())
+        {
+            juce::StringArray names;
+            for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.mid")) names.add (f.getFileName());
+            reply->setProperty ("carpeta", dir.getFullPathName());
+            reply->setProperty ("archivos", names);
+            done.add (U ("Guardado en ") + dir.getFullPathName());
+        }
+        else { ok = false; errors.add (U ("no hay variación elegida o no se pudo escribir")); }
+    }
+    else
+    {
+        ok = false;
+        errors.add (U ("acción desconocida: ") + action);
+    }
+
+    reply->setProperty ("ok", ok);
+    if (! done.isEmpty()) reply->setProperty ("hecho", done.joinIntoString ("\n"));
+    if (! errors.isEmpty()) reply->setProperty ("avisos", errors.joinIntoString ("\n"));
+    if (action != "estado" && action != "guardar")
+    {
+        auto* brief = new juce::DynamicObject();
+        juce::Array<juce::var> names;
+        for (size_t i = 0; i < variations.size(); ++i) names.add (juce::String ((int) i + 1) + ". " + variations[i].name);
+        brief->setProperty ("variaciones", names);
+        brief->setProperty ("seleccionada", selected + 1);
+        brief->setProperty ("ajustes", McpFormat::settingsToVar (settings));
+        reply->setProperty ("plugin", juce::var (brief));
+    }
+    return replyVar;
 }
 
 // ----------------------------------------------------------------------------- Audio

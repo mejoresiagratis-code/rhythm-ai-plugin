@@ -771,7 +771,15 @@ void RhythmAIEditor::refreshLiveButtons()
     swingLiveBox.setEnabled (has);
 }
 
-void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*) { refresh(); }
+void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    if (const int v = proc.settingsVersion.load(); v != seenSettingsVersion)
+    {
+        seenSettingsVersion = v;   // Claude cambió los ajustes: se muestran
+        loadGlobals();
+    }
+    refresh();
+}
 
 void RhythmAIEditor::timerCallback()
 {

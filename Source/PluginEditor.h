@@ -172,6 +172,7 @@ private:
     void showMelodyPanel();
     void loadMelody();
     bool fileHover = false;
+    int seenSettingsVersion = 0;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     int getNumRows() override;

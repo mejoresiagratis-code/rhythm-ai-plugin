@@ -79,6 +79,24 @@ El plugin detecta la tonalidad y un acorde por compás (o usa la tónica y escal
 
 Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a FL pista a pista como las demás. Tu melodía se guarda con el proyecto.
 
+### Pedírselo a Claude (MCP)
+Con la extensión **Rhythm AI** en Claude Desktop puedes escribir en el chat cosas como "hazme un build de 16 compases en Fa# menor a 132 BPM con redoble que acelere" o "pasa mi melodía a build de 16". Claude lo escribe y aparece en la lista del plugin para escucharlo y arrastrarlo a FL. Usa tu plan de Claude: no hay coste por generación ni clave de API.
+
+Instalación (una vez):
+1. Descarga `rhythm-ai.mcpb` (viene en el mismo zip de Actions que el plugin).
+2. Haz doble clic, o arrástralo a la ventana de Claude Desktop, o ve a **Ajustes > Extensiones > Ajustes avanzados > Instalar extensión...**
+3. Abre Rhythm AI en FL (basta con tenerlo cargado en un canal).
+
+Lo que Claude puede hacer:
+- **estado_rhythm_ai:** leer ajustes, variaciones, notas de la elegida y la melodía cargada.
+- **cambiar_ajustes:** género, BPM, compases, tonalidad, acordes, instrumentos y piezas.
+- **generar_en_plugin:** generar con el motor de reglas (o con Ollama).
+- **enviar_variaciones:** cargar variaciones que escribe Claude (hasta 64 compases, rejilla de semicorcheas, tresillos o fusas).
+- **variaciones_de_melodia:** cargar un .mid del PC o notas dictadas y crear las variaciones de "Tu melodía" (build 8 o 16).
+- **elegir_variacion** y **guardar_midis**.
+
+Cómo funciona: la extensión deja cada orden en `%APPDATA%\RhythmAI\mcp\entrada` y el plugin la recoge (varias veces por segundo) y contesta en `salida`. Todo queda en tu PC. Si tienes varios Rhythm AI abiertos, la orden la coge uno de ellos. Sin Claude Desktop también vale cualquier cliente MCP: el servidor es `node mcp/server/index.js`.
+
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
 - **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
@@ -108,6 +126,8 @@ Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de 
 | `Source/Theory.*` | Escalas, progresiones de acordes, voicings y corrección de notas |
 | `Source/Generator.*` | Ajustes y motor de reglas (plantillas por estilo y generadores por instrumento) |
 | `Source/Melody.*` | Tu melodía: carga de .mid, grabación, análisis de tonalidad y acordes, variaciones |
+| `Source/McpFormat.*` | Formato JSON de las órdenes y variaciones de Claude |
+| `mcp/` | Extensión de Claude Desktop: servidor MCP (Node, sin dependencias) y su manifest |
 | `Source/OllamaGenerator.*` | IA local: petición a Ollama con esquema JSON y lectura de la respuesta |
 | `Source/DrumSynth.*`, `Source/ToneSynth.*` | Sonidos simples para escuchar dentro del plugin |
 | `Source/PluginProcessor.*`, `Source/PluginEditor.*` | El plugin y su interfaz |

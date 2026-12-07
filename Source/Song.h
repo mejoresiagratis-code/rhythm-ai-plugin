@@ -93,6 +93,10 @@ struct Track
     Instrument type = Instrument::Drums;
     std::vector<Note> notes;
     bool fromAI = false;
+
+    // Copia en la que ninguna nota se pisa con la siguiente de la misma altura
+    // (p. ej. golpes en tresillo más juntos que una semicorchea).
+    Track withoutOverlaps() const;
 };
 
 struct Variation
@@ -125,5 +129,8 @@ namespace MidiExport
     juce::String fileNameFor (const Variation& v, const juce::String& suffix);
 
     bool write (const Variation& v, const Track& t, double bpm, const juce::File& file);
+    // Percusión con varias piezas: una pista por pieza ("Kick", "Snare"...), cada una en su canal MIDI,
+    // para que FL pueda separarlas en canales al importar.
+    bool writeKit (const Variation& v, const std::vector<std::pair<juce::String, Track>>& parts, double bpm, const juce::File& file);
     juce::String fileNameFor (const Variation& v, const Track& t);
 }

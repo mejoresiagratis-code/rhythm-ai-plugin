@@ -60,11 +60,19 @@ public:
     int getLiveDensity (Instrument) const;
     int getLiveSwing() const;
     void settingsChanged() { publishSelected(); }   // p. ej. nota de salida de la percusión
-    void toggleNote (Instrument, int step, int pitch, int velocity);   // edición manual
+    // Edición manual: si hay nota de esa altura en la casilla [step, step + cell) se borra; si no, se añade.
+    // Devuelve true si añadió una nota.
+    bool toggleNote (Instrument, int step, int cell, int pitch, int velocity);
+    void setNoteLength (Instrument, int step, int pitch, int length);   // al arrastrar una nota nueva
+    bool undo();                                    // deshace la última edición manual de la variación elegida
+    bool canUndo() const { return ! undoStack.empty(); }
 
     // Para arrastrar al DAW (percusión: un elemento → su .mid en C5; varios → un .mid, una nota por elemento).
-    juce::File exportTrackToTemp (Instrument) const;
-    juce::String dragLabel (Instrument) const;
+    // piece >= 0: solo esa pieza de percusión (kick, snare...), en su nota de salida (C5 por defecto).
+    juce::File exportTrackToTemp (Instrument, int piece = -1) const;
+    juce::String dragLabel (Instrument, int piece = -1) const;
+    static Track pieceOnly (const Track& drums, int piece);
+    bool writePercussion (const Variation&, const Track& drums, const juce::File& folder, juce::File& written) const;
     juce::File exportAll (const juce::File& folder) const;
     double getExportBpm() const;
 
@@ -107,6 +115,8 @@ public:
     std::array<std::atomic<int>, kNumInstruments> midiChannelFor;
     std::atomic<bool> internalPlay { false };
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
+    std::atomic<int>  soloPiece { -1 };          // con la percusión en solo: -1 = todas las piezas
+    std::atomic<int>  viewedPiece { -1 };        // pestaña de una pieza de percusión (-1 = todas)
     std::atomic<double> playheadStep { -1.0 };
     std::atomic<double> hostBpm { 0.0 };
 
@@ -124,12 +134,14 @@ private:
 
     std::vector<Variation> variations;     // tal como se generaron (+ ajustes en vivo guardados)
     int selected = -1;
-    Variation selectedView;                // la elegida con los ajustes aplicados
+    Variation selectedView;
+    std::vector<Variation> undoStack;      // ediciones manuales de la variación elegida                // la elegida con los ajustes aplicados
 
     struct Playback
     {
         Variation v;
         std::array<int, 128> drumOut {};   // nota interna de percusión → nota de salida (C5 si va sola)
+        std::array<int, DrumMap::kNumPieces> aloneOut {};   // nota de cada pieza cuando sale sola (pestaña de la pieza)
     };
     juce::SpinLock activeLock;
     std::shared_ptr<const Playback> active;

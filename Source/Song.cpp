@@ -142,6 +142,58 @@ Variation Variation::fromVar (const juce::var& v)
     return r;
 }
 
+Track Track::withoutOverlaps() const
+{
+    Track t = *this;
+    std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+    for (size_t i = 0; i < t.notes.size(); ++i)
+        for (size_t j = i + 1; j < t.notes.size(); ++j)
+            if (t.notes[j].pitch == t.notes[i].pitch)
+            {
+                if (t.notes[j].step > t.notes[i].step)
+                    t.notes[i].length = juce::jmax (1, juce::jmin (t.notes[i].length, t.notes[j].step - t.notes[i].step));
+                break;
+            }
+    return t;
+}
+
+bool MidiExport::writeKit (const Variation& v, const std::vector<std::pair<juce::String, Track>>& parts, double bpm, const juce::File& file)
+{
+    constexpr int ppq = 960;
+    constexpr int ticksPerStep = ppq / kStepsPerBeat;
+    juce::MidiFile mf;
+    mf.setTicksPerQuarterNote (ppq);
+
+    juce::MidiMessageSequence tempo;
+    tempo.addEvent (juce::MidiMessage::textMetaEvent (3, v.name), 0);
+    tempo.addEvent (juce::MidiMessage::tempoMetaEvent ((int) (60000000.0 / juce::jmax (20.0, bpm))), 0);
+    tempo.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
+    tempo.addEvent (juce::MidiMessage::endOfTrack(), (double) v.totalSteps() * ticksPerStep);
+    mf.addTrack (tempo);
+
+    int channel = 1;
+    for (auto& part : parts)
+    {
+        juce::MidiMessageSequence seq;
+        seq.addEvent (juce::MidiMessage::textMetaEvent (3, part.first), 0);
+        for (auto& n : part.second.withoutOverlaps().notes)
+        {
+            const double start = n.step * ticksPerStep + (isSwungStep (n.step) ? v.swing * kSixteenth * ticksPerStep : 0.0);
+            const double len = juce::jmax (1, n.length) * ticksPerStep - 1;
+            seq.addEvent (juce::MidiMessage::noteOn (channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, n.velocity)), start);
+            seq.addEvent (juce::MidiMessage::noteOff (channel, n.pitch), start + len);
+        }
+        seq.addEvent (juce::MidiMessage::endOfTrack(), (double) v.totalSteps() * ticksPerStep);
+        seq.updateMatchedPairs();
+        seq.sort();
+        mf.addTrack (seq);
+        channel = channel % 16 + 1;
+    }
+    file.deleteFile();
+    juce::FileOutputStream out (file);
+    return out.openedOk() && mf.writeTo (out);
+}
+
 juce::MidiFile MidiExport::build (const Variation& v, const Track& t, double bpm)
 {
     constexpr int ppq = 960;
@@ -153,7 +205,7 @@ juce::MidiFile MidiExport::build (const Variation& v, const Track& t, double bpm
     seq.addEvent (juce::MidiMessage::tempoMetaEvent ((int) (60000000.0 / juce::jmax (20.0, bpm))), 0);
     seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
 
-    for (auto& n : t.notes)
+    for (auto& n : t.withoutOverlaps().notes)
     {
         const double start = n.step * ticksPerStep + (isSwungStep (n.step) ? v.swing * kSixteenth * ticksPerStep : 0.0);
         const double len = juce::jmax (1, n.length) * ticksPerStep - 1;

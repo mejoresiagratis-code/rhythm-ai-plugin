@@ -415,16 +415,16 @@ void PieceStrip::paint (juce::Graphics& g)
 void PieceStrip::resized()
 {
     auto r = getLocalBounds().reduced (6, 3);
-    enable.setBounds (r.removeFromLeft (88));
-    lock.setBounds (r.removeFromRight (46).reduced (0, 1));
+    enable.setBounds (r.removeFromLeft (84));
+    lock.setBounds (r.removeFromRight (44).reduced (0, 1));
     r.removeFromRight (3);
-    more.setBounds (r.removeFromRight (46).reduced (0, 1));
+    more.setBounds (r.removeFromRight (44).reduced (0, 1));
     r.removeFromRight (4);
-    note.setBounds (r.removeFromRight (60));
+    note.setBounds (r.removeFromRight (70));
     r.removeFromRight (4);
     pattern.setBounds (r.removeFromRight (84));
     r.removeFromRight (4);
-    sample.setBounds (r.removeFromRight (66).reduced (0, 1));
+    sample.setBounds (r.removeFromRight (60).reduced (0, 1));
     r.removeFromRight (4);
     density.setBounds (r);
 }
@@ -499,6 +499,11 @@ void InstrumentPanel::resized()
 std::vector<int> TrackView::rows (const Variation&, const Track& t) const
 {
     std::vector<int> r;
+    if (t.type == Instrument::Drums && pieceIndex >= 0)
+    {
+        r.push_back (DrumMap::all()[(size_t) pieceIndex].note);
+        return r;
+    }
     if (t.type == Instrument::Drums)
     {
         for (size_t i = 0; i < DrumMap::all().size(); ++i)
@@ -511,10 +516,11 @@ std::vector<int> TrackView::rows (const Variation&, const Track& t) const
         if (r.empty()) r.push_back (36);
         return r;
     }
-    int lo = 127, hi = 0;
+    // Rango fijo (el del instrumento más las notas que haya) para que las filas no se muevan al editar.
+    const auto range = proc.settings.rangeFor (t.type);
+    int lo = range.first, hi = range.second;
     for (auto& n : t.notes) { lo = juce::jmin (lo, n.pitch); hi = juce::jmax (hi, n.pitch); }
-    if (t.notes.empty()) { lo = 60; hi = 72; }
-    lo -= 2; hi += 2;
+    lo = juce::jmax (0, lo - 1); hi = juce::jmin (127, hi + 1);
     for (int p = hi; p >= lo; --p) r.push_back (p);
     return r;
 }
@@ -554,7 +560,7 @@ void TrackView::paint (juce::Graphics& g)
         {
             g.setColour (Palette::text);
             g.setFont (juce::FontOptions (juce::jlimit (9.0f, 12.0f, rowH - 2)));
-            auto label = drums ? DrumMap::labelForNote (pitch) : juce::MidiMessage::getMidiNoteName (pitch, true, true, 4);
+            auto label = drums ? DrumMap::labelForNote (pitch) : juce::MidiMessage::getMidiNoteName (pitch, true, true, 5);   // como FL: C5 = 60
             g.drawText (label, 4, (int) y, labelWidth - 8, (int) rowH, juce::Justification::centredLeft);
         }
     }
@@ -574,7 +580,8 @@ void TrackView::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (area.getX() + (float) (std::floor (playhead / kSixteenth) * kSixteenth) * colW, (float) area.getY(), colW * kSixteenth, (float) area.getHeight()));
     }
 
-    for (auto& n : t->notes)
+    const auto shown = t->withoutOverlaps();
+    for (auto& n : shown.notes)
     {
         auto it = std::find (rowList.begin(), rowList.end(), n.pitch);
         if (it == rowList.end()) continue;
@@ -587,6 +594,7 @@ void TrackView::paint (juce::Graphics& g)
 
 void TrackView::mouseDown (const juce::MouseEvent& e)
 {
+    newNoteStep = -1;
     auto* v = proc.getSelected();
     const Track* t = v != nullptr ? v->find (type) : nullptr;
     if (t == nullptr) return;
@@ -600,8 +608,25 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
     const int col = (int) ((e.x - area.getX()) / (area.getWidth() / (float) v->totalSteps())) / kSixteenth * kSixteenth;   // a semicorcheas
     if (! juce::isPositiveAndBelow (row, (int) rowList.size())) return;
 
-    // Clic: añade o borra. Clic derecho: nota suave.
-    proc.toggleNote (type, col, rowList[(size_t) row], e.mods.isPopupMenu() ? 50 : 100);
+    // Clic: añade o borra. Clic derecho: nota suave. Arrastrando una nota nueva hacia la derecha se alarga.
+    const int pitch = rowList[(size_t) row];
+    if (proc.toggleNote (type, col, kSixteenth, pitch, e.mods.isPopupMenu() ? 50 : 100)
+        && (type != Instrument::Drums || pitch == DrumMap::kRiserNote))
+    {
+        newNoteStep = col;
+        newNotePitch = pitch;
+    }
+    repaint();
+}
+
+void TrackView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (newNoteStep < 0) return;
+    auto* v = proc.getSelected();
+    if (v == nullptr) return;
+    auto area = gridArea();
+    const int col = (int) ((e.x - area.getX()) / (area.getWidth() / (float) v->totalSteps())) / kSixteenth * kSixteenth;
+    proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (kSixteenth, col - newNoteStep + kSixteenth));
     repaint();
 }
 
@@ -611,13 +636,15 @@ void DragToDawArea::paint (juce::Graphics& g)
 {
     auto colour = Palette::forInstrument (view.getInstrument());
     auto r = getLocalBounds().toFloat().reduced (1.0f);
+    const bool empty = proc.getSelected() == nullptr;
+    if (empty) colour = Palette::dim;
     g.setColour (colour.withAlpha (dragging ? 0.4f : 0.18f));
     g.fillRoundedRectangle (r, 6.0f);
     g.setColour (colour);
     g.drawRoundedRectangle (r, 6.0f, 1.5f);
     g.setColour (Palette::text);
     g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-    const juce::String what = proc.dragLabel (view.getInstrument());
+    const juce::String what = proc.dragLabel (view.getInstrument(), view.getPiece());
     g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x87\xa9  Arrastra ")) + what + " a FL",
                 getLocalBounds(), juce::Justification::centred);
 }
@@ -625,7 +652,7 @@ void DragToDawArea::paint (juce::Graphics& g)
 void DragToDawArea::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragging || e.getDistanceFromDragStart() < 6) return;
-    auto file = proc.exportTrackToTemp (view.getInstrument());
+    auto file = proc.exportTrackToTemp (view.getInstrument(), view.getPiece());
     if (! file.existsAsFile()) return;
 
     dragging = true;
@@ -641,7 +668,11 @@ void DragToDawArea::mouseDrag (const juce::MouseEvent& e)
 
 RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
-    title.setText (juce::String ("RHYTHM AI  v") + JucePlugin_VersionString, juce::dontSendNotification);
+    title.setText ("RHYTHM AI", juce::dontSendNotification);
+    versionLabel.setText (juce::String ("v") + JucePlugin_VersionString, juce::dontSendNotification);
+    versionLabel.setColour (juce::Label::textColourId, Palette::dim);
+    versionLabel.setFont (juce::FontOptions (12.0f));
+    addAndMakeVisible (versionLabel);
     title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
     title.setColour (juce::Label::textColourId, Palette::accent);
 
@@ -727,9 +758,17 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     playButton.setClickingTogglesState (true);
     playButton.setTooltip (U ("Reproduce aunque FL esté parado. Con FL en marcha se sincroniza solo."));
     playButton.onClick = [this] { proc.internalPlay = playButton.getToggleState(); };
+    undoButton.setButtonText ("Deshacer");
+    undoButton.setTooltip (U ("Deshace la última nota que añadiste o borraste a mano (Ctrl+Z)."));
+    undoButton.onClick = [this] { proc.undo(); };
+    addAndMakeVisible (undoButton);
     soloButton.setClickingTogglesState (true);
     soloButton.setTooltip ("Escuchar solo el instrumento visible.");
-    soloButton.onClick = [this] { proc.soloInstrument = soloButton.getToggleState() ? (int) view.getInstrument() : -1; };
+    soloButton.onClick = [this]
+    {
+        proc.soloInstrument = soloButton.getToggleState() ? (int) view.getInstrument() : -1;
+        proc.soloPiece = view.getPiece();
+    };
 
     soundToggle.setToggleState (proc.previewSound, juce::dontSendNotification);
     soundToggle.onClick = [this] { proc.previewSound = soundToggle.getToggleState(); };
@@ -819,24 +858,49 @@ void RhythmAIEditor::rebuildTabs()
     bool currentPresent = v->find (view.getInstrument()) != nullptr;
     if (! currentPresent && ! v->tracks.empty()) view.setInstrument (v->tracks.front().type);
 
-    for (auto& t : v->tracks)
+    auto addTab = [this] (const juce::String& label, Instrument type, int piece, bool fromAI, bool small)
     {
-        auto* b = tabs.add (new juce::TextButton (infoFor (t.type).label));
+        auto* b = tabs.add (new juce::TextButton (label));
         b->setRadioGroupId (1001);
         b->setClickingTogglesState (true);
-        b->setColour (juce::TextButton::buttonOnColourId, Palette::forInstrument (t.type).withAlpha (0.7f));
-        b->setToggleState (t.type == view.getInstrument(), juce::dontSendNotification);
-        b->setTooltip (t.fromAI ? U ("Escrito por la IA y corregido por el motor de teoría") : "Generado con reglas");
-        const auto type = t.type;
-        b->onClick = [this, type]
+        b->setColour (juce::TextButton::buttonOnColourId, Palette::forInstrument (type).withAlpha (small ? 0.5f : 0.7f));
+        if (small) b->setColour (juce::TextButton::buttonColourId, Palette::cell.darker (0.2f));
+        b->setToggleState (type == view.getInstrument() && piece == view.getPiece(), juce::dontSendNotification);
+        b->setTooltip (piece >= 0 ? U ("Solo esta pieza: se ve, se escucha con Solo y se arrastra a FL sola, en su nota (C5 por defecto).")
+                                  : fromAI ? U ("Escrito por la IA y corregido por el motor de teoría") : juce::String ("Generado con reglas"));
+        b->getProperties().set ("small", small);
+        b->onClick = [this, type, piece]
         {
-            view.setInstrument (type);
+            view.setInstrument (type, piece);
             proc.viewedInstrument = (int) type;
+            proc.viewedPiece = piece;
             refreshLiveButtons();
-            if (soloButton.getToggleState()) proc.soloInstrument = (int) type;
+            if (soloButton.getToggleState()) { proc.soloInstrument = (int) type; proc.soloPiece = piece; }
             dragArea.repaint();
         };
         addAndMakeVisible (b);
+    };
+
+    for (auto& t : v->tracks)
+    {
+        addTab (infoFor (t.type).label, t.type, -1, t.fromAI, false);
+        if (t.type != Instrument::Drums) continue;
+        // Una pestaña por pieza que suena (Kick, Snare, Clap...), para aislarla.
+        int present = 0;
+        for (int p = 0; p < DrumMap::kNumPieces; ++p) present += RhythmAIProcessor::pieceOnly (t, p).notes.empty() ? 0 : 1;
+        if (present < 2) continue;
+        for (int p = 0; p < DrumMap::kNumPieces; ++p)
+            if (! RhythmAIProcessor::pieceOnly (t, p).notes.empty())
+                addTab (DrumMap::all()[(size_t) p].label, Instrument::Drums, p, t.fromAI, true);
+    }
+    // Si la pieza vista ya no está, se vuelve a la percusión completa.
+    bool found = false;
+    for (auto* b : tabs) found |= b->getToggleState();
+    if (! found && ! tabs.isEmpty())
+    {
+        view.setInstrument (view.getInstrument(), -1);
+        proc.viewedPiece = -1;
+        for (auto* b : tabs) if (b->getButtonText() == infoFor (view.getInstrument()).label) b->setToggleState (true, juce::dontSendNotification);
     }
     resized();
 }
@@ -849,6 +913,7 @@ void RhythmAIEditor::refresh()
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     rebuildTabs();
     proc.viewedInstrument = (int) view.getInstrument();
+    proc.viewedPiece = view.getPiece();
     refreshLiveButtons();
     view.repaint();
     list.repaint();
@@ -857,6 +922,8 @@ void RhythmAIEditor::refresh()
 
 void RhythmAIEditor::refreshLiveButtons()
 {
+    densityL.setText (view.getPiece() >= 0 ? U ("Densidad (percusión)") : U ("Densidad (pestaña)"), juce::dontSendNotification);
+    undoButton.setEnabled (proc.canUndo());
     const bool has = proc.getSelected() != nullptr;
     const int d = proc.getLiveDensity (view.getInstrument()) + 2;
     for (int i = 0; i < densityButtons.size(); ++i)
@@ -884,6 +951,7 @@ void RhythmAIEditor::timerCallback()
         bpmSlider.setValue (juce::jlimit (50.0, 200.0, b), juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
+    undoButton.setEnabled (proc.canUndo());
     view.repaint();
 }
 
@@ -977,12 +1045,19 @@ void RhythmAIEditor::saveAll()
 
 void RhythmAIEditor::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
 
+bool RhythmAIEditor::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0)) { proc.undo(); return true; }
+    return false;
+}
+
 void RhythmAIEditor::resized()
 {
     auto r = getLocalBounds().reduced (12);
 
     auto top = r.removeFromTop (28);
-    title.setBounds (top.removeFromLeft (240));
+    title.setBounds (top.removeFromLeft (130));
+    versionLabel.setBounds (top.removeFromLeft (80));
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (8);
     engineBox.setBounds (top.removeFromRight (180));
@@ -1043,8 +1118,20 @@ void RhythmAIEditor::resized()
 
     auto tabRow = r.removeFromTop (26);
     soloButton.setBounds (tabRow.removeFromRight (56));
+    tabRow.removeFromRight (4);
+    undoButton.setBounds (tabRow.removeFromRight (80));
     tabRow.removeFromRight (8);
-    for (auto* b : tabs) { b->setBounds (tabRow.removeFromLeft (80)); tabRow.removeFromLeft (3); }
+    {
+        // Pestañas: las de pieza son más estrechas; si no caben, se encogen todas.
+        int wanted = 0;
+        for (auto* b : tabs) wanted += ((bool) b->getProperties()["small"] ? 62 : 80) + 3;
+        const float scale = wanted > tabRow.getWidth() ? tabRow.getWidth() / (float) wanted : 1.0f;
+        for (auto* b : tabs)
+        {
+            b->setBounds (tabRow.removeFromLeft ((int) (((bool) b->getProperties()["small"] ? 62 : 80) * scale)));
+            tabRow.removeFromLeft (juce::jmax (1, (int) (3 * scale)));
+        }
+    }
     r.removeFromTop (4);
 
     auto liveRow = r.removeFromTop (24);

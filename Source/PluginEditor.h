@@ -168,18 +168,23 @@ class TrackView : public juce::Component
 {
 public:
     explicit TrackView (RhythmAIProcessor& p) : proc (p) {}
-    void setInstrument (Instrument t) { type = t; repaint(); }
+    void setInstrument (Instrument t, int piece = -1) { type = t; pieceIndex = t == Instrument::Drums ? piece : -1; repaint(); }
     Instrument getInstrument() const { return type; }
+    int getPiece() const { return pieceIndex; }      // pestaña de una pieza de percusión (-1 = todas)
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;   // arrastrar una nota nueva la alarga
+    void mouseUp (const juce::MouseEvent&) override { newNoteStep = -1; }
 
 private:
+    int newNoteStep = -1, newNotePitch = -1;
     std::vector<int> rows (const Variation&, const Track&) const;   // de arriba abajo
     juce::Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft (labelWidth).reduced (2); }
     static constexpr int labelWidth = 86;
     RhythmAIProcessor& proc;
     Instrument type = Instrument::Drums;
+    int pieceIndex = -1;
 };
 
 // Zona desde la que se arrastra el .mid del instrumento visible al canal de FL.
@@ -214,6 +219,7 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;   // Ctrl+Z deshace
 
     // Arrastrar un .mid propio a la ventana lo carga como "Tu melodía".
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -244,13 +250,13 @@ private:
 
     RhythmAIProcessor& proc;
 
-    juce::Label title, status;
+    juce::Label title, status, versionLabel;
     juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL;
     juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton;
+                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton;
 
     juce::ToggleButton soundToggle { "Sonido interno" };
     juce::ComboBox midiBox;

@@ -44,6 +44,7 @@ void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->se
 void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
 {
     variations.clear();
+    undoStack.clear();
     for (int i = 0; i < juce::jlimit (1, 8, settings.variations); ++i)
         variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr));
     selected = variations.empty() ? -1 : 0;
@@ -73,6 +74,7 @@ void RhythmAIProcessor::generate (bool useAI)
     }
 
     variations.clear();
+    undoStack.clear();
     selected = -1;
     publishSelected();
 
@@ -138,15 +140,20 @@ juce::StringArray RhythmAIProcessor::midiOutModeNames()
 
 void RhythmAIProcessor::select (int index)
 {
+    if (index != selected) undoStack.clear();
     selected = juce::isPositiveAndBelow (index, (int) variations.size()) ? index : -1;
     publishSelected();
     sendChangeMessage();
 }
 
-void RhythmAIProcessor::toggleNote (Instrument type, int step, int pitch, int velocity)
+bool RhythmAIProcessor::toggleNote (Instrument type, int step, int cell, int pitch, int velocity)
 {
-    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
     auto& v = variations[(size_t) selected];
+    if (v.find (type) == nullptr || ! juce::isPositiveAndBelow (step, v.totalSteps())) return false;
+    undoStack.push_back (v);
+    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+
     // Editar a mano fija la densidad en vivo: se parte de lo que se está viendo.
     bool hasDensity = false;
     for (auto d : v.liveDensity) hasDensity |= d != 0;
@@ -156,14 +163,46 @@ void RhythmAIProcessor::toggleNote (Instrument type, int step, int pitch, int ve
         v.liveDensity.fill (0);
     }
     auto* t = v.find (type);
-    if (t == nullptr || ! juce::isPositiveAndBelow (step, v.totalSteps())) return;
 
-    // Si ya hay una nota que cubre esa casilla, se borra; si no, se añade.
-    auto it = std::find_if (t->notes.begin(), t->notes.end(), [&] (const Note& n)
-                            { return n.pitch == pitch && step >= n.step && step < n.step + n.length; });
-    if (it != t->notes.end()) t->notes.erase (it);
-    else t->notes.push_back ({ step, type == Instrument::Drums ? kSixteenth : 2 * kSixteenth, pitch, velocity });
+    // Notas de esa altura que tocan la casilla (también tresillos o fusas que no empiezan en ella): se borran.
+    const int before = (int) t->notes.size();
+    t->notes.erase (std::remove_if (t->notes.begin(), t->notes.end(), [&] (const Note& n)
+                                    { return n.pitch == pitch && n.step < step + cell && n.step + n.length > step; }),
+                    t->notes.end());
+    const bool added = (int) t->notes.size() == before;
+    if (added)
+    {
+        const int len = type == Instrument::Drums ? (pitch == DrumMap::kRiserNote ? kStepsPerBar : kSixteenth) : 2 * kSixteenth;
+        t->notes.push_back ({ step, juce::jmin (len, v.totalSteps() - step), pitch, velocity });
+        std::sort (t->notes.begin(), t->notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+    }
     publishSelected();
+    return added;
+}
+
+void RhythmAIProcessor::setNoteLength (Instrument type, int step, int pitch, int length)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    auto& v = variations[(size_t) selected];
+    auto* t = v.find (type);
+    if (t == nullptr) return;
+    for (auto& n : t->notes)
+        if (n.step == step && n.pitch == pitch)
+        {
+            const int len = juce::jlimit (1, v.totalSteps() - step, length);
+            if (len != n.length) { n.length = len; publishSelected(); }
+            return;
+        }
+}
+
+bool RhythmAIProcessor::undo()
+{
+    if (undoStack.empty() || ! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
+    variations[(size_t) selected] = std::move (undoStack.back());
+    undoStack.pop_back();
+    publishSelected();
+    sendChangeMessage();
+    return true;
 }
 
 void RhythmAIProcessor::publishSelected()
@@ -175,6 +214,7 @@ void RhythmAIProcessor::publishSelected()
         auto pb = std::make_shared<Playback>();
         pb->v = selectedView;
         for (int n = 0; n < 128; ++n) pb->drumOut[(size_t) n] = n;
+        for (int i = 0; i < DrumMap::kNumPieces; ++i) pb->aloneOut[(size_t) i] = settings.outputNoteFor (i, true);
         if (auto* drums = selectedView.find (Instrument::Drums))
         {
             juce::String suffix, label;
@@ -196,20 +236,48 @@ double RhythmAIProcessor::getExportBpm() const
     return b > 0.0 ? b : settings.bpm;
 }
 
-juce::String RhythmAIProcessor::dragLabel (Instrument type) const
+Track RhythmAIProcessor::pieceOnly (const Track& drums, int piece)
+{
+    Track t { Instrument::Drums, {}, drums.fromAI };
+    if (! juce::isPositiveAndBelow (piece, DrumMap::kNumPieces)) return t;
+    const int note = DrumMap::all()[(size_t) piece].note;
+    for (auto& n : drums.notes) if (n.pitch == note) t.notes.push_back (n);
+    return t;
+}
+
+bool RhythmAIProcessor::writePercussion (const Variation& v, const Track& drums, const juce::File& folder, juce::File& written) const
+{
+    juce::String suffix, label;
+    auto perc = settings.percussionForExport (drums, suffix, label);
+    written = folder.getChildFile (MidiExport::fileNameFor (v, suffix));
+    if (suffix != "percusion") return MidiExport::write (v, perc, getExportBpm(), written);
+
+    // Varias piezas: una pista con nombre por pieza, cada una en su nota de salida.
+    std::vector<std::pair<juce::String, Track>> parts;
+    for (int p = 0; p < DrumMap::kNumPieces; ++p)
+    {
+        auto only = pieceOnly (drums, p);
+        if (only.notes.empty()) continue;
+        for (auto& n : only.notes) { n.pitch = juce::jlimit (0, 127, settings.outputNoteFor (p, false) + n.tune); n.tune = 0; }
+        parts.emplace_back (DrumMap::all()[(size_t) p].label, std::move (only));
+    }
+    return MidiExport::writeKit (v, parts, getExportBpm(), written);
+}
+
+juce::String RhythmAIProcessor::dragLabel (Instrument type, int piece) const
 {
     if (type == Instrument::Drums)
         if (auto* v = getSelected())
             if (auto* t = v->find (type))
             {
                 juce::String suffix, label;
-                settings.percussionForExport (*t, suffix, label);
+                settings.percussionForExport (piece >= 0 ? pieceOnly (*t, piece) : *t, suffix, label);
                 return label;
             }
     return infoFor (type).label;
 }
 
-juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type) const
+juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type, int piece) const
 {
     auto* v = getSelected();
     if (v == nullptr) return {};
@@ -221,10 +289,10 @@ juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type) const
 
     if (type == Instrument::Drums)
     {
-        juce::String suffix, label;
-        auto perc = settings.percussionForExport (*t, suffix, label);
-        auto file = dir.getChildFile (MidiExport::fileNameFor (*v, suffix));
-        return MidiExport::write (*v, perc, getExportBpm(), file) ? file : juce::File();
+        const auto source = piece >= 0 ? pieceOnly (*t, piece) : *t;
+        if (source.notes.empty()) return {};
+        juce::File file;
+        return writePercussion (*v, source, dir, file) ? file : juce::File();
     }
     auto file = dir.getChildFile (MidiExport::fileNameFor (*v, *t));
     return MidiExport::write (*v, *t, getExportBpm(), file) ? file : juce::File();
@@ -240,9 +308,18 @@ juce::File RhythmAIProcessor::exportAll (const juce::File& folder) const
     {
         if (t.type == Instrument::Drums)
         {
-            juce::String suffix, label;
-            auto perc = settings.percussionForExport (t, suffix, label);
-            MidiExport::write (*v, perc, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, suffix)));
+            juce::File combined;
+            writePercussion (*v, t, dir, combined);
+            // Además, un .mid por pieza (kick, snare...) en su nota, para su propio canal de FL.
+            if (combined.getFileNameWithoutExtension().endsWith ("percusion"))
+                for (int p = 0; p < DrumMap::kNumPieces; ++p)
+                {
+                    const auto only = pieceOnly (t, p);
+                    if (only.notes.empty()) continue;
+                    juce::String s2, l2;
+                    auto one = settings.percussionForExport (only, s2, l2);
+                    MidiExport::write (*v, one, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, s2)));
+                }
             continue;
         }
         MidiExport::write (*v, t, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, t)));
@@ -293,6 +370,7 @@ void RhythmAIProcessor::createMelodyVariations()
         return;
     }
     variations = std::move (vs);
+    undoStack.clear();
     selected = 0;
     statusText = U ("Variaciones de ") + melody.name + U (" (") + a.key.toString() + U (", ") + Theory::toText (a.chords)
                + U ("). Escúchalas y arrastra cada pista a su canal.");
@@ -508,6 +586,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         {
             const bool replace = (bool) cmd.getProperty ("reemplazar", true);
             if (replace) variations.clear();
+    undoStack.clear();
             const int first = (int) variations.size();
             for (auto& v : parsed) variations.push_back (std::move (v));
             selected = first;
@@ -633,8 +712,11 @@ void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double pp
         for (auto& t : v.tracks)
         {
             if (solo >= 0 && (int) t.type != solo) continue;
+            const int soloNote = (solo == (int) Instrument::Drums && juce::isPositiveAndBelow (soloPiece.load(), DrumMap::kNumPieces))
+                                     ? DrumMap::all()[(size_t) soloPiece.load()].note : -1;
             for (auto& n : t.notes)
             {
+                if (soloNote >= 0 && n.pitch != soloNote) continue;
                 const double on = loopStart + n.step * stepLen + (isSwungStep (n.step) ? v.swing * kSixteenth * stepLen : 0.0);
                 const double off = on + (t.type == Instrument::Drums && n.pitch != DrumMap::kRiserNote ? kSixteenth * 0.5 : n.length) * stepLen - 0.01;
                 if (on >= ppqStart && on < ppqEnd)  events.push_back ({ toSample (on), true, t.type, n.pitch, n.velocity, false, n.tune });
@@ -702,10 +784,14 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
                          : mode == MidiAll ? -2
                          : mode == MidiVisible ? viewedInstrument.load()
                          : mode - MidiFirstInstrument;
-    if (midiTarget != lastMidiTarget)
+    // Pestaña de una pieza (Kick, Snare...): solo esa pieza sale por MIDI, en su nota (C5 por defecto).
+    const int vp = viewedPiece.load();
+    const int midiPiece = (mode == MidiVisible && midiTarget == (int) Instrument::Drums && juce::isPositiveAndBelow (vp, DrumMap::kNumPieces)) ? vp : -1;
+    const int midiPieceNote = midiPiece >= 0 ? DrumMap::all()[(size_t) midiPiece].note : -1;
+    if (midiTarget * 16 + midiPiece != lastMidiTarget)
     {
         for (int ch = 1; ch <= 16; ++ch) midi.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
-        lastMidiTarget = midiTarget;
+        lastMidiTarget = midiTarget * 16 + midiPiece;
     }
 
     const double samplesPerBeat = sampleRate * 60.0 / juce::jmax (20.0, bpm);
@@ -759,11 +845,14 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         // Un solo instrumento sale por el canal MIDI 1 (lo que esperan Serum, Sylenth1...) y deja de sonar dentro;
         // con "todos", cada uno va a su canal.
         const int ownChannel = midiChannelFor[(size_t) e.type].load();
-        const bool toMidi = ! e.external && ((midiTarget == -2 && ownChannel > 0) || midiTarget == (int) e.type);
+        const bool toMidi = ! e.external && ((midiTarget == -2 && ownChannel > 0)
+                                             || (midiTarget == (int) e.type && (midiPieceNote < 0 || e.note == midiPieceNote)));
         if (toMidi)
         {
             const int ch = midiTarget == -2 ? juce::jlimit (1, 16, ownChannel) : 1;
-            const int note = e.type == Instrument::Drums && pb != nullptr ? juce::jlimit (0, 127, pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)] + e.tune) : e.note;
+            int note = e.note;
+            if (e.type == Instrument::Drums && pb != nullptr)
+                note = juce::jlimit (0, 127, (midiPiece >= 0 ? pb->aloneOut[(size_t) midiPiece] : pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)]) + e.tune);
             midi.addEvent (e.on ? juce::MidiMessage::noteOn (ch, note, (juce::uint8) juce::jlimit (1, 127, e.velocity))
                                 : juce::MidiMessage::noteOff (ch, note), e.sample);
         }
@@ -862,6 +951,7 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     melodyOptions.useDetectedKey = (bool) root.getProperty ("melodia_tono_detectado", true);
 
     variations.clear();
+    undoStack.clear();
     if (auto* arr = root["variaciones"].getArray())
         for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
     selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));

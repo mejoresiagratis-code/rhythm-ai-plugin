@@ -456,6 +456,26 @@ int main (int argc, char** argv)
         CHECK (Samples::load (outDir.getChildFile ("no-existe.wav"), err) == nullptr, "audio que no existe");
     }
 
+    // 10. Percusión separada: notas que no se pisan y .mid con una pista por pieza.
+    {
+        Track t { Instrument::Drums, {}, false };
+        for (int st = 0; st < kStepsPerBar; st += 4) t.notes.push_back ({ st, kSixteenth, 42, 90 });   // tresillos de semicorchea
+        t.notes.push_back ({ 0, kSixteenth, 36, 120 });
+        auto clean = t.withoutOverlaps();
+        bool ok = true;
+        for (auto& n : clean.notes) if (n.pitch == 42 && n.step < kStepsPerBar - 4) ok &= n.length == 4;
+        CHECK (ok, "golpes en tresillo sin pisarse");
+        Variation v; v.name = "kit"; v.bars = 1; v.tracks.push_back (t);
+        auto f = outDir.getChildFile ("kit.mid");
+        Track kick { Instrument::Drums, {}, false }, hat { Instrument::Drums, {}, false };
+        for (auto& n : t.notes) (n.pitch == 36 ? kick : hat).notes.push_back (n);
+        std::vector<std::pair<juce::String, Track>> parts { { "Kick", kick }, { "Hat", hat } };
+        CHECK (MidiExport::writeKit (v, parts, 120.0, f), "escribe el kit");
+        juce::FileInputStream in (f);
+        juce::MidiFile mf;
+        CHECK (mf.readFrom (in) && mf.getNumTracks() == 3, U ("kit con pista de tempo + una por pieza"));
+    }
+
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;
     return failures == 0 ? 0 : 1;
 }

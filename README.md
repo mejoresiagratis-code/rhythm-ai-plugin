@@ -54,8 +54,20 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 - **Varios elementos activados:** salen juntos en un .mid y **cada uno en una nota distinta** (mapa General MIDI: kick C3 en FL, snare D3...), listo para FPC o un kit.
 - En cada elemento, **Auto** se puede cambiar por otra nota para afinar el sample o adaptarlo a tu kit.
 
+### Separar la percusión (Kick, Snare, Clap...)
+Con varias piezas, junto a la pestaña **Percusión** aparece una pestaña por pieza. En la de una pieza:
+- se ve solo esa pieza y se edita;
+- **Solo** la escucha aislada;
+- el bloque de abajo arrastra **solo esa pieza** a FL, en su nota (C5 por defecto): suéltala en el canal de su sample;
+- con MIDI en "pestaña visible", solo esa pieza sale por MIDI (en su nota) hacia el canal de FL que la escuche.
+
+El .mid de la pestaña **Percusión** lleva una pista con nombre por pieza (Kick, Snare...), cada una en su canal MIDI, para FPC o para que FL las separe al importarlo.
+
+### Editar a mano
+Clic en la rejilla añade o borra (también tresillos y fusas que caigan en esa casilla); clic derecho añade una nota suave; en los melódicos, arrastra a la derecha al crear una nota para alargarla. **Deshacer** (o Ctrl+Z) quita la última edición. Las notas se nombran como en FL (C5 = 60).
+
 ### Guardar todo
-**Guardar todo** escribe un .mid por instrumento (la percusión según las reglas de arriba) en la carpeta que elijas.
+**Guardar todo** escribe un .mid por instrumento en la carpeta que elijas. Con varias piezas de percusión, además del .mid de percusión completo escribe uno por pieza (kick, snare...) en su nota.
 
 ### Más opciones (botón "Más" de cada instrumento y elemento)
 Todas empiezan en "Según género"; si cambias alguna, el botón pasa a "Más •". Se aplican al pulsar Generar, tanto con la IA como con reglas.

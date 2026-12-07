@@ -4,6 +4,29 @@
 #include "PluginProcessor.h"
 #include "Rhythm.h"
 
+// Aspecto plano y ligero (botones sin bordes, interruptores, deslizadores finos).
+class ModernLook : public juce::LookAndFeel_V4
+{
+public:
+    ModernLook();
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& background, bool highlighted, bool down) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+    void drawComboBox (juce::Graphics&, int width, int height, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    juce::Font getPopupMenuFont() override;
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
+    void fillTextEditorBackground (juce::Graphics&, int width, int height, juce::TextEditor&) override;
+    void drawTextEditorOutline (juce::Graphics&, int width, int height, juce::TextEditor&) override;
+    void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int x, int y, int w, int h, bool vertical, int thumbStart, int thumbSize, bool over, bool down) override;
+    int getDefaultScrollbarWidth() override { return 8; }
+    void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
+    void drawCallOutBoxBackground (juce::CallOutBox&, juce::Graphics&, const juce::Path&, juce::Image&) override;
+    juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
+};
+
 // Ventana del botón "Más": opciones rítmicas comunes + las propias del instrumento o elemento.
 class MoreOptionsPanel : public juce::Component
 {
@@ -97,70 +120,137 @@ struct SampleDropTarget : public juce::FileDragAndDropTarget
     bool dropHover = false;
 };
 
-// Fila de configuración de un instrumento.
+// Opciones de un instrumento melódico (se ven en la barra de la pista elegida).
 class InstrumentStrip : public juce::Component, public SampleDropTarget
 {
 public:
     InstrumentStrip (RhythmAIProcessor&, Instrument);
-    void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics& g) override { paintDropHighlight (g); }
     SampleButton& sampleButton() override { return sample; }
     juce::Component& dropComponent() override { return *this; }
     void resized() override;
     void refresh();
+    std::function<void()> onChange;
 
 private:
     void store();
     RhythmAIProcessor& proc;
     Instrument type;
-    juce::ToggleButton enable, toggle;
+    juce::ToggleButton toggle;
     juce::TextButton lock, more;
     SampleButton sample;
     juce::Slider density;
     juce::ComboBox octave, optionA, optionB;
+    juce::Label densityL, octaveL, optionAL, optionBL, sampleL, toggleL;
 };
 
-// Fila de un elemento de percusión (kick, snare...): cada uno es un instrumento propio.
+// Opciones de un elemento de percusión (kick, snare...): cada uno es un instrumento propio.
 class PieceStrip : public juce::Component, public SampleDropTarget
 {
 public:
     PieceStrip (RhythmAIProcessor&, int pieceIndex);
-    void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics& g) override { paintDropHighlight (g); }
     SampleButton& sampleButton() override { return sample; }
     juce::Component& dropComponent() override { return *this; }
     void resized() override;
     void refresh();
+    std::function<void()> onChange;
 
 private:
     void store();
     RhythmAIProcessor& proc;
     int index;
-    juce::ToggleButton enable;
     juce::TextButton lock, more;
     SampleButton sample;
     juce::Slider density;
     juce::ComboBox pattern, note;
+    juce::Label densityL, patternL, noteL, sampleL;
 };
 
-// Panel izquierdo: instrumentos agrupados por tipo (Percusión y Melódicos).
-class InstrumentPanel : public juce::Component
+// Opciones de todo el kit de percusión: swing y redobles.
+class KitStrip : public juce::Component
 {
 public:
-    explicit InstrumentPanel (RhythmAIProcessor&);
-    void paint (juce::Graphics&) override;
+    explicit KitStrip (RhythmAIProcessor&);
     void resized() override;
     void refresh();
-    int idealHeight() const;
 
 private:
     RhythmAIProcessor& proc;
-    juce::Label percHeader, melodicHeader, swingLabel;
+    juce::Label swingL, hint;
     juce::ComboBox swingBox;
     juce::ToggleButton fillsToggle;
+};
+
+// Barra de la pista elegida: solo sus opciones (como el panel de pista de Scaler o InstaComposer).
+class Inspector : public juce::Component
+{
+public:
+    explicit Inspector (RhythmAIProcessor&);
+    void show (Instrument, int piece);
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    std::function<void()> onChange;
+
+private:
+    RhythmAIProcessor& proc;
+    Instrument type = Instrument::Drums;
+    int piece = -1;
+    KitStrip kit { proc };
     juce::OwnedArray<PieceStrip> pieces;
     juce::OwnedArray<InstrumentStrip> melodic;
-    static constexpr int headerH = 30, pieceH = 30, stripH = 58;
+    juce::Component* current = nullptr;
+    static constexpr int titleW = 150;
+};
+
+// Lista de pistas (izquierda): interruptor por pista; al pulsar una se abre en la rejilla.
+// Acepta audios arrastrados encima de una pista para escuchar con ellos.
+class TrackList : public juce::Component, public juce::FileDragAndDropTarget
+{
+public:
+    explicit TrackList (RhythmAIProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void refresh();
+    void setSelected (Instrument, int piece);
+    int idealHeight() const;
+    std::function<void (Instrument, int)> onSelect;
+    std::function<void()> onChange;
+
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void fileDragMove (const juce::StringArray&, int, int y) override { hoverRow = rowAt (y); repaint(); }
+    void fileDragExit (const juce::StringArray&) override { hoverRow = -1; repaint(); }
+    void filesDropped (const juce::StringArray&, int, int y) override;
+
+private:
+    struct Row { bool header = false; juce::String label; Instrument type = Instrument::Drums; int piece = -1; bool hasSwitch = true; };
+    int rowAt (int y) const;
+    int rowY (int index) const;
+    int slotFor (const Row&) const;
+    bool isEnabled (const Row&) const;
+    RhythmAIProcessor& proc;
+    std::vector<Row> rows;
+    juce::OwnedArray<juce::ToggleButton> switches;   // uno por fila (nullptr en cabeceras)
+    Instrument selType = Instrument::Drums;
+    int selPiece = -1, hoverRow = -1;
+    static constexpr int rowH = 30, headerH = 28;
+};
+
+// Variaciones en tarjetas horizontales con una miniatura del ritmo.
+class VariationCards : public juce::Component
+{
+public:
+    explicit VariationCards (RhythmAIProcessor& p) : proc (p) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    int idealWidth (int visibleWidth) const;
+    static constexpr int cardW = 168, gap = 8;
+
+private:
+    juce::Rectangle<int> cardBounds (int index) const;
+    RhythmAIProcessor& proc;
 };
 
 // Vista de la pista elegida: rejilla de batería o mini piano roll.
@@ -182,7 +272,7 @@ public:
 private:
     enum class Drag { none, lengthen, resize, move };
     struct Hit { bool found = false; Note note; int row = -1; juce::Rectangle<float> rect; };
-    Hit hitTest (juce::Point<int>) const;
+    Hit noteAt (juce::Point<int>) const;
     double fineStepAt (int x) const;
     Drag drag = Drag::none;
     bool moved = false;
@@ -223,7 +313,6 @@ class RhythmAIEditor : public juce::AudioProcessorEditor,
                        public juce::DragAndDropContainer,
                        public juce::FileDragAndDropTarget,
                        private juce::ChangeListener,
-                       private juce::ListBoxModel,
                        private juce::Timer
 {
 public:
@@ -248,28 +337,26 @@ private:
     int seenSettingsVersion = 0;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
-    int getNumRows() override;
-    void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
-    void selectedRowsChanged (int lastRowSelected) override;
 
     void readGlobals();
     void loadGlobals();
     void refresh();
-    void rebuildTabs();
     void refreshLiveButtons();
     void showSettings();
     void saveAll();
     void showMidiChannels();
 
     RhythmAIProcessor& proc;
+    juce::SharedResourcePointer<ModernLook> look;
 
-    juce::Label title, status, versionLabel;
-    juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL;
+    void selectTrack (Instrument, int piece);
+    juce::Label status, versionLabel;
+    juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL, descL;
     juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton;
+                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton, newButton { "Nuevo" };
 
     juce::ToggleButton soundToggle { "Sonido interno" };
     juce::ComboBox midiBox;
@@ -277,14 +364,16 @@ private:
     juce::Label densityL, swingL;
     juce::OwnedArray<juce::TextButton> densityButtons;
     juce::ComboBox swingLiveBox;
-    InstrumentPanel panel { proc };
-    juce::Viewport panelViewport;
-    juce::OwnedArray<juce::TextButton> tabs;
-    juce::ListBox list { "Variaciones", this };
+    TrackList trackList { proc };
+    juce::Viewport trackViewport;
+    Inspector inspector { proc };
+    VariationCards cards { proc };
+    juce::Viewport cardsViewport;
     TrackView view { proc };
     DragToDawArea dragArea { proc, view };
     juce::TooltipWindow tooltips { this };
     std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> globalsArea, densityArea, sidebarArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RhythmAIEditor)
 };

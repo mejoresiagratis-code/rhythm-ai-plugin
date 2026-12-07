@@ -2,16 +2,18 @@
 
 namespace Palette
 {
-    const juce::Colour bg     { 0xff15161b };
-    const juce::Colour panel  { 0xff1f2128 };
-    const juce::Colour cell   { 0xff2b2e37 };
+    const juce::Colour bg     { 0xff121417 };
+    const juce::Colour panel  { 0xff1a1d22 };
+    const juce::Colour cell   { 0xff22262d };
+    const juce::Colour line   { 0xff2a2f37 };
     const juce::Colour accent { 0xffff7a3d };
-    const juce::Colour text   { 0xffe8e8ec };
-    const juce::Colour dim    { 0xff8a8d99 };
+    const juce::Colour text   { 0xffe8eaed };
+    const juce::Colour dim    { 0xff8b919b };
+    const juce::Colour faint  { 0xff6b717b };
 
     juce::Colour forInstrument (Instrument t)
     {
-        static const juce::uint32 c[] = { 0xffff7a3d, 0xff4fb3ff, 0xffb48cff, 0xff6fdcc0, 0xffffd166, 0xffff5fa2, 0xff9be15d };
+        static const juce::uint32 c[] = { 0xffff7a3d, 0xff4aa8ff, 0xffb18cff, 0xff3cc9a7, 0xfff5c542, 0xffff6fa8, 0xff9be15d };
         return juce::Colour (c[(int) t]);
     }
 }
@@ -19,8 +21,199 @@ namespace Palette
 static void styleLabel (juce::Label& l, const juce::String& text)
 {
     l.setText (text, juce::dontSendNotification);
-    l.setColour (juce::Label::textColourId, Palette::dim);
-    l.setFont (juce::FontOptions (12.0f));
+    l.setColour (juce::Label::textColourId, Palette::faint);
+    l.setFont (juce::FontOptions (11.0f));
+    l.setBorderSize ({ 0, 2, 0, 0 });
+}
+
+// Campo con su rótulo encima (rótulo 14 px, control debajo).
+static void placeField (juce::Rectangle<int>& row, juce::Label& label, juce::Component& c, int width, int gap = 10)
+{
+    auto col = row.removeFromLeft (juce::jmin (width, row.getWidth()));
+    label.setBounds (col.removeFromTop (14));
+    col.removeFromTop (2);
+    c.setBounds (col.removeFromTop (juce::jmin (28, col.getHeight())));
+    row.removeFromLeft (gap);
+}
+
+// ============================================================================= Aspecto
+
+ModernLook::ModernLook()
+{
+    using namespace Palette;
+    setColour (juce::ResizableWindow::backgroundColourId, bg);
+    setColour (juce::TextButton::buttonColourId, cell);
+    setColour (juce::TextButton::buttonOnColourId, accent);
+    setColour (juce::TextButton::textColourOffId, text);
+    setColour (juce::TextButton::textColourOnId, bg);
+    setColour (juce::ComboBox::backgroundColourId, cell);
+    setColour (juce::ComboBox::textColourId, text);
+    setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::ComboBox::arrowColourId, dim);
+    setColour (juce::ComboBox::focusedOutlineColourId, accent.withAlpha (0.5f));
+    setColour (juce::PopupMenu::backgroundColourId, panel);
+    setColour (juce::PopupMenu::textColourId, text);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, cell.brighter (0.15f));
+    setColour (juce::PopupMenu::highlightedTextColourId, text);
+    setColour (juce::TextEditor::backgroundColourId, cell);
+    setColour (juce::TextEditor::textColourId, text);
+    setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::TextEditor::focusedOutlineColourId, accent.withAlpha (0.6f));
+    setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.35f));
+    setColour (juce::CaretComponent::caretColourId, accent);
+    setColour (juce::Label::textColourId, text);
+    setColour (juce::ToggleButton::textColourId, text);
+    setColour (juce::ToggleButton::tickColourId, accent);
+    setColour (juce::Slider::trackColourId, accent);
+    setColour (juce::Slider::backgroundColourId, line);
+    setColour (juce::Slider::thumbColourId, text);
+    setColour (juce::Slider::textBoxTextColourId, text);
+    setColour (juce::Slider::textBoxBackgroundColourId, cell);
+    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::ScrollBar::thumbColourId, line.brighter (0.3f));
+    setColour (juce::ListBox::backgroundColourId, panel);
+    setColour (juce::AlertWindow::backgroundColourId, panel);
+    setColour (juce::AlertWindow::textColourId, text);
+    setColour (juce::AlertWindow::outlineColourId, line);
+    setColour (juce::TooltipWindow::backgroundColourId, cell.brighter (0.1f));
+    setColour (juce::TooltipWindow::textColourId, text);
+    setColour (juce::TooltipWindow::outlineColourId, line);
+    setColour (juce::BubbleComponent::backgroundColourId, cell);
+    setColour (juce::BubbleComponent::outlineColourId, line);
+}
+
+juce::Typeface::Ptr ModernLook::getTypefaceForFont (const juce::Font& f)
+{
+   #if JUCE_WINDOWS
+    // Segoe UI en lugar de Verdana (la fuente por defecto de JUCE, más pesada).
+    if (f.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
+    {
+        juce::Font copy (f);
+        copy.setTypefaceName ("Segoe UI");
+        return juce::Typeface::createSystemTypefaceFor (copy);
+    }
+   #endif
+    return LookAndFeel_V4::getTypefaceForFont (f);
+}
+
+void ModernLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background, bool highlighted, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    auto c = background;
+    if (! b.isEnabled()) c = c.withMultipliedAlpha (0.5f);
+    else if (down) c = c.darker (0.15f);
+    else if (highlighted) c = c.brighter (0.12f);
+    g.setColour (c);
+    g.fillRoundedRectangle (r, juce::jmin (8.0f, r.getHeight() / 2.0f));
+}
+
+juce::Font ModernLook::getTextButtonFont (juce::TextButton&, int h)
+{
+    return juce::FontOptions (juce::jmin (13.5f, h * 0.55f));
+}
+
+void ModernLook::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
+{
+    // Interruptor: píldora con bola; el texto (si lo hay) a la derecha.
+    const float h = 16.0f, w = 28.0f;
+    auto bounds = b.getLocalBounds().toFloat();
+    juce::Rectangle<float> pill (2.0f, bounds.getCentreY() - h / 2, w, h);
+    const bool on = b.getToggleState();
+    auto onColour = b.findColour (juce::ToggleButton::tickColourId);
+    g.setColour (on ? onColour : Palette::line.brighter (highlighted ? 0.25f : 0.1f));
+    g.fillRoundedRectangle (pill, h / 2);
+    const float d = h - 6.0f;
+    g.setColour (juce::Colours::white.withAlpha (b.isEnabled() ? 1.0f : 0.5f));
+    g.fillEllipse (on ? pill.getRight() - d - 3.0f : pill.getX() + 3.0f, pill.getY() + 3.0f, d, d);
+    if (b.getButtonText().isNotEmpty())
+    {
+        g.setColour (b.findColour (juce::ToggleButton::textColourId).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
+        g.setFont (juce::FontOptions (13.0f));
+        g.drawText (b.getButtonText(), bounds.withTrimmedLeft (w + 10.0f), juce::Justification::centredLeft, true);
+    }
+}
+
+void ModernLook::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
+{
+    juce::Rectangle<float> r (0.5f, 0.5f, width - 1.0f, height - 1.0f);
+    auto c = box.findColour (juce::ComboBox::backgroundColourId);
+    if (box.isMouseOver (true) && box.isEnabled()) c = c.brighter (0.1f);
+    g.setColour (c.withMultipliedAlpha (box.isEnabled() ? 1.0f : 0.5f));
+    g.fillRoundedRectangle (r, 7.0f);
+    if (box.hasKeyboardFocus (true))
+    {
+        g.setColour (box.findColour (juce::ComboBox::focusedOutlineColourId));
+        g.drawRoundedRectangle (r, 7.0f, 1.0f);
+    }
+    juce::Path p;
+    const float cx = width - 13.0f, cy = height * 0.5f;
+    p.startNewSubPath (cx - 4.0f, cy - 2.0f);
+    p.lineTo (cx, cy + 2.0f);
+    p.lineTo (cx + 4.0f, cy - 2.0f);
+    g.setColour (box.findColour (juce::ComboBox::arrowColourId).withMultipliedAlpha (box.isEnabled() ? 1.0f : 0.5f));
+    g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+juce::Font ModernLook::getComboBoxFont (juce::ComboBox& b) { return juce::FontOptions (juce::jmin (13.5f, b.getHeight() * 0.55f)); }
+juce::Font ModernLook::getPopupMenuFont() { return juce::FontOptions (14.0f); }
+
+void ModernLook::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    label.setBounds (8, 1, box.getWidth() - 28, box.getHeight() - 2);
+    label.setFont (getComboBoxFont (box));
+}
+
+void ModernLook::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                                   juce::Slider::SliderStyle style, juce::Slider& s)
+{
+    if (style != juce::Slider::LinearHorizontal)
+    {
+        LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, minPos, maxPos, style, s);
+        return;
+    }
+    const float cy = y + h * 0.5f;
+    auto colour = s.findColour (juce::Slider::thumbColourId);
+    g.setColour (Palette::line);
+    g.fillRoundedRectangle ((float) x, cy - 2.0f, (float) w, 4.0f, 2.0f);
+    g.setColour (colour.withMultipliedAlpha (s.isEnabled() ? 1.0f : 0.5f));
+    g.fillRoundedRectangle ((float) x, cy - 2.0f, pos - x, 4.0f, 2.0f);
+    g.fillEllipse (pos - 6.0f, cy - 6.0f, 12.0f, 12.0f);
+}
+
+void ModernLook::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& ed)
+{
+    g.setColour (ed.findColour (juce::TextEditor::backgroundColourId));
+    g.fillRoundedRectangle (0.0f, 0.0f, (float) width, (float) height, 7.0f);
+}
+
+void ModernLook::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& ed)
+{
+    if (! ed.hasKeyboardFocus (true) || ed.isReadOnly()) return;
+    g.setColour (ed.findColour (juce::TextEditor::focusedOutlineColourId));
+    g.drawRoundedRectangle (0.5f, 0.5f, width - 1.0f, height - 1.0f, 7.0f, 1.0f);
+}
+
+void ModernLook::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int y, int w, int h, bool vertical,
+                                int thumbStart, int thumbSize, bool over, bool down)
+{
+    juce::Rectangle<int> thumb = vertical ? juce::Rectangle<int> (x, thumbStart, w, thumbSize) : juce::Rectangle<int> (thumbStart, y, thumbSize, h);
+    g.setColour (Palette::line.brighter (over || down ? 0.5f : 0.25f));
+    g.fillRoundedRectangle (thumb.toFloat().reduced (2.0f), 3.0f);
+}
+
+void ModernLook::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
+{
+    g.fillAll (Palette::panel);
+    g.setColour (Palette::line);
+    g.drawRect (0, 0, width, height);
+}
+
+void ModernLook::drawCallOutBoxBackground (juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&)
+{
+    g.setColour (Palette::bg);
+    g.fillPath (path);
+    g.setColour (Palette::line);
+    g.strokePath (path, juce::PathStrokeType (1.0f));
 }
 
 // ============================================================================= Botón "Más"
@@ -233,42 +426,50 @@ void SampleDropTarget::paintDropHighlight (juce::Graphics& g)
 
 // ============================================================================= InstrumentStrip
 
-InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p), type (t), sample (p, Samples::slotForInstrument (t), true)
+static void styleLock (juce::TextButton& lock, const juce::String& tip)
 {
-    auto& info = infoFor (t);
-    enable.setButtonText (info.label);
-    enable.setColour (juce::ToggleButton::textColourId, Palette::text);
-    enable.setColour (juce::ToggleButton::tickColourId, Palette::forInstrument (t));
-    toggle.setButtonText (info.toggleName);
-    toggle.setColour (juce::ToggleButton::textColourId, Palette::dim);
-
     lock.setButtonText ("Fijar");
     lock.setClickingTogglesState (true);
-    lock.setTooltip (U ("Fijado: al regenerar se conserva este instrumento de la variación elegida."));
-    lock.setColour (juce::TextButton::buttonOnColourId, Palette::accent);
+    lock.setTooltip (tip);
+}
 
+static void styleDensity (juce::Slider& density, Instrument t)
+{
     density.setSliderStyle (juce::Slider::LinearHorizontal);
     density.setRange (0.0, 100.0, 1.0);
     density.setTextValueSuffix ("%");
-    density.setTextBoxStyle (juce::Slider::TextBoxRight, false, 44, 18);
+    density.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    density.setPopupDisplayEnabled (true, true, nullptr);
     density.setTooltip ("Densidad de notas");
     density.setColour (juce::Slider::thumbColourId, Palette::forInstrument (t));
+}
 
-    for (int o = -2; o <= 2; ++o) octave.addItem ("Oct " + juce::String (o > 0 ? "+" : "") + juce::String (o), o + 3);
-    octave.setTooltip ("Octava");
+InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p), type (t), sample (p, Samples::slotForInstrument (t), true)
+{
+    auto& info = infoFor (t);
+    styleLabel (toggleL, info.toggleName);
+    toggle.setColour (juce::ToggleButton::tickColourId, Palette::forInstrument (t));
+    styleLock (lock, U ("Fijado: al regenerar se conserva este instrumento de la variación elegida."));
+    styleDensity (density, t);
+
+    for (int o = -2; o <= 2; ++o) octave.addItem (juce::String (o > 0 ? "+" : "") + juce::String (o), o + 3);
     optionA.addItemList (info.optionA, 1);
-    optionA.setTooltip (info.optionAName);
     optionB.addItemList (info.optionB, 1);
-    optionB.setTooltip (info.optionBName);
-    if (t == Instrument::Drums) octave.setEnabled (false);
+
+    styleLabel (densityL, "Densidad");
+    styleLabel (octaveL, "Octava");
+    styleLabel (optionAL, info.optionAName);
+    styleLabel (optionBL, info.optionBName);
+    styleLabel (sampleL, "Sample para escuchar");
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); }); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &enable, &toggle, &lock, &more, &sample, &density, &octave, &optionA, &optionB })
+    for (auto* c : std::initializer_list<juce::Component*> { &toggle, &lock, &more, &sample, &density, &octave, &optionA, &optionB,
+                                                             &densityL, &octaveL, &optionAL, &optionBL, &sampleL, &toggleL })
         addAndMakeVisible (c);
 
-    enable.onClick = toggle.onClick = lock.onClick = [this] { store(); };
+    toggle.onClick = lock.onClick = [this] { store(); };
     density.onValueChange = [this] { store(); };
     octave.onChange = optionA.onChange = optionB.onChange = [this] { store(); };
     refresh();
@@ -278,23 +479,21 @@ void InstrumentStrip::refresh()
 {
     sample.refresh();
     auto& c = proc.settings.instruments[(size_t) type];
-    enable.setToggleState (c.enabled, juce::dontSendNotification);
     toggle.setToggleState (c.toggle, juce::dontSendNotification);
     lock.setToggleState (c.locked, juce::dontSendNotification);
     density.setValue (c.density * 100.0, juce::dontSendNotification);
+    densityL.setText ("Densidad " + juce::String (juce::roundToInt (c.density * 100.0f)) + " %", juce::dontSendNotification);
     octave.setSelectedId (c.octave + 3, juce::dontSendNotification);
     optionA.setSelectedItemIndex (c.optionA, juce::dontSendNotification);
     optionB.setSelectedItemIndex (c.optionB, juce::dontSendNotification);
     more.setButtonText (MoreOptionsPanel::buttonText (proc, type, -1));
-    for (auto* comp : std::initializer_list<juce::Component*> { &toggle, &lock, &more, &density, &optionA, &optionB })
-        comp->setAlpha (c.enabled ? 1.0f : 0.4f);
+    setAlpha (c.enabled ? 1.0f : 0.45f);
     repaint();
 }
 
 void InstrumentStrip::store()
 {
     auto& c = proc.settings.instruments[(size_t) type];
-    c.enabled = enable.getToggleState();
     c.toggle = toggle.getToggleState();
     c.locked = lock.getToggleState();
     c.density = (float) density.getValue() / 100.0f;
@@ -302,64 +501,35 @@ void InstrumentStrip::store()
     c.optionA = juce::jmax (0, optionA.getSelectedItemIndex());
     c.optionB = juce::jmax (0, optionB.getSelectedItemIndex());
     refresh();
-}
-
-void InstrumentStrip::paint (juce::Graphics& g)
-{
-    g.setColour (Palette::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
-    g.setColour (Palette::forInstrument (type).withAlpha (proc.settings.instruments[(size_t) type].enabled ? 1.0f : 0.25f));
-    g.fillRoundedRectangle (getLocalBounds().removeFromLeft (4).toFloat(), 2.0f);
+    if (onChange) onChange();
 }
 
 void InstrumentStrip::resized()
 {
-    auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (2);
-    auto top = r.removeFromTop (24);
-    enable.setBounds (top.removeFromLeft (100));
-    lock.setBounds (top.removeFromRight (52).reduced (0, 2));
-    top.removeFromRight (4);
-    more.setBounds (top.removeFromRight (52).reduced (0, 2));
-    top.removeFromRight (4);
-    sample.setBounds (top.removeFromRight (86).reduced (0, 2));
-    top.removeFromRight (6);
-    density.setBounds (top);
+    auto r = getLocalBounds();
+    lock.setBounds (r.removeFromRight (64).withSizeKeepingCentre (64, 28).withY (r.getY() + 16));
+    r.removeFromRight (8);
+    more.setBounds (r.removeFromRight (juce::jmin (150, r.getWidth() / 6)).withSizeKeepingCentre (juce::jmin (150, r.getWidth() / 6), 28).withY (r.getY() + 16));
+    r.removeFromRight (12);
+    const int w = r.getWidth() - 64 - 96 - 50;   // octava, interruptor y huecos
+    placeField (r, densityL, density, juce::jmax (100, w * 22 / 100));
+    placeField (r, octaveL, octave, 64);
+    placeField (r, optionAL, optionA, juce::jmax (100, w * 26 / 100));
+    placeField (r, optionBL, optionB, juce::jmax (100, w * 26 / 100));
+    placeField (r, sampleL, sample, juce::jmax (90, w * 26 / 100));
+    toggleL.setBounds (r.removeFromTop (14));
     r.removeFromTop (2);
-    auto bottom = r.removeFromTop (22);
-    octave.setBounds (bottom.removeFromLeft (70));
-    bottom.removeFromLeft (4);
-    const int w = (bottom.getWidth() - 130) / 2;
-    optionA.setBounds (bottom.removeFromLeft (w));
-    bottom.removeFromLeft (4);
-    optionB.setBounds (bottom.removeFromLeft (w));
-    bottom.removeFromLeft (6);
-    toggle.setBounds (bottom);
+    toggle.setBounds (r.removeFromTop (28).withWidth (40));
 }
 
 // ============================================================================= PieceStrip
 
 PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), sample (p, Samples::slotForPiece (i), false)
 {
-    auto& piece = DrumMap::all()[(size_t) i];
-    enable.setButtonText (piece.label);
-    enable.setColour (juce::ToggleButton::textColourId, Palette::text);
-    enable.setColour (juce::ToggleButton::tickColourId, Palette::forInstrument (Instrument::Drums));
+    styleLock (lock, U ("Fijado: al regenerar se conserva este elemento."));
+    styleDensity (density, Instrument::Drums);
 
-    lock.setButtonText ("Fijar");
-    lock.setClickingTogglesState (true);
-    lock.setTooltip (U ("Fijado: al regenerar se conserva este elemento."));
-    lock.setColour (juce::TextButton::buttonOnColourId, Palette::accent);
-
-    density.setSliderStyle (juce::Slider::LinearHorizontal);
-    density.setRange (0.0, 100.0, 1.0);
-    density.setTextValueSuffix ("%");
-    density.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    density.setPopupDisplayEnabled (true, true, nullptr);
-    density.setTooltip ("Densidad");
-    density.setColour (juce::Slider::thumbColourId, Palette::forInstrument (Instrument::Drums));
-
-    pattern.addItemList ({ U ("Género"), "Simple", "Complejo" }, 1);
-    pattern.setTooltip (U ("Patrón"));
+    pattern.addItemList ({ U ("Según género"), "Simple", "Complejo" }, 1);
 
     // Nota de salida. Auto: C5 si este elemento va solo; si van varios, cada uno en su nota (mapa GM).
     note.addItem ("Auto", 1);
@@ -367,13 +537,18 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), samp
     note.setTooltip (U ("Nota en la que se escribe. Auto: C5 (tono original del sample en FL) si va solo; "
                         "si eliges varios elementos, salen juntos en un .mid y cada uno en una nota distinta."));
 
+    styleLabel (densityL, "Densidad");
+    styleLabel (patternL, U ("Patrón"));
+    styleLabel (noteL, "Nota en FL");
+    styleLabel (sampleL, "Sample para escuchar");
+
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); }); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &enable, &lock, &more, &sample, &density, &pattern, &note })
+    for (auto* c : std::initializer_list<juce::Component*> { &lock, &more, &sample, &density, &pattern, &note, &densityL, &patternL, &noteL, &sampleL })
         addAndMakeVisible (c);
 
-    enable.onClick = lock.onClick = [this] { store(); };
+    lock.onClick = [this] { store(); };
     density.onValueChange = [this] { store(); };
     pattern.onChange = note.onChange = [this] { store(); };
     refresh();
@@ -383,115 +558,380 @@ void PieceStrip::refresh()
 {
     sample.refresh();
     auto& c = proc.settings.pieces[(size_t) index];
-    enable.setToggleState (c.enabled, juce::dontSendNotification);
     lock.setToggleState (c.locked, juce::dontSendNotification);
     density.setValue (c.density * 100.0, juce::dontSendNotification);
+    densityL.setText ("Densidad " + juce::String (juce::roundToInt (c.density * 100.0f)) + " %", juce::dontSendNotification);
     pattern.setSelectedItemIndex (c.pattern, juce::dontSendNotification);
     note.setSelectedId (c.note < 0 ? 1 : c.note + 2, juce::dontSendNotification);
     more.setButtonText (MoreOptionsPanel::buttonText (proc, Instrument::Drums, index));
-    for (auto* comp : std::initializer_list<juce::Component*> { &lock, &more, &density, &pattern, &note })
-        comp->setAlpha (c.enabled ? 1.0f : 0.4f);
+    setAlpha (c.enabled ? 1.0f : 0.45f);
     repaint();
 }
 
 void PieceStrip::store()
 {
     auto& c = proc.settings.pieces[(size_t) index];
-    c.enabled = enable.getToggleState();
     c.locked = lock.getToggleState();
     c.density = (float) density.getValue() / 100.0f;
     c.pattern = juce::jmax (0, pattern.getSelectedItemIndex());
     c.note = note.getSelectedId() <= 1 ? -1 : note.getSelectedId() - 2;
     proc.settingsChanged();
     refresh();
-}
-
-void PieceStrip::paint (juce::Graphics& g)
-{
-    g.setColour (Palette::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+    if (onChange) onChange();
 }
 
 void PieceStrip::resized()
 {
-    auto r = getLocalBounds().reduced (6, 3);
-    enable.setBounds (r.removeFromLeft (84));
-    lock.setBounds (r.removeFromRight (44).reduced (0, 1));
-    r.removeFromRight (3);
-    more.setBounds (r.removeFromRight (44).reduced (0, 1));
-    r.removeFromRight (4);
-    note.setBounds (r.removeFromRight (70));
-    r.removeFromRight (4);
-    pattern.setBounds (r.removeFromRight (84));
-    r.removeFromRight (4);
-    sample.setBounds (r.removeFromRight (60).reduced (0, 1));
-    r.removeFromRight (4);
-    density.setBounds (r);
+    auto r = getLocalBounds();
+    lock.setBounds (r.removeFromRight (64).withSizeKeepingCentre (64, 28).withY (r.getY() + 16));
+    r.removeFromRight (8);
+    more.setBounds (r.removeFromRight (juce::jmin (170, r.getWidth() / 4)).withSizeKeepingCentre (juce::jmin (170, r.getWidth() / 4), 28).withY (r.getY() + 16));
+    r.removeFromRight (12);
+    const int w = r.getWidth();
+    placeField (r, densityL, density, juce::jmax (140, w * 26 / 100));
+    placeField (r, patternL, pattern, juce::jmax (120, w * 22 / 100));
+    placeField (r, noteL, note, 90);
+    placeField (r, sampleL, sample, juce::jmax (110, r.getWidth()));
 }
 
-// ============================================================================= InstrumentPanel
+// ============================================================================= KitStrip
 
-InstrumentPanel::InstrumentPanel (RhythmAIProcessor& p) : proc (p)
+KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p)
 {
-    for (auto* l : { &percHeader, &melodicHeader })
-    {
-        l->setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        l->setColour (juce::Label::textColourId, Palette::text);
-        addAndMakeVisible (l);
-    }
-    percHeader.setText (U ("PERCUSIÓN"), juce::dontSendNotification);
-    melodicHeader.setText (U ("MELÓDICOS"), juce::dontSendNotification);
-
-    styleLabel (swingLabel, "Swing");
-    addAndMakeVisible (swingLabel);
+    styleLabel (swingL, "Swing del kit");
     swingBox.addItemList (infoFor (Instrument::Drums).optionB, 1);
     swingBox.onChange = [this] { proc.settings.instruments[(size_t) Instrument::Drums].optionB = juce::jmax (0, swingBox.getSelectedItemIndex()); };
-    addAndMakeVisible (swingBox);
-    fillsToggle.setButtonText ("Redobles");
-    fillsToggle.setColour (juce::ToggleButton::textColourId, Palette::dim);
+    fillsToggle.setButtonText ("Redobles al final de frase");
     fillsToggle.onClick = [this] { proc.settings.instruments[(size_t) Instrument::Drums].toggle = fillsToggle.getToggleState(); };
-    addAndMakeVisible (fillsToggle);
-
-    for (int i = 0; i < DrumMap::kNumPieces; ++i) addAndMakeVisible (pieces.add (new PieceStrip (proc, i)));
-    for (auto& info : allInstruments())
-        if (info.type != Instrument::Drums)
-            addAndMakeVisible (melodic.add (new InstrumentStrip (proc, info.type)));
+    hint.setText (U ("Elige una pieza a la izquierda para ver sus opciones. Aquí ves y arrastras el kit entero."), juce::dontSendNotification);
+    hint.setColour (juce::Label::textColourId, Palette::faint);
+    hint.setFont (juce::FontOptions (12.0f));
+    for (auto* c : std::initializer_list<juce::Component*> { &swingL, &swingBox, &fillsToggle, &hint }) addAndMakeVisible (c);
     refresh();
 }
 
-void InstrumentPanel::refresh()
+void KitStrip::refresh()
 {
     auto& d = proc.settings.instruments[(size_t) Instrument::Drums];
     swingBox.setSelectedItemIndex (d.optionB, juce::dontSendNotification);
     fillsToggle.setToggleState (d.toggle, juce::dontSendNotification);
-    for (auto* p : pieces) p->refresh();
-    for (auto* m : melodic) m->refresh();
 }
 
-int InstrumentPanel::idealHeight() const
-{
-    return 2 * headerH + DrumMap::kNumPieces * pieceH + (kNumInstruments - 1) * stripH + 12;
-}
-
-void InstrumentPanel::paint (juce::Graphics& g)
-{
-    g.setColour (Palette::forInstrument (Instrument::Drums));
-    g.fillRect (0, 6, 3, headerH - 12);
-}
-
-void InstrumentPanel::resized()
+void KitStrip::resized()
 {
     auto r = getLocalBounds();
-    auto h = r.removeFromTop (headerH).reduced (0, 4);
-    percHeader.setBounds (h.removeFromLeft (110).withTrimmedLeft (8));
-    fillsToggle.setBounds (h.removeFromRight (100));
-    swingBox.setBounds (h.removeFromRight (100));
-    swingLabel.setBounds (h.removeFromRight (48));
-    for (auto* p : pieces) { p->setBounds (r.removeFromTop (pieceH).withTrimmedBottom (3)); }
+    placeField (r, swingL, swingBox, 150, 16);
+    fillsToggle.setBounds (r.removeFromLeft (230).withTrimmedTop (16).withHeight (28));
+    r.removeFromLeft (16);
+    hint.setBounds (r.withTrimmedTop (16).withHeight (28));
+}
 
-    r.removeFromTop (6);
-    melodicHeader.setBounds (r.removeFromTop (headerH).reduced (0, 4).withTrimmedLeft (8));
-    for (auto* m : melodic) { m->setBounds (r.removeFromTop (stripH).withTrimmedBottom (4)); }
+// ============================================================================= Inspector
+
+Inspector::Inspector (RhythmAIProcessor& p) : proc (p)
+{
+    addChildComponent (kit);
+    for (int i = 0; i < DrumMap::kNumPieces; ++i)
+    {
+        auto* s = pieces.add (new PieceStrip (proc, i));
+        s->onChange = [this] { if (onChange) onChange(); };
+        addChildComponent (s);
+    }
+    for (auto& info : allInstruments())
+        if (info.type != Instrument::Drums)
+        {
+            auto* s = melodic.add (new InstrumentStrip (proc, info.type));
+            s->onChange = [this] { if (onChange) onChange(); };
+            addChildComponent (s);
+        }
+    show (Instrument::Drums, -1);
+}
+
+void Inspector::show (Instrument t, int p)
+{
+    type = t;
+    piece = t == Instrument::Drums ? p : -1;
+    juce::Component* next = &kit;
+    if (t == Instrument::Drums && juce::isPositiveAndBelow (piece, pieces.size())) next = pieces[piece];
+    else if (t != Instrument::Drums) next = melodic[(int) t - 1];   // misma orden que allInstruments(), sin la percusión
+    for (auto* c : getChildren()) c->setVisible (c == next);
+    current = next;
+    resized();
+    repaint();
+}
+
+void Inspector::refresh()
+{
+    kit.refresh();
+    for (auto* s : pieces) s->refresh();
+    for (auto* m : melodic) m->refresh();
+    repaint();
+}
+
+void Inspector::paint (juce::Graphics& g)
+{
+    g.setColour (Palette::panel);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+    auto t = getLocalBounds().reduced (14, 0).removeFromLeft (titleW - 14);
+    const auto colour = Palette::forInstrument (type);
+    g.setColour (colour);
+    g.fillEllipse ((float) t.getX(), t.getCentreY() - 5.0f, 10.0f, 10.0f);
+    const bool enabled = type == Instrument::Drums ? (piece < 0 || proc.settings.pieces[(size_t) piece].enabled)
+                                                   : proc.settings.instruments[(size_t) type].enabled;
+    const juce::String name = type == Instrument::Drums ? (piece >= 0 ? DrumMap::all()[(size_t) piece].label : U ("Percusión")) : infoFor (type).label;
+    g.setColour (Palette::text);
+    g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    g.drawText (name, t.withTrimmedLeft (18).withTrimmedBottom (enabled ? 0 : 14), juce::Justification::centredLeft, true);
+    if (! enabled)
+    {
+        g.setColour (Palette::faint);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText ("Apagada", t.withTrimmedLeft (18).withTrimmedTop (22), juce::Justification::centredLeft, true);
+    }
+}
+
+void Inspector::resized()
+{
+    if (current != nullptr) current->setBounds (getLocalBounds().reduced (14, 8).withTrimmedLeft (titleW - 14));
+}
+
+// ============================================================================= TrackList
+
+TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
+{
+    auto addRow = [this] (Row r)
+    {
+        rows.push_back (r);
+        if (r.header || ! r.hasSwitch) { switches.add (nullptr); return; }
+        auto* sw = switches.add (new juce::ToggleButton());
+        sw->setColour (juce::ToggleButton::tickColourId, Palette::forInstrument (r.type));
+        sw->setTooltip (U ("Activa o apaga esta pista para la próxima generación."));
+        const auto type = r.type;
+        const int piece = r.piece;
+        sw->onClick = [this, sw, type, piece]
+        {
+            if (type == Instrument::Drums) proc.settings.pieces[(size_t) piece].enabled = sw->getToggleState();
+            else proc.settings.instruments[(size_t) type].enabled = sw->getToggleState();
+            repaint();
+            if (onChange) onChange();
+        };
+        addAndMakeVisible (sw);
+    };
+
+    Row h; h.header = true; h.label = U ("PERCUSIÓN"); addRow (h);
+    Row kitRow; kitRow.label = "Kit completo"; kitRow.hasSwitch = false; addRow (kitRow);
+    for (int i = 0; i < DrumMap::kNumPieces; ++i)
+    {
+        Row r; r.label = DrumMap::all()[(size_t) i].label; r.piece = i; addRow (r);
+    }
+    Row m; m.header = true; m.label = U ("MELÓDICOS"); addRow (m);
+    for (auto& info : allInstruments())
+        if (info.type != Instrument::Drums)
+        {
+            Row r; r.label = info.label; r.type = info.type; addRow (r);
+        }
+    refresh();
+}
+
+int TrackList::rowY (int index) const
+{
+    int y = 4;
+    for (int i = 0; i < index; ++i) y += rows[(size_t) i].header ? headerH : rowH;
+    return y;
+}
+
+int TrackList::rowAt (int y) const
+{
+    for (int i = 0; i < (int) rows.size(); ++i)
+    {
+        const int top = rowY (i), h = rows[(size_t) i].header ? headerH : rowH;
+        if (y >= top && y < top + h) return rows[(size_t) i].header ? -1 : i;
+    }
+    return -1;
+}
+
+int TrackList::idealHeight() const { return rowY ((int) rows.size()) + 8; }
+
+int TrackList::slotFor (const Row& r) const
+{
+    if (r.type == Instrument::Drums) return r.piece >= 0 ? Samples::slotForPiece (r.piece) : -1;
+    return Samples::slotForInstrument (r.type);
+}
+
+bool TrackList::isEnabled (const Row& r) const
+{
+    if (r.type == Instrument::Drums)
+    {
+        if (r.piece >= 0) return proc.settings.pieces[(size_t) r.piece].enabled;
+        for (auto& pc : proc.settings.pieces) if (pc.enabled) return true;
+        return false;
+    }
+    return proc.settings.instruments[(size_t) r.type].enabled;
+}
+
+void TrackList::refresh()
+{
+    for (int i = 0; i < (int) rows.size(); ++i)
+        if (auto* sw = switches[i]) sw->setToggleState (isEnabled (rows[(size_t) i]), juce::dontSendNotification);
+    repaint();
+}
+
+void TrackList::setSelected (Instrument t, int piece)
+{
+    selType = t;
+    selPiece = t == Instrument::Drums ? piece : -1;
+    repaint();
+}
+
+void TrackList::paint (juce::Graphics& g)
+{
+    for (int i = 0; i < (int) rows.size(); ++i)
+    {
+        auto& r = rows[(size_t) i];
+        juce::Rectangle<int> b (0, rowY (i), getWidth(), r.header ? headerH : rowH);
+        if (r.header)
+        {
+            g.setColour (Palette::faint);
+            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+            g.drawText (r.label, b.withTrimmedLeft (12).withTrimmedTop (8), juce::Justification::centredLeft);
+            continue;
+        }
+        const bool selected = r.type == selType && r.piece == selPiece;
+        auto rr = b.reduced (0, 1).toFloat();
+        if (selected || i == hoverRow)
+        {
+            g.setColour (i == hoverRow ? Palette::accent.withAlpha (0.18f) : Palette::cell);
+            g.fillRoundedRectangle (rr, 8.0f);
+        }
+        const bool on = isEnabled (r);
+        const auto colour = Palette::forInstrument (r.type);
+        g.setColour (colour.withAlpha (on ? 1.0f : 0.35f));
+        g.fillRoundedRectangle (10.0f, rr.getCentreY() - 8.0f, 3.0f, 16.0f, 1.5f);
+        g.setColour (on ? Palette::text : Palette::dim);
+        g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
+        auto textArea = b.withTrimmedLeft (22).withTrimmedRight (r.hasSwitch ? 44 : 8);
+        // Audio propio cargado: etiqueta pequeña con su nombre.
+        if (const int slot = slotFor (r); slot >= 0)
+            if (auto sm = proc.sampleIn (slot))
+            {
+                auto tag = textArea.removeFromRight (juce::jmin (70, textArea.getWidth() / 2)).reduced (2, 7);
+                g.setColour (Palette::line);
+                g.drawRoundedRectangle (tag.toFloat(), 4.0f, 1.0f);
+                g.setColour (Palette::dim);
+                g.setFont (juce::FontOptions (10.0f));
+                g.drawText (juce::File (sm->path).getFileNameWithoutExtension(), tag.reduced (4, 0), juce::Justification::centred, true);
+                g.setColour (on ? Palette::text : Palette::dim);
+                g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
+            }
+        g.drawText (r.label, textArea, juce::Justification::centredLeft, true);
+    }
+}
+
+void TrackList::resized()
+{
+    for (int i = 0; i < (int) rows.size(); ++i)
+        if (auto* sw = switches[i])
+            sw->setBounds (getWidth() - 42, rowY (i) + (rowH - 22) / 2, 36, 22);
+}
+
+void TrackList::mouseDown (const juce::MouseEvent& e)
+{
+    const int i = rowAt (e.y);
+    if (i < 0) return;
+    auto& r = rows[(size_t) i];
+    setSelected (r.type, r.piece);
+    if (onSelect) onSelect (r.type, r.piece);
+}
+
+bool TrackList::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files) if (Samples::isAudioFile (f)) return true;
+    return false;
+}
+
+void TrackList::filesDropped (const juce::StringArray& files, int, int y)
+{
+    const int i = rowAt (y);
+    hoverRow = -1;
+    if (i >= 0)
+        if (const int slot = slotFor (rows[(size_t) i]); slot >= 0)
+            for (auto& f : files)
+                if (Samples::isAudioFile (f))
+                {
+                    proc.loadSample (slot, juce::File (f));
+                    break;
+                }
+    repaint();
+    if (onChange) onChange();
+}
+
+// ============================================================================= VariationCards
+
+juce::Rectangle<int> VariationCards::cardBounds (int index) const
+{
+    const int n = (int) proc.getVariations().size();
+    const int w = n > 0 ? juce::jmax (cardW, (getWidth() - gap * (n - 1)) / n) : cardW;
+    return { index * (w + gap), 0, w, getHeight() };
+}
+
+int VariationCards::idealWidth (int visibleWidth) const
+{
+    const int n = (int) proc.getVariations().size();
+    return juce::jmax (visibleWidth, n * cardW + juce::jmax (0, n - 1) * gap);
+}
+
+void VariationCards::paint (juce::Graphics& g)
+{
+    auto& vars = proc.getVariations();
+    for (int i = 0; i < (int) vars.size(); ++i)
+    {
+        auto& v = vars[(size_t) i];
+        const bool sel = i == proc.getSelectedIndex();
+        auto b = cardBounds (i).toFloat().reduced (0.5f);
+        g.setColour (sel ? Palette::cell : Palette::panel);
+        g.fillRoundedRectangle (b, 10.0f);
+        g.setColour (sel ? Palette::accent : Palette::line);
+        g.drawRoundedRectangle (b, 10.0f, sel ? 1.5f : 1.0f);
+
+        auto inner = cardBounds (i).reduced (12, 8);
+        g.setColour (Palette::text);
+        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.drawText (juce::String (i + 1) + ". " + v.name, inner.removeFromTop (17), juce::Justification::centredLeft, true);
+        g.setColour (Palette::dim);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (v.description, inner.removeFromTop (15), juce::Justification::centredLeft, true);
+
+        // Miniatura: cuántas notas empiezan en cada semicorchea (todas las pistas).
+        auto mini = inner.withTrimmedTop (4).toFloat();
+        const int cells = juce::jmax (1, v.totalSteps() / kSixteenth);
+        std::vector<int> count ((size_t) cells, 0);
+        int most = 1;
+        for (auto& t : v.tracks)
+            for (auto& n : t.notes)
+            {
+                const int c = juce::jlimit (0, cells - 1, n.step / kSixteenth);
+                most = juce::jmax (most, ++count[(size_t) c]);
+            }
+        const float bw = mini.getWidth() / (float) cells;
+        g.setColour (sel ? Palette::accent : Palette::faint.withAlpha (0.7f));
+        for (int c = 0; c < cells; ++c)
+            if (count[(size_t) c] > 0)
+            {
+                const float h = juce::jmax (2.0f, mini.getHeight() * count[(size_t) c] / (float) most);
+                g.fillRoundedRectangle (mini.getX() + c * bw, mini.getBottom() - h, juce::jmax (1.0f, bw - 1.0f), h, 1.0f);
+            }
+    }
+}
+
+void VariationCards::mouseDown (const juce::MouseEvent& e)
+{
+    for (int i = 0; i < (int) proc.getVariations().size(); ++i)
+        if (cardBounds (i).contains (e.getPosition()))
+        {
+            proc.select (i);
+            repaint();
+            return;
+        }
 }
 
 // ============================================================================= TrackView
@@ -527,13 +967,15 @@ std::vector<int> TrackView::rows (const Variation&, const Track& t) const
 
 void TrackView::paint (juce::Graphics& g)
 {
-    g.fillAll (Palette::panel);
+    g.setColour (Palette::panel);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
     auto* v = proc.getSelected();
     const Track* t = v != nullptr ? v->find (type) : nullptr;
     if (t == nullptr)
     {
         g.setColour (Palette::dim);
-        g.drawText ("Sin pista para este instrumento", getLocalBounds(), juce::Justification::centred);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (U ("Esta pista no está en la variación. Actívala a la izquierda y pulsa Generar."), getLocalBounds(), juce::Justification::centred);
         return;
     }
 
@@ -600,7 +1042,7 @@ double TrackView::fineStepAt (int x) const
     return (x - area.getX()) / (area.getWidth() / (double) v->totalSteps());
 }
 
-TrackView::Hit TrackView::hitTest (juce::Point<int> pos) const
+TrackView::Hit TrackView::noteAt (juce::Point<int> pos) const
 {
     Hit h;
     auto* v = proc.getSelected();
@@ -630,7 +1072,7 @@ TrackView::Hit TrackView::hitTest (juce::Point<int> pos) const
 
 void TrackView::mouseMove (const juce::MouseEvent& e)
 {
-    auto h = hitTest (e.getPosition());
+    auto h = noteAt (e.getPosition());
     const bool stretchable = type != Instrument::Drums || h.note.pitch == DrumMap::kRiserNote;
     if (! h.found) setMouseCursor (juce::MouseCursor::NormalCursor);
     else if (stretchable && e.x >= h.rect.getRight() - 6) setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
@@ -653,7 +1095,7 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
     downFine = fineStepAt (e.x);
 
     // Sobre una nota ya puesta: borde derecho = cambiar duración; resto = mover (o borrar si se suelta sin mover).
-    auto h = hitTest (e.getPosition());
+    auto h = noteAt (e.getPosition());
     if (h.found)
     {
         newNoteStep = h.note.step;
@@ -751,8 +1193,8 @@ void TrackView::mouseUp (const juce::MouseEvent&)
 
 void TrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    auto h = hitTest (e.getPosition());
-    if (! h.found || w.deltaY == 0.0f)
+    auto h = noteAt (e.getPosition());
+    if (! h.found || std::abs (w.deltaY) < 1.0e-6f)
     {
         Component::mouseWheelMove (e, w);
         return;
@@ -776,15 +1218,18 @@ void DragToDawArea::paint (juce::Graphics& g)
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     const bool empty = proc.getSelected() == nullptr;
     if (empty) colour = Palette::dim;
-    g.setColour (colour.withAlpha (dragging ? 0.4f : 0.18f));
-    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (colour.withAlpha (dragging ? 0.3f : 0.1f));
+    g.fillRoundedRectangle (r, 10.0f);
+    juce::Path border;
+    border.addRoundedRectangle (r, 10.0f);
+    juce::Path dashed;
+    const float dashes[] = { 6.0f, 4.0f };
+    juce::PathStrokeType (1.5f).createDashedStroke (dashed, border, dashes, 2);
     g.setColour (colour);
-    g.drawRoundedRectangle (r, 6.0f, 1.5f);
-    g.setColour (Palette::text);
-    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.fillPath (dashed);
+    g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
     const juce::String what = proc.dragLabel (view.getInstrument(), view.getPiece());
-    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x87\xa9  Arrastra ")) + what + " a FL",
-                getLocalBounds(), juce::Justification::centred);
+    g.drawText ("Arrastra " + what + " a FL", getLocalBounds(), juce::Justification::centred);
 }
 
 void DragToDawArea::mouseDrag (const juce::MouseEvent& e)
@@ -806,22 +1251,25 @@ void DragToDawArea::mouseDrag (const juce::MouseEvent& e)
 
 RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
-    title.setText ("RHYTHM AI", juce::dontSendNotification);
+    setLookAndFeel (&look.get());
+    juce::LookAndFeel::setDefaultLookAndFeel (&look.get());   // también ventanas y menús emergentes
+
     versionLabel.setText (juce::String ("v") + JucePlugin_VersionString, juce::dontSendNotification);
-    versionLabel.setColour (juce::Label::textColourId, Palette::dim);
-    versionLabel.setFont (juce::FontOptions (12.0f));
+    versionLabel.setColour (juce::Label::textColourId, Palette::faint);
+    versionLabel.setFont (juce::FontOptions (11.0f));
     addAndMakeVisible (versionLabel);
-    title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-    title.setColour (juce::Label::textColourId, Palette::accent);
 
     styleLabel (styleL, U ("Género"));
     styleLabel (bpmL, "Tempo");
     styleLabel (barsL, "Compases");
     styleLabel (keyL, U ("Tónica"));
     styleLabel (scaleL, "Escala");
-    styleLabel (chordsL, U ("Acordes (vacío = automático)"));
+    styleLabel (chordsL, "Acordes");
     styleLabel (countL, "Variaciones");
-    styleLabel (status, {});
+    styleLabel (descL, U ("Descripción (opcional)"));
+    status.setColour (juce::Label::textColourId, Palette::dim);
+    status.setFont (juce::FontOptions (12.0f));
+    status.setJustificationType (juce::Justification::centred);
 
     styleBox.addItemList (availableStyles(), 1);
     styleBox.setEditableText (true);
@@ -834,17 +1282,32 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     engineBox.addItem (U ("Reglas (instantáneo)"), 2);
     engineBox.setSelectedId (1, juce::dontSendNotification);
     engineBox.setTooltip (U ("IA local: gratis, en tu PC, necesita Ollama. Reglas: instantáneo y sin instalar nada."));
+    engineBox.setColour (juce::ComboBox::backgroundColourId, Palette::panel);
 
     bpmSlider.setSliderStyle (juce::Slider::IncDecButtons);
     bpmSlider.setRange (50.0, 300.0, 1.0);
-    bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 22);
-    chordsEditor.setTextToShowWhenEmpty ("Am F C G", Palette::dim);
-    descriptionEditor.setTextToShowWhenEmpty (U ("Describe lo que buscas (opcional): \"oscuro, bajo con mucho groove, lead nostálgico\""), Palette::dim);
-    for (auto* ed : { &chordsEditor, &descriptionEditor }) ed->setColour (juce::TextEditor::backgroundColourId, Palette::panel);
+    bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 28);
+    bpmSlider.setTooltip ("Tempo (50 a 300 BPM)");
+    chordsEditor.setTextToShowWhenEmpty (U ("Auto (p. ej. Am F C G)"), Palette::faint);
+    descriptionEditor.setTextToShowWhenEmpty (U ("oscuro, bajo con mucho groove, lead nostálgico..."), Palette::faint);
+    for (auto* ed : { &chordsEditor, &descriptionEditor })
+    {
+        ed->setFont (juce::FontOptions (13.5f));
+        ed->setIndents (8, 6);
+    }
 
-    panelViewport.setViewedComponent (&panel, false);
-    panelViewport.setScrollBarsShown (true, false);
-    addAndMakeVisible (panelViewport);
+    trackViewport.setViewedComponent (&trackList, false);
+    trackViewport.setScrollBarsShown (true, false);
+    addAndMakeVisible (trackViewport);
+    trackList.onSelect = [this] (Instrument t, int piece) { selectTrack (t, piece); };
+    trackList.onChange = [this] { inspector.refresh(); dragArea.repaint(); };
+    inspector.onChange = [this] { trackList.repaint(); };
+    addAndMakeVisible (inspector);
+
+    cardsViewport.setViewedComponent (&cards, false);
+    cardsViewport.setScrollBarsShown (false, true);
+    cardsViewport.setScrollBarThickness (6);
+    addAndMakeVisible (cardsViewport);
 
     // Al elegir un género se proponen su tempo y su escala típicos (se pueden cambiar).
     styleBox.onChange = [this]
@@ -858,19 +1321,22 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
             // En gabber el kick hace de bajo: bajo y pad empiezan apagados (se pueden volver a activar).
             proc.settings.instruments[(size_t) Instrument::Bass].enabled = false;
             proc.settings.instruments[(size_t) Instrument::Pad].enabled = false;
-            panel.refresh();
+            trackList.refresh();
+            inspector.refresh();
             proc.statusText = U ("Gabber 90s: bajo y pad apagados porque el kick hace de bajo. Puedes activarlos.");
             status.setText (proc.statusText, juce::dontSendNotification);
         }
     };
 
     for (auto* c : std::initializer_list<juce::Component*> {
-             &title, &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &styleBox, &barsBox, &rootBox,
+             &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &descL, &styleBox, &barsBox, &rootBox,
              &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
-             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiBox, &channelsButton, &densityL, &swingL, &list, &view, &dragArea })
+             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiBox, &channelsButton, &densityL, &swingL,
+             &view, &dragArea, &newButton })
         addAndMakeVisible (c);
 
     generateButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    generateButton.setColour (juce::TextButton::textColourOffId, Palette::bg);
     generateButton.onClick = [this]
     {
         if (proc.isGenerating()) { proc.cancelGeneration(); return; }
@@ -878,10 +1344,29 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         proc.generate (engineBox.getSelectedId() == 1);
         refresh();
     };
+    for (auto* b : { &settingsButton, &newButton, &melodyButton, &claudeButton })
+        b->setColour (juce::TextButton::buttonColourId, Palette::panel);
     settingsButton.onClick = [this] { showSettings(); };
+    newButton.setTooltip (U ("Empieza de cero: ajustes, variaciones, samples y melodía como recién instalado."));
+    newButton.onClick = [this]
+    {
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::NoIcon, U ("¿Empezar de cero?"),
+            U ("Se borran las variaciones, los ajustes, los samples y tu melodía de esta instancia de Rhythm AI."),
+            "Empezar de cero", "Cancelar", this,
+            juce::ModalCallbackFunction::create ([this] (int r)
+            {
+                if (r == 0) return;
+                proc.resetAll();
+                loadGlobals();
+                selectTrack (Instrument::Drums, -1);
+                soundToggle.setToggleState (proc.previewSound, juce::dontSendNotification);
+                midiBox.setSelectedItemIndex (proc.midiOutMode.load(), juce::dontSendNotification);
+                playButton.setToggleState (false, juce::dontSendNotification);
+                refresh();
+            }));
+    };
     melodyButton.setButtonText (U ("Tu melodía"));
     melodyButton.setTooltip (U ("Carga o graba tu propia melodía MIDI y crea variaciones: humanizada, corregida, segunda voz, pad, final, troceada, build + drop."));
-    melodyButton.setColour (juce::TextButton::buttonColourId, Palette::forInstrument (Instrument::Lead).withAlpha (0.55f));
     melodyButton.onClick = [this] { showMelodyPanel(); };
     addAndMakeVisible (melodyButton);
     claudeButton.setTooltip (U ("Conecta Rhythm AI con Claude para pedirle ritmos, builds y variaciones desde el chat."));
@@ -894,14 +1379,20 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     saveAllButton.setTooltip (U ("Guarda un .mid por instrumento de la variación elegida en una carpeta."));
 
     playButton.setClickingTogglesState (true);
-    playButton.setTooltip (U ("Reproduce aunque FL esté parado. Con FL en marcha se sincroniza solo."));
-    playButton.onClick = [this] { proc.internalPlay = playButton.getToggleState(); };
+    playButton.setColour (juce::TextButton::buttonColourId, Palette::text);
+    playButton.setColour (juce::TextButton::textColourOffId, Palette::bg);
+    playButton.setTooltip (U ("Escucha la variación dentro del plugin. El play de FL no la hace sonar, para que no se duplique con los .mid que ya arrastraste."));
+    playButton.onClick = [this]
+    {
+        proc.internalPlay = playButton.getToggleState();
+        playButton.setButtonText (playButton.getToggleState() ? "Parar" : "Escuchar");
+    };
     undoButton.setButtonText ("Deshacer");
-    undoButton.setTooltip (U ("Deshace la última nota que añadiste o borraste a mano (Ctrl+Z)."));
+    undoButton.setTooltip (U ("Deshace la última edición a mano (Ctrl+Z)."));
     undoButton.onClick = [this] { proc.undo(); };
     addAndMakeVisible (undoButton);
     soloButton.setClickingTogglesState (true);
-    soloButton.setTooltip ("Escuchar solo el instrumento visible.");
+    soloButton.setTooltip ("Escuchar solo la pista elegida.");
     soloButton.onClick = [this]
     {
         proc.soloInstrument = soloButton.getToggleState() ? (int) view.getInstrument() : -1;
@@ -921,16 +1412,18 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
                            "\"Por instrumento\" envía cada uno por su canal MIDI (botón Canales)."));
 
     // Ajustes en vivo: cambian la variación elegida al momento, sin regenerar.
-    styleLabel (densityL, U ("Densidad (pestaña)"));
-    styleLabel (swingL, "Swing en vivo");
+    styleLabel (densityL, "Densidad");
+    styleLabel (swingL, "Swing");
+    densityL.setJustificationType (juce::Justification::centredRight);
+    swingL.setJustificationType (juce::Justification::centredRight);
     const auto& dl = LiveTweaks::densityLabels();
     for (int i = 0; i < dl.size(); ++i)
     {
         auto* b = densityButtons.add (new juce::TextButton (dl[i]));
         b->setRadioGroupId (2001);
         b->setClickingTogglesState (true);
-        b->setColour (juce::TextButton::buttonOnColourId, Palette::accent.withAlpha (0.6f));
-        b->setTooltip (U ("Quita o añade notas al instrumento de la pestaña, al momento. \"Original\" lo deja como se generó."));
+        b->setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        b->setTooltip (U ("Quita o añade notas a la pista elegida, al momento. \"Original\" la deja como se generó."));
         b->onClick = [this, i]
         {
             if (! densityButtons[i]->getToggleState()) return;
@@ -944,20 +1437,23 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     swingLiveBox.onChange = [this] { proc.setLiveSwing (juce::jmax (0, swingLiveBox.getSelectedItemIndex()) - 1); };
     addAndMakeVisible (swingLiveBox);
 
-    list.setRowHeight (40);
-    list.setColour (juce::ListBox::backgroundColourId, Palette::panel);
-
     loadGlobals();
     proc.addChangeListener (this);
+    selectTrack (static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, proc.viewedInstrument.load())), proc.viewedPiece.load());
     refresh();
 
     setResizable (true, true);
-    setResizeLimits (1140, 640, 1900, 1200);
-    setSize (1320, 720);
+    setResizeLimits (1140, 660, 1900, 1200);
+    setSize (1320, 760);
     startTimerHz (30);
 }
 
-RhythmAIEditor::~RhythmAIEditor() { proc.removeChangeListener (this); }
+RhythmAIEditor::~RhythmAIEditor()
+{
+    proc.removeChangeListener (this);
+    if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    setLookAndFeel (nullptr);
+}
 
 void RhythmAIEditor::readGlobals()
 {
@@ -989,83 +1485,40 @@ void RhythmAIEditor::loadGlobals()
     scaleBox.setSelectedItemIndex (s.key.scale, juce::dontSendNotification);
     chordsEditor.setText (s.chordsText, false);
     countBox.setText (juce::String (s.variations), juce::dontSendNotification);
-    panel.refresh();
+    trackList.refresh();
+    inspector.refresh();
 }
 
-void RhythmAIEditor::rebuildTabs()
+void RhythmAIEditor::selectTrack (Instrument t, int piece)
 {
-    tabs.clear();
-    auto* v = proc.getSelected();
-    if (v == nullptr) return;
-
-    bool currentPresent = v->find (view.getInstrument()) != nullptr;
-    if (! currentPresent && ! v->tracks.empty()) view.setInstrument (v->tracks.front().type);
-
-    auto addTab = [this] (const juce::String& label, Instrument type, int piece, bool fromAI, bool small)
-    {
-        auto* b = tabs.add (new juce::TextButton (label));
-        b->setRadioGroupId (1001);
-        b->setClickingTogglesState (true);
-        b->setColour (juce::TextButton::buttonOnColourId, Palette::forInstrument (type).withAlpha (small ? 0.5f : 0.7f));
-        if (small) b->setColour (juce::TextButton::buttonColourId, Palette::cell.darker (0.2f));
-        b->setToggleState (type == view.getInstrument() && piece == view.getPiece(), juce::dontSendNotification);
-        b->setTooltip (piece >= 0 ? U ("Solo esta pieza: se ve, se escucha con Solo y se arrastra a FL sola, en su nota (C5 por defecto).")
-                                  : fromAI ? U ("Escrito por la IA y corregido por el motor de teoría") : juce::String ("Generado con reglas"));
-        b->getProperties().set ("small", small);
-        b->onClick = [this, type, piece]
-        {
-            view.setInstrument (type, piece);
-            proc.viewedInstrument = (int) type;
-            proc.viewedPiece = piece;
-            refreshLiveButtons();
-            if (soloButton.getToggleState()) { proc.soloInstrument = (int) type; proc.soloPiece = piece; }
-            dragArea.repaint();
-        };
-        addAndMakeVisible (b);
-    };
-
-    for (auto& t : v->tracks)
-    {
-        addTab (infoFor (t.type).label, t.type, -1, t.fromAI, false);
-        if (t.type != Instrument::Drums) continue;
-        // Una pestaña por pieza que suena (Kick, Snare, Clap...), para aislarla.
-        int present = 0;
-        for (int p = 0; p < DrumMap::kNumPieces; ++p) present += RhythmAIProcessor::pieceOnly (t, p).notes.empty() ? 0 : 1;
-        if (present < 2) continue;
-        for (int p = 0; p < DrumMap::kNumPieces; ++p)
-            if (! RhythmAIProcessor::pieceOnly (t, p).notes.empty())
-                addTab (DrumMap::all()[(size_t) p].label, Instrument::Drums, p, t.fromAI, true);
-    }
-    // Si la pieza vista ya no está, se vuelve a la percusión completa.
-    bool found = false;
-    for (auto* b : tabs) found |= b->getToggleState();
-    if (! found && ! tabs.isEmpty())
-    {
-        view.setInstrument (view.getInstrument(), -1);
-        proc.viewedPiece = -1;
-        for (auto* b : tabs) if (b->getButtonText() == infoFor (view.getInstrument()).label) b->setToggleState (true, juce::dontSendNotification);
-    }
-    resized();
+    if (t != Instrument::Drums) piece = -1;
+    view.setInstrument (t, piece);
+    trackList.setSelected (t, piece);
+    inspector.show (t, piece);
+    proc.viewedInstrument = (int) t;
+    proc.viewedPiece = piece;
+    if (soloButton.getToggleState()) { proc.soloInstrument = (int) t; proc.soloPiece = piece; }
+    refreshLiveButtons();
+    dragArea.repaint();
 }
 
 void RhythmAIEditor::refresh()
 {
-    list.updateContent();
-    list.selectRow (proc.getSelectedIndex(), true, true);
     status.setText (proc.statusText, juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
-    rebuildTabs();
+    cards.setSize (cards.idealWidth (cardsViewport.getMaximumVisibleWidth()), cards.getHeight());
+    cards.repaint();
+    trackList.refresh();
     proc.viewedInstrument = (int) view.getInstrument();
     proc.viewedPiece = view.getPiece();
     refreshLiveButtons();
     view.repaint();
-    list.repaint();
     dragArea.repaint();
 }
 
 void RhythmAIEditor::refreshLiveButtons()
 {
-    densityL.setText (view.getPiece() >= 0 ? U ("Densidad (") + DrumMap::all()[(size_t) view.getPiece()].label + ")" : U ("Densidad (pestaña)"), juce::dontSendNotification);
+    densityL.setText (view.getPiece() >= 0 ? U ("Densidad ") + DrumMap::all()[(size_t) view.getPiece()].label : juce::String ("Densidad"), juce::dontSendNotification);
     undoButton.setEnabled (proc.canUndo());
     const bool has = proc.getSelected() != nullptr;
     const int d = (view.getPiece() >= 0 ? proc.getLivePieceDensity (view.getPiece()) : proc.getLiveDensity (view.getInstrument())) + 2;
@@ -1082,7 +1535,7 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     if (const int v = proc.settingsVersion.load(); v != seenSettingsVersion)
     {
-        seenSettingsVersion = v;   // Claude cambió los ajustes: se muestran
+        seenSettingsVersion = v;   // Claude (o Nuevo) cambió los ajustes: se muestran
         loadGlobals();
     }
     refresh();
@@ -1095,41 +1548,25 @@ void RhythmAIEditor::timerCallback()
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());
+    if (playButton.getToggleState() != proc.internalPlay.load())
+    {
+        playButton.setToggleState (proc.internalPlay.load(), juce::dontSendNotification);
+        playButton.setButtonText (proc.internalPlay.load() ? "Parar" : "Escuchar");
+    }
     view.repaint();
-}
-
-int RhythmAIEditor::getNumRows() { return (int) proc.getVariations().size(); }
-
-void RhythmAIEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
-{
-    auto& vars = proc.getVariations();
-    if (! juce::isPositiveAndBelow (row, (int) vars.size())) return;
-    auto& v = vars[(size_t) row];
-
-    g.fillAll (selected ? Palette::accent.withAlpha (0.25f) : Palette::panel);
-    g.setColour (Palette::text);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    g.drawText (juce::String (row + 1) + ". " + v.name, 8, 3, width - 16, 17, juce::Justification::centredLeft, true);
-    g.setColour (Palette::dim);
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText (v.description, 8, 20, width - 16, height - 21, juce::Justification::topLeft, true);
-}
-
-void RhythmAIEditor::selectedRowsChanged (int lastRowSelected)
-{
-    if (lastRowSelected >= 0 && lastRowSelected != proc.getSelectedIndex())
-        proc.select (lastRowSelected);
 }
 
 void RhythmAIEditor::showSettings()
 {
-    auto* w = new juce::AlertWindow ("Ajustes de la IA local",
-        "1. Instala Ollama desde ollama.com (gratis).\n"
+    auto* w = new juce::AlertWindow ("Ajustes",
+        "IA local: 1. Instala Ollama desde ollama.com (gratis).\n"
         "2. En una terminal: ollama pull " + OllamaGenerator::defaultModel() + U ("\n"
         "Con 16 GB de RAM va bien un modelo de 3-4 mil millones de parámetros."),
         juce::MessageBoxIconType::NoIcon, this);
     w->addTextEditor ("model", proc.getOllamaModel(), "Modelo:");
     w->addTextEditor ("host", proc.getOllamaHost(), U ("Dirección de Ollama:"));
+    w->addComboBox ("follow", { U ("Solo con Escuchar (recomendado)"), U ("También con el play de FL") }, U ("Cuándo suena el plugin:"));
+    if (auto* box = w->getComboBoxComponent ("follow")) box->setSelectedItemIndex (proc.followHost.load() ? 1 : 0, juce::dontSendNotification);
     w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
@@ -1137,6 +1574,7 @@ void RhythmAIEditor::showSettings()
         if (result != 1) return;
         proc.setOllamaModel (w->getTextEditorContents ("model"));
         proc.setOllamaHost (w->getTextEditorContents ("host"));
+        if (auto* box = w->getComboBoxComponent ("follow")) proc.followHost = box->getSelectedItemIndex() == 1;
         proc.statusText = "Ajustes guardados. Modelo: " + proc.getOllamaModel();
         refresh();
     }), true);
@@ -1186,105 +1624,125 @@ void RhythmAIEditor::saveAll()
         });
 }
 
-void RhythmAIEditor::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+void RhythmAIEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (Palette::bg);
+    // Logo.
+    auto logo = getLocalBounds().reduced (20, 0).removeFromTop (52);
+    g.setFont (juce::FontOptions (19.0f, juce::Font::bold));
+    g.setColour (Palette::text);
+    const juce::String a ("Rhythm"), b (" AI");
+    const int wa = (int) std::ceil (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), a));
+    g.drawText (a, logo.removeFromLeft (wa + 2), juce::Justification::centredLeft, false);
+    g.setColour (Palette::accent);
+    g.drawText (b, logo.removeFromLeft (40), juce::Justification::centredLeft, false);
+
+    g.setColour (Palette::panel);
+    g.fillRoundedRectangle (globalsArea.toFloat(), 12.0f);
+    g.fillRoundedRectangle (densityArea.toFloat(), 9.0f);
+    g.setColour (Palette::line.withAlpha (0.6f));
+    g.drawVerticalLine (sidebarArea.getRight(), (float) sidebarArea.getY(), (float) sidebarArea.getBottom());
+}
 
 bool RhythmAIEditor::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0)) { proc.undo(); return true; }
+    if (k == juce::KeyPress::spaceKey && ! descriptionEditor.hasKeyboardFocus (false) && ! chordsEditor.hasKeyboardFocus (false))
+    {
+        playButton.triggerClick();
+        return true;
+    }
     return false;
 }
 
 void RhythmAIEditor::resized()
 {
-    auto r = getLocalBounds().reduced (12);
+    auto r = getLocalBounds();
 
-    auto top = r.removeFromTop (28);
-    title.setBounds (top.removeFromLeft (130));
-    versionLabel.setBounds (top.removeFromLeft (80));
+    // Fila 1: logo, estado y botones generales.
+    auto top = r.removeFromTop (52).reduced (20, 10);
+    top.removeFromLeft (100);
+    versionLabel.setBounds (top.removeFromLeft (70));
     settingsButton.setBounds (top.removeFromRight (80));
-    top.removeFromRight (8);
-    engineBox.setBounds (top.removeFromRight (180));
-    top.removeFromRight (8);
-    melodyButton.setBounds (top.removeFromRight (120));
-    top.removeFromRight (8);
+    top.removeFromRight (6);
+    engineBox.setBounds (top.removeFromRight (170));
+    top.removeFromRight (6);
     claudeButton.setBounds (top.removeFromRight (80));
-    r.removeFromTop (6);
+    top.removeFromRight (6);
+    melodyButton.setBounds (top.removeFromRight (130));
+    top.removeFromRight (6);
+    newButton.setBounds (top.removeFromRight (74));
+    top.removeFromRight (12);
+    status.setBounds (top);
 
-    auto controls = r.removeFromTop (42);
-    auto column = [&] (juce::Label& l, juce::Component& c, int w)
+    // Fila 2: ajustes de la canción, descripción y Generar, en un panel.
+    globalsArea = r.removeFromTop (62).reduced (20, 0);
     {
-        auto col = controls.removeFromLeft (w);
-        l.setBounds (col.removeFromTop (16));
-        c.setBounds (col.removeFromTop (24));
-        controls.removeFromLeft (8);
-    };
-    column (styleL, styleBox, 150);
-    column (bpmL, bpmSlider, 100);
-    column (barsL, barsBox, 70);
-    column (keyL, rootBox, 75);
-    column (scaleL, scaleBox, 140);
-    column (countL, countBox, 80);
-    column (chordsL, chordsEditor, juce::jmax (120, controls.getWidth()));
-    r.removeFromTop (6);
-
-    auto descRow = r.removeFromTop (28);
-    generateButton.setBounds (descRow.removeFromRight (130));
-    descRow.removeFromRight (8);
-    descriptionEditor.setBounds (descRow);
-    r.removeFromTop (8);
-
-    status.setBounds (r.removeFromBottom (20));
-    r.removeFromBottom (4);
-
-    // Columna izquierda: instrumentos.
-    auto left = r.removeFromLeft (490);
-    panelViewport.setBounds (left);
-    panel.setSize (left.getWidth() - (panel.idealHeight() > left.getHeight() ? panelViewport.getScrollBarThickness() : 0), panel.idealHeight());
-    r.removeFromLeft (10);
-
-    // Derecha: variaciones, pestañas, vista y arrastre.
-    list.setBounds (r.removeFromTop (juce::jmin (170, r.getHeight() / 4)));
-    r.removeFromTop (8);
-
-    auto bottom = r.removeFromBottom (46);
-    dragArea.setBounds (bottom.removeFromRight (210));
-    bottom.removeFromRight (8);
-    playButton.setBounds (bottom.removeFromLeft (85).reduced (0, 8));
-    bottom.removeFromLeft (6);
-    saveAllButton.setBounds (bottom.removeFromLeft (100).reduced (0, 8));
-    bottom.removeFromLeft (6);
-    soundToggle.setBounds (bottom.removeFromLeft (118));
-    midiBox.setBounds (bottom.removeFromLeft (juce::jmin (180, bottom.getWidth())).reduced (0, 10));
-    bottom.removeFromLeft (4);
-    channelsButton.setBounds (bottom.removeFromLeft (juce::jmin (70, bottom.getWidth())).reduced (0, 10));
-    r.removeFromBottom (8);
-
-    auto tabRow = r.removeFromTop (26);
-    soloButton.setBounds (tabRow.removeFromRight (56));
-    tabRow.removeFromRight (4);
-    undoButton.setBounds (tabRow.removeFromRight (80));
-    tabRow.removeFromRight (8);
-    {
-        // Pestañas: las de pieza son más estrechas; si no caben, se encogen todas.
-        int wanted = 0;
-        for (auto* b : tabs) wanted += ((bool) b->getProperties()["small"] ? 62 : 80) + 3;
-        const float scale = wanted > tabRow.getWidth() ? tabRow.getWidth() / (float) wanted : 1.0f;
-        for (auto* b : tabs)
-        {
-            b->setBounds (tabRow.removeFromLeft ((int) (((bool) b->getProperties()["small"] ? 62 : 80) * scale)));
-            tabRow.removeFromLeft (juce::jmax (1, (int) (3 * scale)));
-        }
+        auto g = globalsArea.reduced (14, 9);
+        generateButton.setBounds (g.removeFromRight (124).withTrimmedTop (16));
+        g.removeFromRight (12);
+        placeField (g, styleL, styleBox, 150);
+        placeField (g, bpmL, bpmSlider, 104);
+        placeField (g, barsL, barsBox, 72);
+        placeField (g, keyL, rootBox, 70);
+        placeField (g, scaleL, scaleBox, 132);
+        placeField (g, countL, countBox, 76);
+        placeField (g, chordsL, chordsEditor, 140);
+        placeField (g, descL, descriptionEditor, g.getWidth(), 0);
     }
-    r.removeFromTop (4);
+    r.removeFromTop (12);
 
-    auto liveRow = r.removeFromTop (24);
-    densityL.setBounds (liveRow.removeFromLeft (104));
-    for (auto* b : densityButtons) { b->setBounds (liveRow.removeFromLeft (70)); liveRow.removeFromLeft (2); }
-    liveRow.removeFromLeft (12);
-    swingL.setBounds (liveRow.removeFromLeft (84));
-    swingLiveBox.setBounds (liveRow.removeFromLeft (juce::jmin (110, liveRow.getWidth())));
-    r.removeFromTop (4);
-    view.setBounds (r);
+    // Izquierda: pistas.
+    sidebarArea = r.removeFromLeft (252);
+    {
+        auto sb = sidebarArea.withTrimmedLeft (10).withTrimmedRight (10);
+        trackViewport.setBounds (sb);
+        const bool scroll = trackList.idealHeight() > sb.getHeight();
+        trackList.setSize (sb.getWidth() - (scroll ? trackViewport.getScrollBarThickness() : 0), trackList.idealHeight());
+    }
+
+    // Derecha: variaciones, pista elegida, rejilla y transporte.
+    auto main = r.reduced (16, 0).withTrimmedBottom (10);
+    auto cardRow = main.removeFromTop (76);
+    cardsViewport.setBounds (cardRow);
+    cards.setSize (cards.idealWidth (cardRow.getWidth()), cardRow.getHeight() - (cards.idealWidth (cardRow.getWidth()) > cardRow.getWidth() ? 8 : 0));
+    main.removeFromTop (10);
+    inspector.setBounds (main.removeFromTop (62));
+    main.removeFromTop (10);
+
+    auto footer = main.removeFromBottom (48);
+    main.removeFromBottom (10);
+    playButton.setBounds (footer.removeFromLeft (118).reduced (0, 4));
+    footer.removeFromLeft (14);
+    soundToggle.setBounds (footer.removeFromLeft (140));
+    footer.removeFromLeft (6);
+    midiBox.setBounds (footer.removeFromLeft (180).reduced (0, 8));
+    footer.removeFromLeft (6);
+    channelsButton.setBounds (footer.removeFromLeft (80).reduced (0, 8));
+    footer.removeFromLeft (6);
+    saveAllButton.setBounds (footer.removeFromLeft (112).reduced (0, 8));
+    footer.removeFromLeft (14);
+    dragArea.setBounds (footer.removeFromRight (juce::jmin (260, juce::jmax (160, footer.getWidth()))));
+
+    auto tools = main.removeFromTop (32);
+    soloButton.setBounds (tools.removeFromRight (60).reduced (0, 2));
+    tools.removeFromRight (6);
+    undoButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
+    tools.removeFromRight (12);
+    densityL.setBounds (tools.removeFromLeft (96));
+    tools.removeFromLeft (8);
+    densityArea = tools.removeFromLeft (juce::jmin (5 * 76 + 6, tools.getWidth() - 200));
+    {
+        auto d = densityArea.reduced (3);
+        const int bw = d.getWidth() / juce::jmax (1, densityButtons.size());
+        for (auto* b : densityButtons) b->setBounds (d.removeFromLeft (bw).reduced (1, 0));
+    }
+    tools.removeFromLeft (12);
+    swingL.setBounds (tools.removeFromLeft (48));
+    tools.removeFromLeft (8);
+    swingLiveBox.setBounds (tools.removeFromLeft (juce::jmin (130, tools.getWidth())).reduced (0, 2));
+    main.removeFromTop (8);
+    view.setBounds (main);
 }
 
 // ----------------------------------------------------------------------------- Tu melodía

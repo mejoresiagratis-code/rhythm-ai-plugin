@@ -147,7 +147,7 @@ int RhythmAIProcessor::getLiveSwing() const
 
 juce::StringArray RhythmAIProcessor::midiOutModeNames()
 {
-    juce::StringArray names { "MIDI: apagado", U ("MIDI: pestaña visible"), "MIDI: por instrumento" };
+    juce::StringArray names { "MIDI: apagado", U ("MIDI: pista elegida"), "MIDI: por instrumento" };
     for (auto& info : allInstruments()) names.add ("MIDI: " + info.label);
     return names;
 }
@@ -831,7 +831,9 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             if (auto q = pos->getPpqPosition()) ppq = *q;
         }
 
-    const bool playing = hostPlaying || internalPlay;
+    // Solo suena con "Escuchar" (o con el play de FL si se activa "Sonar con el play de FL"):
+    // así, con los .mid ya en sus canales, darle a play en Pattern o Song no duplica las notas.
+    const bool playing = internalPlay || (hostPlaying && followHost.load());
     if (! hostPlaying) ppq = internalPpq;
 
     std::shared_ptr<const Playback> pb;
@@ -961,6 +963,7 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("variaciones", arr);
     root->setProperty ("seleccion", selected);
     root->setProperty ("sonido", previewSound.load());
+    root->setProperty ("seguir_play_fl", followHost.load());
     root->setProperty ("salida_midi", midiOutMode.load());
     juce::Array<juce::var> chans;
     for (auto& c : midiChannelFor) chans.add (c.load());
@@ -993,6 +996,7 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     settings.fromVar (root["ajustes"]);
     previewSound = (bool) root.getProperty ("sonido", true);
+    followHost = (bool) root.getProperty ("seguir_play_fl", false);
     if (auto* chans = root["canales_midi"].getArray())
         for (int i = 0; i < juce::jmin (kNumInstruments, chans->size()); ++i)
             midiChannelFor[(size_t) i] = juce::jlimit (0, 16, (int) (*chans)[i]);
@@ -1026,6 +1030,29 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     statusText = missing.isEmpty() ? U ("Sesión restaurada.")
                                    : U ("Sesión restaurada. No encuentro estos samples: ") + missing.joinIntoString (", ");
     publishSelected();
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::resetAll()
+{
+    internalPlay = false;
+    settings = SongSettings();
+    melody = Melody::Source();
+    melodyOptions = Melody::Options();
+    for (auto& sm : samples) sm = nullptr;
+    for (auto& r : sampleRoot) r = 60;
+    publishSamples();
+    previewSound = true;
+    followHost = false;
+    midiOutMode = MidiVisible;
+    for (auto& info : allInstruments()) midiChannelFor[(size_t) info.type] = info.midiChannel;
+    soloInstrument = -1;
+    soloPiece = -1;
+    undoStack.clear();
+    variations.clear();
+    selected = -1;
+    generateWithRules ({}, U ("Proyecto nuevo: todo en blanco. Elige instrumentos y pulsa Generar."));
+    ++settingsVersion;
     sendChangeMessage();
 }
 

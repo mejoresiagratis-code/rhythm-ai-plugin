@@ -47,6 +47,7 @@ public:
     juce::String statusText { "Elige instrumentos y pulsa Generar." };
 
     void generate (bool useAI);
+    void resetAll();   // botón "Nuevo": todo como recién instalado (ajustes, variaciones, samples, melodía)
     void cancelGeneration() { ollama.cancel(); }
     bool isGenerating() const { return ollama.isBusy(); }
 
@@ -121,6 +122,7 @@ public:
     // Canal MIDI de cada instrumento en el modo "por instrumento" (0 = no sale; 1..16).
     std::array<std::atomic<int>, kNumInstruments> midiChannelFor;
     std::atomic<bool> internalPlay { false };
+    std::atomic<bool> followHost { false };   // sonar también con el play de FL (por defecto no)
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
     std::atomic<int>  soloPiece { -1 };          // con la percusión en solo: -1 = todas las piezas
     std::atomic<int>  viewedPiece { -1 };        // pestaña de una pieza de percusión (-1 = todas)

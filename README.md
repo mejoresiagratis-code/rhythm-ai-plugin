@@ -21,7 +21,7 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
 - el VST3 en `C:\Program Files\Common Files\VST3\Rhythm AI.vst3`
 - la versión independiente (Standalone) en `C:\Program Files\Rhythm AI`, con acceso en el menú Inicio.
 
-Cada versión nueva se instala **encima** de la anterior: no hay que borrar ni descomprimir nada. Si FL Studio tiene el plugin abierto, el instalador ofrece cerrarlo. La versión instalada se ve arriba a la izquierda del plugin ("RHYTHM AI v1.0.N"). Se desinstala desde *Configuración > Aplicaciones*.
+Cada versión nueva se instala **encima** de la anterior: no hay que borrar ni descomprimir nada. Si FL Studio tiene el plugin abierto, el instalador ofrece cerrarlo. La versión instalada se ve arriba a la izquierda del plugin ("Rhythm AI v1.0.N"). Se desinstala desde *Configuración > Aplicaciones*.
 
 La primera vez, en FL Studio: *Options > Manage plugins > Find installed plugins* y aparece como **Rhythm AI** (instrumento). En las actualizaciones basta con volver a abrir FL.
 
@@ -38,16 +38,20 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 
 ## 3. Usarlo en FL Studio
 
-1. Añade **Rhythm AI** al Channel Rack.
-2. Arriba: **género** (o escribe el tuyo), compases, tónica, escala, acordes (vacío = automático, o escribe `Am F C G` / `Lam Fa Do Sol`) y número de variaciones. Al elegir un género se proponen su tempo y su escala típicos.
-3. Izquierda, agrupados por tipo:
-   - **Percusión:** cada elemento (kick, snare, clap, hat, open hat, hit/perc, shaker, tom, cymbal, riser) es un instrumento propio con su densidad, su patrón (del género, simple o complejo), su nota de salida y **Fijar**. Arriba del grupo eliges el swing y los redobles.
-   - **Melódicos:** bajo, acordes, pad, lead, pluck y synth, cada uno con densidad, octava, dos opciones propias y un interruptor. Las opciones en **Según género** hacen lo típico del género elegido (por ejemplo, bajo a contratiempo en house, rodante en techno, 808 largo en trap).
-   - **Fijar** conserva ese instrumento o elemento al regenerar el resto.
-4. Escribe una descripción opcional y pulsa **Generar**. La primera variación con IA tarda más mientras se carga el modelo.
-5. Elige una variación en la lista y pulsa **Escuchar** (o dale al play en FL; se sincroniza con el tempo).
-6. Pestañas: ver cada instrumento. - **Casilla vacía:** clic añade una nota (clic derecho = nota suave); en los melódicos y el riser, arrastra a la derecha al crearla para alargarla.
-- **Nota ya puesta:** clic sin mover la borra; **arrástrala** para moverla (por semicorcheas, conserva tresillos; arriba/abajo cambia de nota o de pieza en la pestaña Percusión); **arrastra su borde derecho** para cambiar la duración; **rueda del ratón** encima = más o menos fuerte (velocity). Con Alt pulsado se mueve o estira a paso fino.
+1. Añade **Rhythm AI** al Channel Rack como instrumento.
+2. Barra de arriba: **género** (o escribe el tuyo), tempo (50 a 300 BPM), compases, tónica, escala, variaciones, acordes (vacío = automático, o `Am F C G` / `Lam Fa Do Sol`) y una descripción opcional. Al elegir un género se proponen su tempo y su escala típicos.
+3. **Pistas** (columna izquierda): interruptor para activar o apagar cada una. Al pulsar una se abre en la rejilla y su barra de opciones aparece encima:
+   - **Percusión:** cada elemento (kick, snare, clap, hat, open hat, hit/perc, shaker, tom, cymbal, riser) es una pista propia con densidad, patrón (del género, simple o complejo), nota en FL, sample, **Más** y **Fijar**. **Kit completo** muestra todas juntas, con el swing y los redobles del kit.
+   - **Melódicos:** bajo, acordes, pad, lead, pluck y synth, con densidad, octava, dos opciones propias, sample, un interruptor, **Más** y **Fijar**. Las opciones en **Según género** hacen lo típico del género (bajo a contratiempo en house, rodante en techno, 808 largo en trap...).
+   - **Fijar** conserva esa pista al regenerar el resto.
+4. Pulsa **Generar**. La primera variación con IA tarda más mientras se carga el modelo.
+5. Elige una **tarjeta de variación** (la miniatura enseña dónde caen las notas) y pulsa **Escuchar** (o la barra espaciadora). El play de FL **no** hace sonar el plugin, para que no se duplique con los .mid que ya arrastraste a sus canales. Si quieres que suene también con el play de FL: **Ajustes** > *Cuándo suena el plugin*.
+6. Arrastra el bloque **Arrastra ... a FL** al canal que quieras.
+7. **Nuevo** deja el plugin en blanco (ajustes, variaciones, samples y melodía). Si FL lo abre siempre con una configuración vieja, es que se guardó con ella en el *Plugin database*: pulsa Nuevo y vuelve a añadirlo (menú del plugin > *Add to plugin database*).
+
+### Editar a mano
+- **Casilla vacía:** clic añade una nota (clic derecho = nota suave); en los melódicos y el riser, arrastra a la derecha al crearla para alargarla.
+- **Nota ya puesta:** clic sin mover la borra; **arrástrala** para moverla (por semicorcheas, conserva tresillos; arriba/abajo cambia de nota, o de pieza en Kit completo); **arrastra su borde derecho** para cambiar la duración; **rueda del ratón** encima = más o menos fuerte (velocity). Con Alt pulsado se mueve o estira a paso fino.
 - **Deshacer** (o Ctrl+Z) quita la última edición. Las notas se nombran como en FL (C5 = 60). Editar a mano fija la densidad en vivo que tuvieras puesta.
 
 ### Guardar todo
@@ -107,22 +111,22 @@ El botón muestra el nombre del audio; *Quitar* vuelve al sonido interno. Los sa
 
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
-- **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible; en la pestaña de una pieza (Kick, Hat...) cambia solo esa pieza. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
+- **Densidad:** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pista elegida; si es una pieza (Kick, Hat...) cambia solo esa pieza. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
 - **Swing en vivo:** Original, Recto, 8 %, 16 %, 25 %, 33 % o 50 % para toda la variación.
 
 Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve a lo generado. Cada variación recuerda sus ajustes.
 
 ### Escuchar con otro canal de FL (Serum 2, Sylenth1...)
 El desplegable **MIDI** (abajo) elige qué sale por la salida MIDI del plugin:
-- **pestaña visible** (por defecto) o un instrumento concreto: sale por el canal MIDI 1 y deja de sonar con el sonido interno del plugin.
+- **pista elegida** (por defecto) o un instrumento concreto: sale por el canal MIDI 1 y deja de sonar con el sonido interno del plugin.
 - **por instrumento:** cada instrumento sale por el canal MIDI que le asignes con el botón **Canales** (por defecto percusión 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6; "No sale" lo deja en el sonido interno). Así el bajo puede ir a Serum 2, el lead a Sylenth1, etc.
 
 En FL Studio:
 1. En Rhythm AI, pulsa el engranaje de la ventana del plugin y en **MIDI > Output port** pon un número, por ejemplo 1.
 2. En el canal con Serum 2 (u otro plugin), engranaje > **MIDI > Input port** con el mismo número.
-3. Pulsa **Escuchar** en Rhythm AI (o reproduce en FL).
+3. Pulsa **Escuchar** en Rhythm AI.
 
-Para varios plugins a la vez (modo "por instrumento"), todos usan el mismo Input port, y cada plugin debe escuchar solo su canal MIDI. Si un plugin escucha todos los canales (omni) y no deja elegir, tocará todo: en ese caso usa "pestaña visible" o un instrumento concreto.
+Para varios plugins a la vez (modo "por instrumento"), todos usan el mismo Input port, y cada plugin debe escuchar solo su canal MIDI. Si un plugin escucha todos los canales (omni) y no deja elegir, tocará todo: en ese caso usa "pista elegida" o un instrumento concreto.
 
 Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de sample de FL (Sampler/Audio clip) no tiene puerto MIDI: para eso carga el sample en un plugin como DirectWave o FPC, o mete los dos en Patcher y conecta la salida MIDI de Rhythm AI al otro plugin.
 

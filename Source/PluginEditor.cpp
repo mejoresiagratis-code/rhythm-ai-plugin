@@ -624,6 +624,12 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     melodyButton.setColour (juce::TextButton::buttonColourId, Palette::forInstrument (Instrument::Lead).withAlpha (0.55f));
     melodyButton.onClick = [this] { showMelodyPanel(); };
     addAndMakeVisible (melodyButton);
+    claudeButton.setTooltip (U ("Conecta Rhythm AI con Claude para pedirle ritmos, builds y variaciones desde el chat."));
+    claudeButton.onClick = [this]
+    {
+        juce::CallOutBox::launchAsynchronously (std::make_unique<ClaudePanel> (proc), claudeButton.getBounds(), this);
+    };
+    addAndMakeVisible (claudeButton);
     saveAllButton.onClick = [this] { saveAll(); };
     saveAllButton.setTooltip (U ("Guarda un .mid por instrumento de la variación elegida en una carpeta."));
 
@@ -891,6 +897,8 @@ void RhythmAIEditor::resized()
     engineBox.setBounds (top.removeFromRight (180));
     top.removeFromRight (8);
     melodyButton.setBounds (top.removeFromRight (120));
+    top.removeFromRight (8);
+    claudeButton.setBounds (top.removeFromRight (80));
     r.removeFromTop (6);
 
     auto controls = r.removeFromTop (42);
@@ -1052,6 +1060,64 @@ void MelodyPanel::resized()
     createButton.setBounds (r.removeFromTop (30).removeFromLeft (200));
     r.removeFromTop (8);
     help.setBounds (r);
+}
+
+// ----------------------------------------------------------------------------- Claude (MCP)
+
+ClaudePanel::ClaudePanel (RhythmAIProcessor& p) : proc (p)
+{
+    title.setText (U ("Pídeselo a Claude"), juce::dontSendNotification);
+    title.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    title.setColour (juce::Label::textColourId, Palette::text);
+    status.setColour (juce::Label::textColourId, Palette::text);
+    for (auto* l : { &report, &examples, &codeL })
+    {
+        l->setColour (juce::Label::textColourId, Palette::dim);
+        l->setFont (juce::FontOptions (12.5f));
+        l->setJustificationType (juce::Justification::topLeft);
+    }
+    report.setColour (juce::Label::textColourId, Palette::text);
+    examples.setText (U ("La conexión va dentro del plugin: mientras Rhythm AI esté abierto en FL, Claude puede leer sus ajustes y "
+                         "cargar variaciones. Ejemplos: \"hazme un build de 16 compases con redoble que acelere\", "
+                         "\"pasa mi melodía a build de 16\", \"cambia a gabber y genera\". Usa tu plan de Claude: sin coste por generación."),
+                      juce::dontSendNotification);
+    install.setButtonText ("Conectar con Claude Desktop");
+    install.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    install.onClick = [this]
+    {
+        juce::String r;
+        McpServer::installForClaudeDesktop (r);
+        report.setText (r, juce::dontSendNotification);
+    };
+    codeL.setText (U ("Con Claude Code (u otro cliente MCP por HTTP):"), juce::dontSendNotification);
+    code.setReadOnly (true);
+    code.setText (McpServer::claudeCodeCommand(), false);
+    copy.setButtonText ("Copiar");
+    copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (code.getText()); };
+    for (auto* c : std::initializer_list<juce::Component*> { &title, &status, &report, &codeL, &examples, &install, &copy, &code })
+        addAndMakeVisible (c);
+    timerCallback();
+    setSize (600, 330);
+    startTimerHz (2);
+}
+
+void ClaudePanel::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+
+void ClaudePanel::resized()
+{
+    auto r = getLocalBounds().reduced (12);
+    title.setBounds (r.removeFromTop (24));
+    status.setBounds (r.removeFromTop (22));
+    examples.setBounds (r.removeFromTop (64));
+    r.removeFromTop (6);
+    install.setBounds (r.removeFromTop (30).removeFromLeft (240));
+    r.removeFromTop (6);
+    report.setBounds (r.removeFromTop (92));
+    codeL.setBounds (r.removeFromTop (20));
+    auto row = r.removeFromTop (26);
+    copy.setBounds (row.removeFromRight (80));
+    row.removeFromRight (6);
+    code.setBounds (row);
 }
 
 void RhythmAIEditor::showMelodyPanel()

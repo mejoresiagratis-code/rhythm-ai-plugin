@@ -8,6 +8,7 @@
 #include "Tweaks.h"
 #include "Melody.h"
 #include "McpFormat.h"
+#include "McpServer.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -77,9 +78,9 @@ public:
     bool isRecording() const { return recordArmed.load(); }
     int recordedNoteCount() const { return (int) recNotes.size(); }
 
-    // --- Claude (servidor MCP local): órdenes en archivos JSON en una carpeta compartida ---
-    static juce::File mcpFolder();                  // %APPDATA%\RhythmAI\mcp en Windows
+    // --- Claude (servidor MCP dentro del plugin, en 127.0.0.1) ---
     juce::var handleMcpCommand (const juce::var&);  // devuelve la respuesta
+    juce::String mcpStatus() const { return mcp.statusText(); }
     std::atomic<int> settingsVersion { 0 };         // sube cuando los ajustes cambian desde fuera (para la interfaz)
 
     juce::String getOllamaModel() const;
@@ -104,9 +105,7 @@ public:
 private:
     void timerCallback() override;                  // recoge las notas grabadas y las órdenes de Claude
     void drainRecording();
-    void pollMcp();
     juce::var stateForMcp (bool withSelectedNotes) const;
-    int timerTicks = 0;
     void finishRecording();
     void publishSelected();
     void addVariation (Variation v);
@@ -150,6 +149,9 @@ private:
     double internalPpq = 0.0;
     bool wasPlaying = false;
     juce::Random rng;
+
+    // El último miembro: se destruye el primero y deja de atender a Claude antes que nada.
+    McpServer mcp { [this] (const juce::var& cmd) { return handleMcpCommand (cmd); } };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RhythmAIProcessor)
 };

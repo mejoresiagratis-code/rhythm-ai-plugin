@@ -52,6 +52,22 @@ private:
     juce::ComboBox asBox, buildBox, keyBox;
 };
 
+// Ventana del botón "Claude": conexión MCP integrada en el plugin.
+class ClaudePanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit ClaudePanel (RhythmAIProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void timerCallback() override { status.setText (proc.mcpStatus(), juce::dontSendNotification); }
+    RhythmAIProcessor& proc;
+    juce::Label title, status, report, codeL, examples;
+    juce::TextButton install, copy;
+    juce::TextEditor code;
+};
+
 // Fila de configuración de un instrumento.
 class InstrumentStrip : public juce::Component
 {
@@ -170,6 +186,7 @@ public:
 
 private:
     void showMelodyPanel();
+    juce::TextButton claudeButton { "Claude" };
     void loadMelody();
     bool fileHover = false;
     int seenSettingsVersion = 0;

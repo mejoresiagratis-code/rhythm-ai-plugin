@@ -79,23 +79,22 @@ El plugin detecta la tonalidad y un acorde por compás (o usa la tónica y escal
 
 Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a FL pista a pista como las demás. Tu melodía se guarda con el proyecto.
 
-### Pedírselo a Claude (MCP)
-Con la extensión **Rhythm AI** en Claude Desktop puedes escribir en el chat cosas como "hazme un build de 16 compases en Fa# menor a 132 BPM con redoble que acelere" o "pasa mi melodía a build de 16". Claude lo escribe y aparece en la lista del plugin para escucharlo y arrastrarlo a FL. Usa tu plan de Claude: no hay coste por generación ni clave de API.
+### Pedírselo a Claude (MCP, integrado en el plugin)
+Rhythm AI lleva dentro un servidor MCP: mientras esté abierto en FL, Claude puede leer sus ajustes y cargarle variaciones. Escribe en el chat cosas como "hazme un build de 16 compases en Fa# menor a 132 BPM con redoble que acelere" o "pasa mi melodía a build de 16", y aparecen en la lista del plugin para escucharlas y arrastrarlas a FL. Usa tu plan de Claude: sin coste por generación ni clave de API.
 
-Instalación (una vez):
-1. Descarga `rhythm-ai.mcpb` (viene en el mismo zip de Actions que el plugin).
-2. Haz doble clic, o arrástralo a la ventana de Claude Desktop, o ve a **Ajustes > Extensiones > Ajustes avanzados > Instalar extensión...**
-3. Abre Rhythm AI en FL (basta con tenerlo cargado en un canal).
+Conectar (una vez): botón **Claude** (arriba) > **Conectar con Claude Desktop**. Después cierra Claude Desktop del todo (también desde la bandeja junto al reloj) y ábrelo otra vez. En el chat, el botón de herramientas mostrará "rhythm-ai".
 
-Lo que Claude puede hacer:
-- **estado_rhythm_ai:** leer ajustes, variaciones, notas de la elegida y la melodía cargada.
-- **cambiar_ajustes:** género, BPM, compases, tonalidad, acordes, instrumentos y piezas.
+Lo que hace el botón: guarda un puente mínimo en `%APPDATA%\RhythmAI\mcp\rhythm-ai-mcp.ps1` (PowerShell, incluido en Windows) y añade la entrada `rhythm-ai` a `claude_desktop_config.json` (guarda antes una copia `.antes-de-rhythm-ai`). Claude Desktop solo arranca servidores locales por stdio; el puente pasa cada mensaje al plugin, que escucha en `http://127.0.0.1:37645/mcp` (solo el propio PC; se rechazan peticiones de páginas web). Si el plugin está cerrado, Claude lo dice. Solo un Rhythm AI abierto atiende a Claude a la vez.
+
+Con Claude Code: `claude mcp add --transport http rhythm-ai http://127.0.0.1:37645/mcp`
+
+Herramientas:
+- **estado_rhythm_ai:** ajustes, variaciones, notas de la elegida y melodía cargada.
+- **cambiar_ajustes:** género (con su tempo y escala), BPM, compases, tonalidad, acordes, instrumentos y piezas.
 - **generar_en_plugin:** generar con el motor de reglas (o con Ollama).
-- **enviar_variaciones:** cargar variaciones que escribe Claude (hasta 64 compases, rejilla de semicorcheas, tresillos o fusas).
-- **variaciones_de_melodia:** cargar un .mid del PC o notas dictadas y crear las variaciones de "Tu melodía" (build 8 o 16).
+- **enviar_variaciones:** cargar variaciones escritas por Claude (hasta 64 compases; semicorcheas, tresillos o fusas).
+- **variaciones_de_melodia:** un .mid del PC o notas dictadas → variaciones de "Tu melodía" (build 8 o 16).
 - **elegir_variacion** y **guardar_midis**.
-
-Cómo funciona: la extensión deja cada orden en `%APPDATA%\RhythmAI\mcp\entrada` y el plugin la recoge (varias veces por segundo) y contesta en `salida`. Todo queda en tu PC. Si tienes varios Rhythm AI abiertos, la orden la coge uno de ellos. Sin Claude Desktop también vale cualquier cliente MCP: el servidor es `node mcp/server/index.js`.
 
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
@@ -127,7 +126,7 @@ Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de 
 | `Source/Generator.*` | Ajustes y motor de reglas (plantillas por estilo y generadores por instrumento) |
 | `Source/Melody.*` | Tu melodía: carga de .mid, grabación, análisis de tonalidad y acordes, variaciones |
 | `Source/McpFormat.*` | Formato JSON de las órdenes y variaciones de Claude |
-| `mcp/` | Extensión de Claude Desktop: servidor MCP (Node, sin dependencias) y su manifest |
+| `Source/McpServer.*` | Servidor MCP del plugin (HTTP en 127.0.0.1), herramientas e instalación en Claude Desktop |
 | `Source/OllamaGenerator.*` | IA local: petición a Ollama con esquema JSON y lectura de la respuesta |
 | `Source/DrumSynth.*`, `Source/ToneSynth.*` | Sonidos simples para escuchar dentro del plugin |
 | `Source/PluginProcessor.*`, `Source/PluginEditor.*` | El plugin y su interfaz |

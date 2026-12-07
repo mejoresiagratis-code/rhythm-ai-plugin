@@ -14,6 +14,7 @@ RhythmAIProcessor::RhythmAIProcessor()
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
     startTimerHz (10);
+    mcp.start();
 }
 
 bool RhythmAIProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -322,7 +323,6 @@ void RhythmAIProcessor::timerCallback()
 {
     drainRecording();
     if (recordArmed.load() && recHostStopped.load()) finishRecording();
-    if (++timerTicks % 4 == 0) pollMcp();
 }
 
 void RhythmAIProcessor::drainRecording()
@@ -371,47 +371,6 @@ void RhythmAIProcessor::finishRecording()
 }
 
 // ----------------------------------------------------------------------------- Claude (MCP)
-
-juce::File RhythmAIProcessor::mcpFolder()
-{
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI").getChildFile ("mcp");
-}
-
-void RhythmAIProcessor::pollMcp()
-{
-    auto inbox = mcpFolder().getChildFile ("entrada");
-    if (! inbox.isDirectory()) return;
-    auto files = inbox.findChildFiles (juce::File::findFiles, false, "*.json");
-    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName() < b.getFileName(); });
-    auto outbox = mcpFolder().getChildFile ("salida");
-    outbox.createDirectory();
-    for (auto& f : files)
-    {
-        // Si hay varios Rhythm AI abiertos, la orden es del primero que la coja.
-        auto claimed = f.withFileExtension (".tomada" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
-        if (! f.moveFileTo (claimed)) continue;
-        const auto text = claimed.loadFileAsString();
-        claimed.deleteFile();
-        juce::var reply;
-        const auto cmd = juce::JSON::parse (text);
-        if (! cmd.isObject())
-        {
-            auto* o = new juce::DynamicObject();
-            o->setProperty ("ok", false);
-            o->setProperty ("error", U ("la orden no es JSON válido"));
-            reply = juce::var (o);
-        }
-        else
-            reply = handleMcpCommand (cmd);
-        const auto id = cmd.isObject() ? cmd.getProperty ("id", f.getFileNameWithoutExtension()).toString() : f.getFileNameWithoutExtension();
-        auto tmp = outbox.getChildFile (id + ".tmp");
-        tmp.replaceWithText (juce::JSON::toString (reply, false));
-        tmp.moveFileTo (outbox.getChildFile (id + ".json"));
-    }
-    // Respuestas viejas que nadie recogió.
-    for (auto& old : outbox.findChildFiles (juce::File::findFiles, false, "*.json"))
-        if (old.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::minutes (5)) old.deleteFile();
-}
 
 juce::var RhythmAIProcessor::stateForMcp (bool withSelectedNotes) const
 {

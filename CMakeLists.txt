@@ -39,6 +39,7 @@ target_sources(RhythmAI PRIVATE
     Source/Rhythm.cpp
     Source/Melody.cpp
     Source/McpFormat.cpp
+    Source/McpServer.cpp
     Source/OllamaGenerator.cpp
     Source/DrumSynth.cpp
     Source/ToneSynth.cpp

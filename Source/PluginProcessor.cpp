@@ -34,6 +34,10 @@ void RhythmAIProcessor::prepareToPlay (double sr, int)
 
 // ----------------------------------------------------------------------------- Ajustes de usuario
 
+bool RhythmAIProcessor::getUserFlag (const juce::String& key) const { return userSettings->getBoolValue (key, false); }
+void RhythmAIProcessor::setUserFlag (const juce::String& key, bool value) { userSettings->setValue (key, value); userSettings->saveIfNeeded(); }
+double RhythmAIProcessor::getUserNumber (const juce::String& key, double fallback) const { return userSettings->getDoubleValue (key, fallback); }
+void RhythmAIProcessor::setUserNumber (const juce::String& key, double value) { userSettings->setValue (key, value); userSettings->saveIfNeeded(); }
 juce::String RhythmAIProcessor::getOllamaModel() const { return userSettings->getValue ("ollamaModel", OllamaGenerator::defaultModel()); }
 void RhythmAIProcessor::setOllamaModel (const juce::String& m) { userSettings->setValue ("ollamaModel", m.trim()); userSettings->saveIfNeeded(); }
 juce::String RhythmAIProcessor::getOllamaHost() const { return userSettings->getValue ("ollamaHost", OllamaGenerator::defaultHost()); }

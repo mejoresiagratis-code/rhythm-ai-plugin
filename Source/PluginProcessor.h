@@ -107,6 +107,10 @@ public:
     juce::String mcpStatus() const { return mcp.statusText(); }
     std::atomic<int> settingsVersion { 0 };         // sube cuando los ajustes cambian desde fuera (para la interfaz)
 
+    bool getUserFlag (const juce::String& key) const;          // preferencias del usuario en este PC (p. ej. guía vista)
+    void setUserFlag (const juce::String& key, bool value);
+    double getUserNumber (const juce::String& key, double fallback) const;
+    void setUserNumber (const juce::String& key, double value);
     juce::String getOllamaModel() const;
     void setOllamaModel (const juce::String&);
     juce::String getOllamaHost() const;

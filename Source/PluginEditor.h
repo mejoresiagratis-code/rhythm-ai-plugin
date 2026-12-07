@@ -25,6 +25,10 @@ public:
     void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
     void drawCallOutBoxBackground (juce::CallOutBox&, juce::Graphics&, const juce::Path&, juce::Image&) override;
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
+    void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool over, bool down) override;
+    void drawTabbedButtonBarBackground (juce::TabbedButtonBar&, juce::Graphics&) override {}
+    void drawTabAreaBehindFrontButton (juce::TabbedButtonBar&, juce::Graphics&, int, int) override {}
+    int getTabButtonBestWidth (juce::TabBarButton&, int) override { return 130; }
 };
 
 // Ventana del botón "Más": opciones rítmicas comunes + las propias del instrumento o elemento.
@@ -309,6 +313,57 @@ private:
     bool dragging = false;
 };
 
+// Ventana de Ajustes: General, IA local, Novedades (changelog) y Acerca de.
+class SettingsPanel : public juce::Component
+{
+public:
+    struct Actions { std::function<void (float)> scale; std::function<void (bool)> tooltips; std::function<void()> guide, changed; };
+    SettingsPanel (RhythmAIProcessor&, Actions);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static juce::String changelog();
+
+private:
+    void save();
+    RhythmAIProcessor& proc;
+    Actions actions;
+    juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+    juce::Component general, ai, news, about;
+    // General
+    juce::Label followL, scaleL, tipsL;
+    juce::ComboBox followBox, scaleBox;
+    juce::ToggleButton tipsToggle { U ("Consejos al pasar el ratón") };
+    juce::TextButton guideButton { U ("Ver la guía otra vez") };
+    // IA local
+    juce::Label modelL, hostL, aiHelp;
+    juce::TextEditor modelEd, hostEd;
+    juce::TextButton saveAi { "Guardar" }, ollamaLink { "Descargar Ollama" };
+    // Novedades
+    juce::TextEditor newsText;
+    // Acerca de
+    juce::Label nameL, versionL, infoL;
+    juce::TextButton releasesLink { "Ver versiones" }, manualLink { "Manual" }, copyInfo { U ("Copiar información") };
+};
+
+// Modo guía (botón "?"): oscurece el plugin y numera las zonas con el flujo en 4 pasos.
+class GuideOverlay : public juce::Component
+{
+public:
+    struct Step { juce::Rectangle<int> area; juce::String title, text; };
+    GuideOverlay (std::vector<Step> s, std::function<void()> onClose);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    juce::Rectangle<float> bubbleBounds() const;
+    void go (int index);
+    std::vector<Step> steps;
+    std::function<void()> closed;
+    int current = 0;
+    juce::TextButton next { "Siguiente" }, skip { "Cerrar" };
+};
+
 class RhythmAIEditor : public juce::AudioProcessorEditor,
                        public juce::DragAndDropContainer,
                        public juce::FileDragAndDropTarget,
@@ -371,9 +426,15 @@ private:
     juce::Viewport cardsViewport;
     TrackView view { proc };
     DragToDawArea dragArea { proc, view };
-    juce::TooltipWindow tooltips { this };
+    std::unique_ptr<juce::TooltipWindow> tooltips;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> globalsArea, densityArea, sidebarArea;
+    juce::Label helpBar;
+    juce::TextButton helpButton { "?" };
+    std::unique_ptr<GuideOverlay> guide;
+    juce::Component* lastHelpComponent = nullptr;
+    void showGuide();
+    void updateHelpBar();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RhythmAIEditor)
 };

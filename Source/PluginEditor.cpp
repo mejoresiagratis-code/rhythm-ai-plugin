@@ -36,6 +36,16 @@ static void placeField (juce::Rectangle<int>& row, juce::Label& label, juce::Com
     row.removeFromLeft (gap);
 }
 
+// Ayuda en 2 niveles: tooltip corto al dejar el ratón encima y explicación con ejemplo en la barra de ayuda del pie.
+template <typename C>
+static void setHelp (C& c, const juce::String& tip, const juce::String& more = {})
+{
+    c.setTooltip (tip);
+    if (more.isNotEmpty()) c.getProperties().set ("ayuda", more);
+}
+
+static void setHelpOnly (juce::Component& c, const juce::String& more) { c.getProperties().set ("ayuda", more); }
+
 // ============================================================================= Aspecto
 
 ModernLook::ModernLook()
@@ -94,6 +104,20 @@ juce::Typeface::Ptr ModernLook::getTypefaceForFont (const juce::Font& f)
     }
    #endif
     return LookAndFeel_V4::getTypefaceForFont (f);
+}
+
+void ModernLook::drawTabButton (juce::TabBarButton& b, juce::Graphics& g, bool over, bool)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (3.0f, 4.0f);
+    const bool front = b.isFrontTab();
+    if (front || over)
+    {
+        g.setColour (front ? Palette::cell : Palette::cell.withAlpha (0.5f));
+        g.fillRoundedRectangle (r, 8.0f);
+    }
+    g.setColour (front ? Palette::text : Palette::dim);
+    g.setFont (juce::FontOptions (14.0f, front ? juce::Font::bold : juce::Font::plain));
+    g.drawText (b.getButtonText(), r, juce::Justification::centred);
 }
 
 void ModernLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background, bool highlighted, bool down)
@@ -464,6 +488,16 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); }); };
+    setHelp (density, U ("Cuántas notas toca"),
+             U ("Más densidad = más notas. Ej.: un bajo al 30 % deja aire al kick; al 80 % es un bajo rodante."));
+    setHelp (octave, U ("Sube o baja una octava"), U ("Ej.: +1 en el lead si queda tapado por los acordes."));
+    setHelp (optionA, info.optionAName, info.optionAName + U (": \"Según género\" hace lo típico del género elegido."));
+    setHelp (optionB, info.optionBName, info.optionBName + U (": \"Según género\" hace lo típico del género elegido."));
+    setHelp (toggle, info.toggleName);
+    setHelp (sample, U ("Audio con el que escuchas esta pista"),
+             U ("Pulsa o arrastra aquí un WAV/MP3 desde el browser de FL. Solo cambia cómo suena dentro del plugin; el .mid es el mismo."));
+    setHelp (lock, U ("Conservar al regenerar"), U ("Ej.: te gusta este bajo: pulsa Fijar y Generar; cambia todo menos el bajo."));
+    setHelpOnly (more, U ("Ritmo fino (tresillos, galope, 3+3+2, clave, redobles, acentos) y opciones propias del instrumento. Se aplican al Generar."));
 
     for (auto* c : std::initializer_list<juce::Component*> { &toggle, &lock, &more, &sample, &density, &octave, &optionA, &optionB,
                                                              &densityL, &octaveL, &optionAL, &optionBL, &sampleL, &toggleL })
@@ -544,6 +578,13 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), samp
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); }); };
+    setHelp (density, U ("Cuántos golpes da"), U ("Ej.: hats al 80 % para semicorcheas seguidas; kick al 30 % para un patrón roto."));
+    setHelp (pattern, U ("Estilo del patrón"), U ("Según género = lo típico del género; Simple = lo básico; Complejo = más síncopas y variaciones."));
+    setHelpOnly (note, U ("Nota del .mid. Auto: C5 si arrastras esta pieza sola (suena el sample tal cual en FL)."));
+    setHelp (sample, U ("Audio con el que escuchas esta pieza"),
+             U ("Pulsa o arrastra aquí un WAV desde el browser de FL. Solo cambia cómo suena dentro del plugin."));
+    setHelp (lock, U ("Conservar al regenerar"), U ("Ej.: te gusta este kick: pulsa Fijar y Generar; cambia el resto."));
+    setHelpOnly (more, U ("Ritmo fino (tresillos, galope, redobles, acentos) y opciones propias de esta pieza. Se aplican al Generar."));
 
     for (auto* c : std::initializer_list<juce::Component*> { &lock, &more, &sample, &density, &pattern, &note, &densityL, &patternL, &noteL, &sampleL })
         addAndMakeVisible (c);
@@ -603,6 +644,8 @@ KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p)
     swingBox.onChange = [this] { proc.settings.instruments[(size_t) Instrument::Drums].optionB = juce::jmax (0, swingBox.getSelectedItemIndex()); };
     fillsToggle.setButtonText ("Redobles al final de frase");
     fillsToggle.onClick = [this] { proc.settings.instruments[(size_t) Instrument::Drums].toggle = fillsToggle.getToggleState(); };
+    setHelp (swingBox, U ("Swing de toda la percusión"), U ("Retrasa los contratiempos para que groove más. Ej.: Ligero en house, Fuerte en boom bap."));
+    setHelp (fillsToggle, U ("Redoble al final de cada frase"), U ("Añade un fill de caja o toms en el último compás de cada 4 u 8."));
     hint.setText (U ("Elige una pieza a la izquierda para ver sus opciones. Aquí ves y arrastras el kit entero."), juce::dontSendNotification);
     hint.setColour (juce::Label::textColourId, Palette::faint);
     hint.setFont (juce::FontOptions (12.0f));
@@ -718,6 +761,7 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
         addAndMakeVisible (sw);
     };
 
+    setHelpOnly (*this, U ("Pulsa una pista para verla y editarla. El interruptor la activa o apaga para el próximo Generar. Suelta un audio encima para escucharla con él."));
     Row h; h.header = true; h.label = U ("PERCUSIÓN"); addRow (h);
     Row kitRow; kitRow.label = "Kit completo"; kitRow.hasSwitch = false; addRow (kitRow);
     for (int i = 0; i < DrumMap::kNumPieces; ++i)
@@ -1437,21 +1481,189 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     swingLiveBox.onChange = [this] { proc.setLiveSwing (juce::jmax (0, swingLiveBox.getSelectedItemIndex()) - 1); };
     addAndMakeVisible (swingLiveBox);
 
+    // --- Ayuda: tooltips cortos + explicación con ejemplo en la barra del pie ---
+    setHelp (styleBox, U ("Género de la canción"), U ("Guía a todas las pistas que estén en \"Según género\" y propone tempo y escala. Puedes escribir el tuyo, p. ej. \"hardgroove\"."));
+    setHelp (bpmSlider, U ("Tempo (50 a 300 BPM)"), U ("Si FL está sonando se toma su tempo. Ej.: 128 house, 140 techno, 180 gabber."));
+    setHelp (barsBox, U ("Largo de cada variación"), U ("Compases que genera el motor de reglas. Ej.: 1 para un loop, 4 u 8 para una frase con final."));
+    setHelp (rootBox, U ("Nota principal"), U ("Tónica de la tonalidad. Ej.: La + Menor = La menor."));
+    setHelp (scaleBox, U ("Escala"), U ("Las notas melódicas se ajustan a esta escala. Ej.: Frigia para un sonido oscuro y oriental."));
+    setHelp (countBox, U ("Cuántas variaciones crear"), U ("Cada una sale con un ritmo distinto; elige la que más te guste en las tarjetas."));
+    setHelp (chordsEditor, U ("Progresión de acordes"), U ("Vacío = automática. Ej.: Am F C G o Lam Fa Do Sol, un acorde por compás."));
+    setHelp (descriptionEditor, U ("Qué buscas, con tus palabras"), U ("Solo para la IA local. Ej.: \"oscuro, bajo con mucho groove, lead nostálgico\"."));
+    setHelp (generateButton, U ("Crear las variaciones"), U ("Usa los ajustes de arriba y las pistas activas. Las pistas con Fijar se conservan."));
+    setHelp (engineBox, U ("Quién genera"), U ("IA local: gratis en tu PC con Ollama, más variada. Reglas: instantáneo y sin instalar nada."));
+    setHelp (settingsButton, U ("Ajustes"), U ("Modelo de Ollama y cuándo suena el plugin (solo con Escuchar o también con el play de FL)."));
+    setHelpOnly (newButton, U ("Empieza de cero. Útil si FL abre el plugin con la configuración de otro proyecto."));
+    setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
+    setHelpOnly (claudeButton, U ("Conecta con Claude Desktop para pedirle builds, drops o variaciones escritas en el chat."));
+    setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
+    setHelp (soundToggle, U ("Sonido del plugin"), U ("Apágalo si escuchas con tus propios sintes por la salida MIDI."));
+    setHelpOnly (midiBox, U ("Para escuchar con Serum u otro canal: elige la pista; sale por el canal MIDI 1 (Output port del plugin = Input port del otro canal)."));
+    setHelpOnly (saveAllButton, U ("Guarda un .mid por pista (y uno por pieza de percusión) en la carpeta que elijas."));
+    setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
+    setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
+    setHelpOnly (swingLiveBox, U ("Cambia el swing al momento, sin regenerar. Ej.: 16 % para un shuffle suave."));
+    for (auto* b : densityButtons)
+        setHelpOnly (*b, U ("Quita o añade notas a la pista elegida al momento, sin regenerar. Original = como se generó."));
+    setHelpOnly (cards, U ("Pulsa una tarjeta para escuchar y editar esa variación. Las barras enseñan dónde caen las notas."));
+    setHelpOnly (view, U ("Clic = poner o quitar nota. Arrastra una nota para moverla, su borde para alargarla, rueda = más o menos fuerte."));
+    setHelpOnly (dragArea, U ("Arrástralo a un canal del Channel Rack de FL: las notas se abren en su piano roll."));
+
+    helpBar.setColour (juce::Label::textColourId, Palette::dim);
+    helpBar.setFont (juce::FontOptions (12.0f));
+    helpBar.setText (U ("Pasa el ratón por cualquier control para ver qué hace."), juce::dontSendNotification);
+    addAndMakeVisible (helpBar);
+    helpButton.setTooltip (U ("Guía rápida en 4 pasos"));
+    helpButton.setColour (juce::TextButton::buttonColourId, Palette::panel);
+    helpButton.onClick = [this] { showGuide(); };
+    addAndMakeVisible (helpButton);
+
     loadGlobals();
     proc.addChangeListener (this);
     selectTrack (static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, proc.viewedInstrument.load())), proc.viewedPiece.load());
     refresh();
 
+    if (! proc.getUserFlag ("sinConsejos")) tooltips.reset (new juce::TooltipWindow (this, 900));
+    if (proc.getUserFlag ("escalaGuardada")) setScaleFactor (juce::jlimit (80, 150, (int) proc.getUserNumber ("escala", 100)) / 100.0f);
+
     setResizable (true, true);
     setResizeLimits (1140, 660, 1900, 1200);
-    setSize (1320, 760);
+    setSize (1320, 780);
     startTimerHz (30);
+
+    // La primera vez en este PC se enseña la guía.
+    if (! proc.getUserFlag ("guiaVista"))
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RhythmAIEditor> (this)]
+        {
+            if (safe != nullptr) safe->showGuide();
+        });
+}
+
+void RhythmAIEditor::updateHelpBar()
+{
+    auto* c = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    if (c == lastHelpComponent) return;
+    lastHelpComponent = c;
+    if (c == nullptr || ! isParentOf (c)) return;
+    // El consejo corto del control más cercano y la explicación más cercana (p. ej. el combo, no su texto interno).
+    juce::String tip, more;
+    int depth = 0;
+    for (auto* p = c; p != nullptr && p != this && depth < 3; p = p->getParentComponent())
+    {
+        if (tip.isEmpty())
+            if (auto* t = dynamic_cast<juce::TooltipClient*> (p)) tip = t->getTooltip();
+        more = p->getProperties()["ayuda"].toString();
+        if (more.isNotEmpty()) break;
+        if (tip.isNotEmpty()) ++depth;
+    }
+    if (tip.isEmpty() && more.isEmpty()) return;
+    helpBar.setText (more.isEmpty() ? tip : (tip.isNotEmpty() && ! more.startsWith (tip) ? tip + ". " + more : more), juce::dontSendNotification);
+}
+
+void RhythmAIEditor::showGuide()
+{
+    proc.setUserFlag ("guiaVista", true);
+    std::vector<GuideOverlay::Step> steps;
+    auto cardsArea = cardsViewport.getBounds().getUnion (inspector.getBounds());
+    steps.push_back ({ globalsArea, U ("Elige y genera"), U ("Elige género, tempo, tono y acordes (o descríbelo con tus palabras) y pulsa Generar.") });
+    steps.push_back ({ sidebarArea.withTrimmedLeft (10).withTrimmedRight (10), U ("Tus pistas"), U ("Activa con el interruptor las pistas que quieras. Pulsa una para ver sus opciones.") });
+    steps.push_back ({ cardsArea.getUnion (view.getBounds()), U ("Escoge y edita"), U ("Elige la variación que más te guste y retoca notas: clic, arrastrar o rueda.") });
+    steps.push_back ({ playButton.getBounds().getUnion (dragArea.getBounds()).expanded (0, 4), U ("Escucha y arrastra"), U ("Pulsa Escuchar (o espacio) y arrastra el bloque de la derecha a un canal de FL.") });
+    guide = std::make_unique<GuideOverlay> (std::move (steps), [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RhythmAIEditor> (this)] { if (safe != nullptr) safe->guide.reset(); }); });
+    addAndMakeVisible (*guide);
+    guide->setBounds (getLocalBounds());
+}
+
+// ----------------------------------------------------------------------------- Guía
+
+GuideOverlay::GuideOverlay (std::vector<Step> s, std::function<void()> onClose) : steps (std::move (s)), closed (std::move (onClose))
+{
+    next.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    next.setColour (juce::TextButton::textColourOffId, Palette::bg);
+    next.onClick = [this] { go (current + 1); };
+    skip.setColour (juce::TextButton::buttonColourId, Palette::cell);
+    skip.onClick = [this] { if (closed) closed(); };
+    addAndMakeVisible (next);
+    addAndMakeVisible (skip);
+}
+
+void GuideOverlay::go (int index)
+{
+    if (index >= (int) steps.size()) { if (closed) closed(); return; }
+    current = index;
+    next.setButtonText (current == (int) steps.size() - 1 ? "Empezar" : "Siguiente");
+    resized();
+    repaint();
+}
+
+juce::Rectangle<float> GuideOverlay::bubbleBounds() const
+{
+    const float bw = 340.0f, bh = 112.0f;
+    auto area = steps[(size_t) current].area.toFloat().expanded (6.0f);
+    auto full = getLocalBounds().toFloat().reduced (10.0f);
+    juce::Rectangle<float> b;
+    if (full.getBottom() - area.getBottom() > bh + 12.0f)       b = { area.getX() + 12.0f, area.getBottom() + 12.0f, bw, bh };
+    else if (area.getY() - full.getY() > bh + 12.0f)            b = { area.getX() + 12.0f, area.getY() - bh - 12.0f, bw, bh };
+    else if (full.getRight() - area.getRight() > bw + 12.0f)    b = { area.getRight() + 12.0f, area.getY() + 12.0f, bw, bh };
+    else                                                         b = { area.getCentreX() - bw / 2, area.getCentreY() - bh / 2, bw, bh };
+    return b.constrainedWithin (full);
+}
+
+void GuideOverlay::resized()
+{
+    if (steps.empty()) return;
+    auto b = bubbleBounds().toNearestInt().reduced (14, 12);
+    auto buttons = b.removeFromBottom (30);
+    next.setBounds (buttons.removeFromRight (100));
+    buttons.removeFromRight (8);
+    skip.setBounds (buttons.removeFromRight (80));
+}
+
+void GuideOverlay::mouseDown (const juce::MouseEvent&) { go (current + 1); }
+
+void GuideOverlay::paint (juce::Graphics& g)
+{
+    if (steps.empty()) return;
+    auto& st = steps[(size_t) current];
+    auto area = st.area.toFloat().expanded (6.0f);
+    juce::Path shade;
+    shade.addRectangle (getLocalBounds().toFloat());
+    shade.addRoundedRectangle (area, 12.0f);
+    shade.setUsingNonZeroWinding (false);
+    g.setColour (juce::Colours::black.withAlpha (0.7f));
+    g.fillPath (shade);
+    g.setColour (Palette::accent);
+    g.drawRoundedRectangle (area, 12.0f, 2.0f);
+
+    auto bubble = bubbleBounds();
+    g.setColour (Palette::panel);
+    g.fillRoundedRectangle (bubble, 12.0f);
+    g.setColour (Palette::accent);
+    g.drawRoundedRectangle (bubble, 12.0f, 1.5f);
+    auto inner = bubble.reduced (14.0f, 12.0f);
+    auto head = inner.removeFromTop (26.0f);
+    auto num = head.removeFromLeft (26.0f);
+    g.fillEllipse (num);
+    g.setColour (Palette::bg);
+    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.drawText (juce::String (current + 1), num, juce::Justification::centred);
+    head.removeFromLeft (10.0f);
+    g.setColour (Palette::text);
+    g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+    g.drawText (st.title, head, juce::Justification::centredLeft, true);
+    g.setColour (Palette::faint);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText (juce::String (current + 1) + " de " + juce::String ((int) steps.size()), head, juce::Justification::centredRight);
+    g.setColour (Palette::dim);
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawFittedText (st.text, inner.removeFromTop (36.0f).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
 }
 
 RhythmAIEditor::~RhythmAIEditor()
 {
     proc.removeChangeListener (this);
     if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    tooltips.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -1548,6 +1760,7 @@ void RhythmAIEditor::timerCallback()
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());
+    updateHelpBar();
     if (playButton.getToggleState() != proc.internalPlay.load())
     {
         playButton.setToggleState (proc.internalPlay.load(), juce::dontSendNotification);
@@ -1558,26 +1771,217 @@ void RhythmAIEditor::timerCallback()
 
 void RhythmAIEditor::showSettings()
 {
-    auto* w = new juce::AlertWindow ("Ajustes",
-        "IA local: 1. Instala Ollama desde ollama.com (gratis).\n"
-        "2. En una terminal: ollama pull " + OllamaGenerator::defaultModel() + U ("\n"
-        "Con 16 GB de RAM va bien un modelo de 3-4 mil millones de parámetros."),
-        juce::MessageBoxIconType::NoIcon, this);
-    w->addTextEditor ("model", proc.getOllamaModel(), "Modelo:");
-    w->addTextEditor ("host", proc.getOllamaHost(), U ("Dirección de Ollama:"));
-    w->addComboBox ("follow", { U ("Solo con Escuchar (recomendado)"), U ("También con el play de FL") }, U ("Cuándo suena el plugin:"));
-    if (auto* box = w->getComboBoxComponent ("follow")) box->setSelectedItemIndex (proc.followHost.load() ? 1 : 0, juce::dontSendNotification);
-    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
+    SettingsPanel::Actions act;
+    act.scale = [this] (float f) { setScaleFactor (f); };
+    act.tooltips = [this] (bool on) { tooltips.reset (on ? new juce::TooltipWindow (this, 900) : nullptr); };
+    act.guide = [this] { showGuide(); };
+    act.changed = [this] { status.setText (proc.statusText, juce::dontSendNotification); };
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new SettingsPanel (proc, std::move (act)));
+    o.content->setSize (620, 470);
+    o.dialogTitle = "Ajustes de Rhythm AI";
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = false;
+    o.escapeKeyTriggersCloseButton = true;
+    o.launchAsync();
+}
+
+// ----------------------------------------------------------------------------- Ajustes
+
+juce::String SettingsPanel::changelog()
+{
+    return U ("v1.0.15 · 8 dic 2026\n"
+              "• Ayuda: consejos al pasar el ratón, barra de ayuda abajo con ejemplos y botón \"?\" con una guía en 4 pasos (sale la primera vez).\n"
+              "• Ajustes nuevos: versión, novedades, tamaño de la interfaz, consejos sí/no, cuándo suena el plugin, IA local y Acerca de.\n\n"
+              "v1.0.14 · 7 dic 2026\n"
+              "• Interfaz nueva: aspecto plano, lista de pistas con interruptores, variaciones en tarjetas, barra de la pista elegida.\n"
+              "• El play de FL ya no hace sonar el plugin (no se duplica con los .mid arrastrados). Espacio = Escuchar.\n"
+              "• Botón Nuevo: todo en blanco.\n\n"
+              "v1.0.13 · 7 dic 2026\n"
+              "• Densidad en vivo por pieza de percusión.\n"
+              "• Notas ya puestas: mover, cambiar duración (borde) y fuerza (rueda); Alt = paso fino.\n"
+              "• Tempo hasta 300 BPM.\n\n"
+              "v1.0.12 · 7 dic 2026\n"
+              "• Cada pieza de percusión se ve, se escucha en solo y se arrastra por separado (en C5).\n"
+              "• .mid de percusión con una pista por pieza. Deshacer y Ctrl+Z. Notas con nombres como en FL.\n\n"
+              "v1.0.11 · 7 dic 2026\n"
+              "• Escuchar con tus samples: arrastra audios desde el browser de FL o el Explorador.\n\n"
+              "v1.0.10 · 7 dic 2026\n"
+              "• Instalador .exe que actualiza encima de la versión anterior.\n\n"
+              "Antes (6 y 7 dic 2026)\n"
+              "• Conexión con Claude integrada (MCP).\n"
+              "• Tu melodía: 8 variaciones de un .mid tuyo o grabado.\n"
+              "• Rejilla fina (tresillos y fusas), botón Más con agrupaciones rítmicas, género Gabber 90s.\n"
+              "• Salida MIDI hacia otros canales de FL, densidad y swing en vivo.\n"
+              "• Primera versión: IA local con Ollama y motor de reglas, un .mid por instrumento.");
+}
+
+static void styleLink (juce::TextButton& b)
+{
+    b.setColour (juce::TextButton::buttonColourId, Palette::cell);
+}
+
+SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actions (std::move (a))
+{
+    // General
+    styleLabel (followL, U ("Cuándo suena el plugin"));
+    followBox.addItemList ({ U ("Solo con Escuchar (recomendado)"), U ("También con el play de FL") }, 1);
+    followBox.setSelectedItemIndex (proc.followHost.load() ? 1 : 0, juce::dontSendNotification);
+    followBox.onChange = [this] { proc.followHost = followBox.getSelectedItemIndex() == 1; };
+    styleLabel (scaleL, U ("Tamaño de la interfaz"));
+    const int scales[] = { 80, 90, 100, 110, 125, 150 };
+    for (int i = 0; i < 6; ++i) scaleBox.addItem (juce::String (scales[i]) + " %", scales[i]);
+    const int current = proc.getUserFlag ("escalaGuardada") ? juce::jlimit (80, 150, (int) proc.getUserNumber ("escala", 100)) : 100;
+    scaleBox.setSelectedId (current, juce::dontSendNotification);
+    scaleBox.onChange = [this]
     {
-        if (result != 1) return;
-        proc.setOllamaModel (w->getTextEditorContents ("model"));
-        proc.setOllamaHost (w->getTextEditorContents ("host"));
-        if (auto* box = w->getComboBoxComponent ("follow")) proc.followHost = box->getSelectedItemIndex() == 1;
-        proc.statusText = "Ajustes guardados. Modelo: " + proc.getOllamaModel();
-        refresh();
-    }), true);
+        const int v = scaleBox.getSelectedId();
+        proc.setUserNumber ("escala", v);
+        proc.setUserFlag ("escalaGuardada", true);
+        if (actions.scale) actions.scale (v / 100.0f);
+    };
+    styleLabel (tipsL, "Ayuda");
+    tipsToggle.setToggleState (! proc.getUserFlag ("sinConsejos"), juce::dontSendNotification);
+    tipsToggle.onClick = [this]
+    {
+        proc.setUserFlag ("sinConsejos", ! tipsToggle.getToggleState());
+        if (actions.tooltips) actions.tooltips (tipsToggle.getToggleState());
+    };
+    guideButton.onClick = [this]
+    {
+        if (actions.guide) actions.guide();
+        if (auto* dw = findParentComponentOfClass<juce::DialogWindow>()) dw->exitModalState (0);
+    };
+    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &guideButton })
+        general.addAndMakeVisible (c);
+
+    // IA local
+    styleLabel (modelL, "Modelo de Ollama");
+    styleLabel (hostL, U ("Dirección de Ollama"));
+    modelEd.setText (proc.getOllamaModel(), false);
+    hostEd.setText (proc.getOllamaHost(), false);
+    aiHelp.setText (U ("1. Instala Ollama (gratis).\n2. En una terminal: ollama pull ") + OllamaGenerator::defaultModel()
+                    + U ("\nCon 16 GB de RAM va bien un modelo de 3-4 mil millones de parámetros.\nSin Ollama, usa \"Reglas (instantáneo)\" arriba a la derecha."),
+                    juce::dontSendNotification);
+    aiHelp.setColour (juce::Label::textColourId, Palette::dim);
+    aiHelp.setFont (juce::FontOptions (13.0f));
+    aiHelp.setJustificationType (juce::Justification::topLeft);
+    saveAi.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    saveAi.setColour (juce::TextButton::textColourOffId, Palette::bg);
+    saveAi.onClick = [this] { save(); };
+    styleLink (ollamaLink);
+    ollamaLink.onClick = [] { juce::URL ("https://ollama.com/download").launchInDefaultBrowser(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &modelL, &modelEd, &hostL, &hostEd, &aiHelp, &saveAi, &ollamaLink })
+        ai.addAndMakeVisible (c);
+
+    // Novedades
+    newsText.setMultiLine (true);
+    newsText.setReadOnly (true);
+    newsText.setScrollbarsShown (true);
+    newsText.setFont (juce::FontOptions (13.5f));
+    newsText.setText (changelog(), false);
+    newsText.setIndents (10, 10);
+    news.addAndMakeVisible (newsText);
+
+    // Acerca de
+    nameL.setText ("Rhythm AI", juce::dontSendNotification);
+    nameL.setFont (juce::FontOptions (24.0f, juce::Font::bold));
+    versionL.setText (juce::String ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
+    versionL.setColour (juce::Label::textColourId, Palette::accent);
+    versionL.setFont (juce::FontOptions (14.0f));
+    infoL.setText (U ("Ideas MIDI con IA local para FL Studio.\n"
+                      "Formatos: VST3 y aplicación independiente (Windows).\n"
+                      "IA: Ollama en tu PC (gratis) o motor de reglas. Conexión opcional con Claude Desktop.\n"
+                      "Uso personal. Hecho con JUCE 8.\n\n"
+                      "Las versiones nuevas se instalan encima con el .exe de Releases: no hace falta borrar nada."),
+                   juce::dontSendNotification);
+    infoL.setColour (juce::Label::textColourId, Palette::dim);
+    infoL.setFont (juce::FontOptions (13.0f));
+    infoL.setJustificationType (juce::Justification::topLeft);
+    for (auto* b : { &releasesLink, &manualLink, &copyInfo }) styleLink (*b);
+    releasesLink.onClick = [] { juce::URL ("https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases").launchInDefaultBrowser(); };
+    manualLink.onClick = [] { juce::URL ("https://github.com/mejoresiagratis-code/rhythm-ai-plugin#readme").launchInDefaultBrowser(); };
+    copyInfo.setTooltip (U ("Copia versión, sistema y anfitrión, para contar un fallo."));
+    copyInfo.onClick = [this]
+    {
+        juce::PluginHostType host;
+        juce::SystemClipboard::copyTextToClipboard (juce::String ("Rhythm AI ") + JucePlugin_VersionString + " (" + __DATE__ + ")\n"
+            + juce::SystemStats::getOperatingSystemName() + "\nAnfitrión: " + host.getHostDescription()
+            + "\nFormato: " + juce::AudioProcessor::getWrapperTypeDescription (proc.wrapperType));
+        copyInfo.setButtonText ("Copiado");
+    };
+    for (auto* c : std::initializer_list<juce::Component*> { &nameL, &versionL, &infoL, &releasesLink, &manualLink, &copyInfo })
+        about.addAndMakeVisible (c);
+
+    tabs.setTabBarDepth (34);
+    tabs.setOutline (0);
+    tabs.setColour (juce::TabbedComponent::backgroundColourId, Palette::bg);
+    tabs.addTab ("General", Palette::panel, &general, false);
+    tabs.addTab ("IA local", Palette::panel, &ai, false);
+    tabs.addTab ("Novedades", Palette::panel, &news, false);
+    tabs.addTab ("Acerca de", Palette::panel, &about, false);
+    addAndMakeVisible (tabs);
+}
+
+void SettingsPanel::save()
+{
+    proc.setOllamaModel (modelEd.getText());
+    proc.setOllamaHost (hostEd.getText());
+    proc.statusText = "Ajustes guardados. Modelo: " + proc.getOllamaModel();
+    saveAi.setButtonText ("Guardado");
+    if (actions.changed) actions.changed();
+}
+
+void SettingsPanel::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+
+void SettingsPanel::resized()
+{
+    tabs.setBounds (getLocalBounds().reduced (10));
+    auto area = tabs.getLocalBounds().withTrimmedTop (34).reduced (20);
+    area.setPosition (20, 20);
+
+    {
+        auto r = area;
+        auto row = r.removeFromTop (46); placeField (row, followL, followBox, 300);
+        r.removeFromTop (12);
+        row = r.removeFromTop (46); placeField (row, scaleL, scaleBox, 160);
+        r.removeFromTop (12);
+        tipsL.setBounds (r.removeFromTop (14));
+        r.removeFromTop (4);
+        tipsToggle.setBounds (r.removeFromTop (28).withWidth (300));
+        r.removeFromTop (16);
+        guideButton.setBounds (r.removeFromTop (32).withWidth (200));
+    }
+    {
+        auto r = area;
+        auto row = r.removeFromTop (46); placeField (row, modelL, modelEd, 260);
+        r.removeFromTop (10);
+        row = r.removeFromTop (46); placeField (row, hostL, hostEd, 340);
+        r.removeFromTop (14);
+        aiHelp.setBounds (r.removeFromTop (90));
+        r.removeFromTop (10);
+        auto b = r.removeFromTop (34);
+        saveAi.setBounds (b.removeFromLeft (120));
+        b.removeFromLeft (10);
+        ollamaLink.setBounds (b.removeFromLeft (170));
+    }
+    newsText.setBounds (tabs.getLocalBounds().withTrimmedTop (34).withPosition (0, 0).reduced (10));
+    {
+        auto r = area;
+        nameL.setBounds (r.removeFromTop (34));
+        versionL.setBounds (r.removeFromTop (22));
+        r.removeFromTop (12);
+        infoL.setBounds (r.removeFromTop (130));
+        r.removeFromTop (10);
+        auto b = r.removeFromTop (34);
+        releasesLink.setBounds (b.removeFromLeft (140));
+        b.removeFromLeft (10);
+        manualLink.setBounds (b.removeFromLeft (110));
+        b.removeFromLeft (10);
+        copyInfo.setBounds (b.removeFromLeft (170));
+    }
 }
 
 void RhythmAIEditor::showMidiChannels()
@@ -1658,11 +2062,15 @@ bool RhythmAIEditor::keyPressed (const juce::KeyPress& k)
 void RhythmAIEditor::resized()
 {
     auto r = getLocalBounds();
+    if (guide != nullptr) guide->setBounds (r);
+    helpBar.setBounds (r.removeFromBottom (26).reduced (22, 2));
 
     // Fila 1: logo, estado y botones generales.
     auto top = r.removeFromTop (52).reduced (20, 10);
     top.removeFromLeft (100);
     versionLabel.setBounds (top.removeFromLeft (70));
+    helpButton.setBounds (top.removeFromRight (32));
+    top.removeFromRight (6);
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (6);
     engineBox.setBounds (top.removeFromRight (170));
@@ -1702,7 +2110,7 @@ void RhythmAIEditor::resized()
     }
 
     // Derecha: variaciones, pista elegida, rejilla y transporte.
-    auto main = r.reduced (16, 0).withTrimmedBottom (10);
+    auto main = r.reduced (16, 0).withTrimmedBottom (4);
     auto cardRow = main.removeFromTop (76);
     cardsViewport.setBounds (cardRow);
     cards.setSize (cards.idealWidth (cardRow.getWidth()), cardRow.getHeight() - (cards.idealWidth (cardRow.getWidth()) > cardRow.getWidth() ? 8 : 0));

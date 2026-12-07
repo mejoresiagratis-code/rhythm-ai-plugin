@@ -49,6 +49,11 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 6. Arrastra el bloque **Arrastra ... a FL** al canal que quieras.
 7. **Nuevo** deja el plugin en blanco (ajustes, variaciones, samples y melodía). Si FL lo abre siempre con una configuración vieja, es que se guardó con ella en el *Plugin database*: pulsa Nuevo y vuelve a añadirlo (menú del plugin > *Add to plugin database*).
 
+### Ayuda y Ajustes
+- Deja el ratón sobre cualquier control: sale un consejo corto, y en la **barra de ayuda** de abajo la explicación con un ejemplo.
+- El botón **?** abre una guía en 4 pasos (sale sola la primera vez).
+- **Ajustes:** cuándo suena el plugin, tamaño de la interfaz (80 a 150 %), consejos sí/no, la IA local (modelo y dirección de Ollama), **Novedades** (qué trae cada versión) y **Acerca de** (versión, enlaces a versiones y manual, copiar información para contar un fallo).
+
 ### Editar a mano
 - **Casilla vacía:** clic añade una nota (clic derecho = nota suave); en los melódicos y el riser, arrastra a la derecha al crearla para alargarla.
 - **Nota ya puesta:** clic sin mover la borra; **arrástrala** para moverla (por semicorcheas, conserva tresillos; arriba/abajo cambia de nota, o de pieza en Kit completo); **arrastra su borde derecho** para cambiar la duración; **rueda del ratón** encima = más o menos fuerte (velocity). Con Alt pulsado se mueve o estira a paso fino.

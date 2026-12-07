@@ -113,7 +113,7 @@ Variation Variation::fromVar (const juce::var& v)
     Variation r;
     r.name = v["nombre"].toString();
     r.description = v["descripcion"].toString();
-    r.bars = juce::jlimit (1, 8, (int) v.getProperty ("compases", 2));
+    r.bars = juce::jlimit (1, 64, (int) v.getProperty ("compases", 2));
     r.swing = (float) (double) v.getProperty ("swing", 0.0);
     r.key = v["tonalidad"].toString();
     r.chords = v["acordes"].toString();

@@ -62,6 +62,23 @@ La rejilla interna es de 96 pasos por compás, así que los tresillos y las fusa
 ### Gabber 90s
 180 BPM, menor, sin swing: kick a negras afinado a la raíz que hace de bajo (por eso bajo y pad se apagan al elegirlo; puedes activarlos), clap en 2 y 4, open hat a contratiempo, redoble de kick y build-up de snare al final de frase, crash cada 4 compases, stabs con quinta, lead AAAB y synth hoover.
 
+### Tu melodía: variaciones de un MIDI propio
+Botón **Tu melodía** (arriba a la derecha). Dos formas de meter tu melodía (hasta 32 compases):
+- **Arrastra un .mid** a cualquier parte de la ventana, o usa **Cargar .mid...**. Se ignora el canal 10 (percusión) y se cuantiza a la rejilla fina.
+- **Grabar desde FL:** pulsa Grabar y dale al play en FL. Toca con el teclado con el canal de Rhythm AI seleccionado, o pon las notas en el piano roll del canal de Rhythm AI. Mientras grabas, lo que tocas suena con el sonido del instrumento elegido en "Es un". Al parar FL (o al pulsar **Parar**) se crean las variaciones.
+
+El plugin detecta la tonalidad y un acorde por compás (o usa la tónica y escala de arriba si eliges "La de arriba"), y crea:
+1. **Original** (con el análisis: tonalidad, acordes y notas que chocan).
+2. **Humanizada:** acentos en los tiempos fuertes, contratiempos más suaves y el tiempo algo suelto.
+3. **Corregida:** cambia las notas que chocan con el acorde (por ejemplo Sol natural sobre Mi mayor en La menor → Sol#) o que se salen de la tonalidad.
+4. **Segunda voz:** una tercera o sexta por debajo con notas del acorde.
+5. **Con pad de acordes:** tu melodía y un pad (o acordes, si tu melodía es un pad) en otra pestaña.
+6. **Repetición con final:** suena dos veces; la segunda con notas de paso, un mordente y final en la tónica.
+7. **Troceada:** las notas largas pasan a semicorcheas que pierden fuerza, como un gate.
+8. **Build 8 o 16 + drop:** adelanto suave, semicorcheas que suben, escala rápida, redoble de snare que acelera hasta fusas, kick que se corta y silencio antes del drop. El drop lleva tu melodía, acordes, kick, clap en 2 y 4 y crash. Con 16 compases añade antes una intro suave de 8.
+
+Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a FL pista a pista como las demás. Tu melodía se guarda con el proyecto.
+
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
 - **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
@@ -90,6 +107,7 @@ Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de 
 | `Source/Song.*` | Instrumentos, notas, variaciones y exportación a MIDI |
 | `Source/Theory.*` | Escalas, progresiones de acordes, voicings y corrección de notas |
 | `Source/Generator.*` | Ajustes y motor de reglas (plantillas por estilo y generadores por instrumento) |
+| `Source/Melody.*` | Tu melodía: carga de .mid, grabación, análisis de tonalidad y acordes, variaciones |
 | `Source/OllamaGenerator.*` | IA local: petición a Ollama con esquema JSON y lectura de la respuesta |
 | `Source/DrumSynth.*`, `Source/ToneSynth.*` | Sonidos simples para escuchar dentro del plugin |
 | `Source/PluginProcessor.*`, `Source/PluginEditor.*` | El plugin y su interfaz |

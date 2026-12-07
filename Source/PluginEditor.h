@@ -32,6 +32,26 @@ private:
     static constexpr int rowH = 26, labelW = 132, boxW = 190;
 };
 
+// Ventana del botón "Tu melodía": cargar o grabar un MIDI propio y crear variaciones.
+class MelodyPanel : public juce::Component, private juce::Timer
+{
+public:
+    struct Actions { std::function<void()> load, create, changed; };
+    MelodyPanel (RhythmAIProcessor&, Actions);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void timerCallback() override;
+    void refresh();
+    RhythmAIProcessor& proc;
+    Actions actions;
+    std::vector<Instrument> asTypes;
+    juce::Label title, summary, asL, buildL, keyL, help;
+    juce::TextButton loadButton, recordButton, createButton;
+    juce::ComboBox asBox, buildBox, keyBox;
+};
+
 // Fila de configuración de un instrumento.
 class InstrumentStrip : public juce::Component
 {
@@ -130,6 +150,7 @@ private:
 
 class RhythmAIEditor : public juce::AudioProcessorEditor,
                        public juce::DragAndDropContainer,
+                       public juce::FileDragAndDropTarget,
                        private juce::ChangeListener,
                        private juce::ListBoxModel,
                        private juce::Timer
@@ -138,9 +159,19 @@ public:
     explicit RhythmAIEditor (RhythmAIProcessor&);
     ~RhythmAIEditor() override;
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
+    // Arrastrar un .mid propio a la ventana lo carga como "Tu melodía".
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override { fileHover = true; repaint(); }
+    void fileDragExit (const juce::StringArray&) override { fileHover = false; repaint(); }
+    void filesDropped (const juce::StringArray& files, int, int) override;
+
 private:
+    void showMelodyPanel();
+    void loadMelody();
+    bool fileHover = false;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     int getNumRows() override;
@@ -164,7 +195,7 @@ private:
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" };
+                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton;
 
     juce::ToggleButton soundToggle { "Sonido interno" };
     juce::ComboBox midiBox;

@@ -6,9 +6,12 @@
 #include "DrumSynth.h"
 #include "ToneSynth.h"
 #include "Tweaks.h"
+#include "Melody.h"
+#include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
-                          public juce::ChangeBroadcaster
+                          public juce::ChangeBroadcaster,
+                          private juce::Timer
 {
 public:
     RhythmAIProcessor();
@@ -62,6 +65,17 @@ public:
     juce::File exportAll (const juce::File& folder) const;
     double getExportBpm() const;
 
+    // --- Tu melodía: cargar o grabar un MIDI propio y sacar variaciones ---
+    Melody::Source melody;
+    Melody::Options melodyOptions;
+    bool loadMelodyFile (const juce::File&);        // deja el resultado en statusText
+    juce::String melodySummary() const;             // tonalidad, acordes y notas que chocan
+    void createMelodyVariations();                  // sustituye la lista de variaciones
+    void startRecording();
+    void stopRecording();                           // también para solo cuando FL se para
+    bool isRecording() const { return recordArmed.load(); }
+    int recordedNoteCount() const { return (int) recNotes.size(); }
+
     juce::String getOllamaModel() const;
     void setOllamaModel (const juce::String&);
     juce::String getOllamaHost() const;
@@ -82,6 +96,8 @@ public:
     std::atomic<double> hostBpm { 0.0 };
 
 private:
+    void timerCallback() override;                  // recoge las notas grabadas
+    void finishRecording();
     void publishSelected();
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
@@ -106,6 +122,19 @@ private:
     DrumSynth drumSynth;
     ToneSynth toneSynth;
     std::unique_ptr<juce::PropertiesFile> userSettings;
+
+    // Grabación: el hilo de audio deja las notas aquí y un temporizador las recoge.
+    struct RecEvent { double beat; int pitch; int velocity; bool on; };
+    static constexpr int kRecFifoSize = 4096;
+    juce::AbstractFifo recFifo { kRecFifoSize };
+    std::array<RecEvent, kRecFifoSize> recBuffer {};
+    std::atomic<bool> recordArmed { false }, recHostStopped { false };
+    std::atomic<int> recordAs { (int) Instrument::Lead };
+    double recFreeBeat = 0.0;       // reloj propio si FL está parado
+    bool recWasPlaying = false;
+    double recLastBeat = 0.0;
+    std::vector<Melody::RecordedNote> recNotes;
+    std::map<int, std::pair<double, int>> recOpen;   // nota → (inicio, velocity)
 
     double sampleRate = 44100.0;
     double internalPpq = 0.0;

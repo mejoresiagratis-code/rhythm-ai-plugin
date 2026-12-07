@@ -619,6 +619,11 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         refresh();
     };
     settingsButton.onClick = [this] { showSettings(); };
+    melodyButton.setButtonText (U ("Tu melodía"));
+    melodyButton.setTooltip (U ("Carga o graba tu propia melodía MIDI y crea variaciones: humanizada, corregida, segunda voz, pad, final, troceada, build + drop."));
+    melodyButton.setColour (juce::TextButton::buttonColourId, Palette::forInstrument (Instrument::Lead).withAlpha (0.55f));
+    melodyButton.onClick = [this] { showMelodyPanel(); };
+    addAndMakeVisible (melodyButton);
     saveAllButton.onClick = [this] { saveAll(); };
     saveAllButton.setTooltip (U ("Guarda un .mid por instrumento de la variación elegida en una carpeta."));
 
@@ -773,6 +778,7 @@ void RhythmAIEditor::timerCallback()
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
         bpmSlider.setValue (juce::jlimit (50.0, 200.0, b), juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
+    melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     view.repaint();
 }
 
@@ -875,6 +881,8 @@ void RhythmAIEditor::resized()
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (8);
     engineBox.setBounds (top.removeFromRight (180));
+    top.removeFromRight (8);
+    melodyButton.setBounds (top.removeFromRight (120));
     r.removeFromTop (6);
 
     auto controls = r.removeFromTop (42);
@@ -940,6 +948,156 @@ void RhythmAIEditor::resized()
     swingLiveBox.setBounds (liveRow.removeFromLeft (juce::jmin (110, liveRow.getWidth())));
     r.removeFromTop (4);
     view.setBounds (r);
+}
+
+// ----------------------------------------------------------------------------- Tu melodía
+
+MelodyPanel::MelodyPanel (RhythmAIProcessor& p, Actions a) : proc (p), actions (std::move (a))
+{
+    title.setText (U ("Tu melodía"), juce::dontSendNotification);
+    title.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    title.setColour (juce::Label::textColourId, Palette::text);
+    summary.setColour (juce::Label::textColourId, Palette::text);
+    summary.setJustificationType (juce::Justification::topLeft);
+    summary.setFont (juce::FontOptions (13.0f));
+    styleLabel (asL, "Es un");
+    styleLabel (buildL, "Build");
+    styleLabel (keyL, "Tonalidad");
+    help.setText (U ("También puedes arrastrar un .mid a cualquier parte de la ventana. Para grabar: en FL manda el MIDI a "
+                     "Rhythm AI (o toca con su canal seleccionado), pulsa Grabar y dale al play; al parar FL se crean las variaciones."),
+                  juce::dontSendNotification);
+    help.setColour (juce::Label::textColourId, Palette::dim);
+    help.setFont (juce::FontOptions (12.0f));
+    help.setJustificationType (juce::Justification::topLeft);
+
+    loadButton.setButtonText (U ("Cargar .mid..."));
+    loadButton.onClick = [this] { if (actions.load) actions.load(); };
+    recordButton.onClick = [this]
+    {
+        if (proc.isRecording()) proc.stopRecording(); else proc.startRecording();
+        refresh();
+    };
+    createButton.setButtonText ("Crear variaciones");
+    createButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    createButton.onClick = [this] { if (actions.create) actions.create(); refresh(); };
+
+    for (auto& info : allInstruments())
+        if (info.type != Instrument::Drums) { asTypes.push_back (info.type); asBox.addItem (info.label, (int) asTypes.size()); }
+    asBox.setTooltip (U ("En qué pista va tu melodía. Si es un pad, el acompañamiento se hace con acordes."));
+    asBox.onChange = [this]
+    {
+        const int i = asBox.getSelectedItemIndex();
+        if (juce::isPositiveAndBelow (i, (int) asTypes.size())) proc.melodyOptions.as = asTypes[(size_t) i];
+        if (actions.changed) actions.changed();
+    };
+    buildBox.addItemList ({ U ("8 compases + drop"), U ("16 compases + drop") }, 1);
+    buildBox.onChange = [this] { proc.melodyOptions.buildBars = buildBox.getSelectedItemIndex() == 1 ? 16 : 8; };
+    keyBox.addItemList ({ "La que detecte", U ("La de arriba (Tono/Escala)") }, 1);
+    keyBox.onChange = [this] { proc.melodyOptions.useDetectedKey = keyBox.getSelectedItemIndex() != 1; refresh(); };
+
+    for (auto* c : std::initializer_list<juce::Component*> { &title, &summary, &asL, &buildL, &keyL, &help, &loadButton, &recordButton,
+                                                             &createButton, &asBox, &buildBox, &keyBox })
+        addAndMakeVisible (c);
+    refresh();
+    setSize (560, 300);
+    startTimerHz (5);
+}
+
+void MelodyPanel::refresh()
+{
+    summary.setText (proc.melodySummary(), juce::dontSendNotification);
+    const auto it = std::find (asTypes.begin(), asTypes.end(), proc.melodyOptions.as);
+    asBox.setSelectedItemIndex (it == asTypes.end() ? 0 : (int) (it - asTypes.begin()), juce::dontSendNotification);
+    buildBox.setSelectedItemIndex (proc.melodyOptions.buildBars == 16 ? 1 : 0, juce::dontSendNotification);
+    keyBox.setSelectedItemIndex (proc.melodyOptions.useDetectedKey ? 0 : 1, juce::dontSendNotification);
+    recordButton.setButtonText (proc.isRecording() ? U ("Parar (") + juce::String (proc.recordedNoteCount()) + U (" notas)") : U ("Grabar desde FL"));
+    recordButton.setColour (juce::TextButton::buttonColourId, proc.isRecording() ? juce::Colour (0xffd03030) : Palette::cell);
+    createButton.setEnabled (! proc.melody.empty());
+}
+
+void MelodyPanel::timerCallback() { refresh(); }
+
+void MelodyPanel::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+
+void MelodyPanel::resized()
+{
+    auto r = getLocalBounds().reduced (12);
+    title.setBounds (r.removeFromTop (24));
+    summary.setBounds (r.removeFromTop (44));
+    r.removeFromTop (6);
+    auto buttons = r.removeFromTop (28);
+    loadButton.setBounds (buttons.removeFromLeft (150));
+    buttons.removeFromLeft (8);
+    recordButton.setBounds (buttons.removeFromLeft (170));
+    r.removeFromTop (10);
+    auto row = [&] (juce::Label& l, juce::ComboBox& b)
+    {
+        auto line = r.removeFromTop (26);
+        l.setBounds (line.removeFromLeft (90));
+        b.setBounds (line.removeFromLeft (260).reduced (0, 1));
+        r.removeFromTop (4);
+    };
+    row (asL, asBox);
+    row (buildL, buildBox);
+    row (keyL, keyBox);
+    r.removeFromTop (4);
+    createButton.setBounds (r.removeFromTop (30).removeFromLeft (200));
+    r.removeFromTop (8);
+    help.setBounds (r);
+}
+
+void RhythmAIEditor::showMelodyPanel()
+{
+    MelodyPanel::Actions a;
+    a.load = [this] { loadMelody(); };
+    a.create = [this] { readGlobals(); proc.createMelodyVariations(); refresh(); };
+    a.changed = [] {};
+    auto content = std::make_unique<MelodyPanel> (proc, std::move (a));
+    juce::CallOutBox::launchAsynchronously (std::move (content), melodyButton.getBounds(), this);
+}
+
+void RhythmAIEditor::loadMelody()
+{
+    chooser = std::make_unique<juce::FileChooser> (U ("Elige tu melodía (.mid)"),
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.mid;*.midi");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this] (const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (file.existsAsFile()) { proc.loadMelodyFile (file); refresh(); }
+        });
+}
+
+bool RhythmAIEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files)
+        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi")) return true;
+    return false;
+}
+
+void RhythmAIEditor::filesDropped (const juce::StringArray& files, int, int)
+{
+    fileHover = false;
+    repaint();
+    for (auto& f : files)
+        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi"))
+        {
+            readGlobals();
+            proc.loadMelodyFile (juce::File (f));
+            refresh();
+            return;
+        }
+}
+
+void RhythmAIEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (! fileHover) return;
+    g.setColour (Palette::accent.withAlpha (0.18f));
+    g.fillRect (getLocalBounds());
+    g.setColour (Palette::accent);
+    g.drawRect (getLocalBounds(), 3);
+    g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+    g.drawText (U ("Suelta tu melodía para crear variaciones"), getLocalBounds(), juce::Justification::centred);
 }
 
 juce::AudioProcessorEditor* RhythmAIProcessor::createEditor() { return new RhythmAIEditor (*this); }

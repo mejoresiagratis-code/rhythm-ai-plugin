@@ -246,6 +246,125 @@ juce::File RhythmAIProcessor::exportAll (const juce::File& folder) const
     return dir;
 }
 
+// ----------------------------------------------------------------------------- Tu melodía
+
+bool RhythmAIProcessor::loadMelodyFile (const juce::File& file)
+{
+    Melody::Source src;
+    juce::String error;
+    if (! Melody::loadMidiFile (file, src, error))
+    {
+        statusText = "No se pudo cargar " + file.getFileName() + ": " + error;
+        sendChangeMessage();
+        return false;
+    }
+    melody = std::move (src);
+    createMelodyVariations();
+    return true;
+}
+
+juce::String RhythmAIProcessor::melodySummary() const
+{
+    if (melody.empty()) return U ("Aún no hay melodía. Arrastra un .mid aquí o grábala desde FL.");
+    const auto a = melodyOptions.useDetectedKey ? Melody::analyse (melody) : Melody::analyse (melody, settings.key);
+    juce::String s = melody.name + U (": ") + juce::String (melody.bars) + U (" compases, ") + juce::String ((int) melody.notes.size()) + U (" notas");
+    if (melody.bpm > 0.0) s << U (", ") << juce::String (melody.bpm, 0) << " BPM";
+    return s + "\n" + a.summary();
+}
+
+void RhythmAIProcessor::createMelodyVariations()
+{
+    if (melody.empty())
+    {
+        statusText = U ("Primero carga o graba tu melodía.");
+        sendChangeMessage();
+        return;
+    }
+    const auto a = melodyOptions.useDetectedKey ? Melody::analyse (melody) : Melody::analyse (melody, settings.key);
+    auto vs = Melody::variations (melody, a, melodyOptions, rng);
+    if (vs.empty())
+    {
+        statusText = U ("No se pudieron crear variaciones de la melodía.");
+        sendChangeMessage();
+        return;
+    }
+    variations = std::move (vs);
+    selected = 0;
+    statusText = U ("Variaciones de ") + melody.name + U (" (") + a.key.toString() + U (", ") + Theory::toText (a.chords)
+               + U ("). Escúchalas y arrastra cada pista a su canal.");
+    publishSelected();
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::startRecording()
+{
+    recFifo.reset();
+    recNotes.clear();
+    recOpen.clear();
+    recLastBeat = 0.0;
+    recFreeBeat = 0.0;
+    recWasPlaying = false;
+    recHostStopped = false;
+    recordAs = (int) melodyOptions.as;
+    recordArmed = true;
+    startTimerHz (20);
+    statusText = U ("Grabando: toca tu melodía (Rhythm AI tiene que recibir el MIDI). Se para al parar FL o al pulsar Parar.");
+    sendChangeMessage();
+}
+
+void RhythmAIProcessor::stopRecording()
+{
+    if (! recordArmed.load()) return;
+    finishRecording();
+}
+
+void RhythmAIProcessor::timerCallback()
+{
+    // Recoge lo que dejó el hilo de audio.
+    const int ready = recFifo.getNumReady();
+    if (ready > 0)
+    {
+        const auto scope = recFifo.read (ready);
+        auto take = [this] (int start, int size)
+        {
+            for (int i = start; i < start + size; ++i)
+            {
+                const auto& e = recBuffer[(size_t) i];
+                recLastBeat = juce::jmax (recLastBeat, e.beat);
+                auto it = recOpen.find (e.pitch);
+                if (it != recOpen.end())
+                {
+                    recNotes.push_back ({ it->second.first, juce::jmax (e.beat, it->second.first + 0.05), e.pitch, it->second.second });
+                    recOpen.erase (it);
+                }
+                if (e.on) recOpen[e.pitch] = { e.beat, e.velocity };
+            }
+        };
+        take (scope.startIndex1, scope.blockSize1);
+        take (scope.startIndex2, scope.blockSize2);
+    }
+    if (recordArmed.load() && recHostStopped.load()) finishRecording();
+}
+
+void RhythmAIProcessor::finishRecording()
+{
+    recordArmed = false;
+    timerCallback();     // lo último que quedara
+    stopTimer();
+    for (auto& o : recOpen) recNotes.push_back ({ o.second.first, juce::jmax (recLastBeat, o.second.first + 0.25), o.first, o.second.second });
+    recOpen.clear();
+    if (recNotes.empty())
+    {
+        statusText = U ("No llegó ninguna nota. En FL, envía el MIDI a Rhythm AI (o toca con el canal de Rhythm AI seleccionado).");
+        sendChangeMessage();
+        return;
+    }
+    auto src = Melody::fromRecording (recNotes, getExportBpm());
+    src.name = U ("Grabación");
+    melody = std::move (src);
+    createMelodyVariations();
+}
+
 // ----------------------------------------------------------------------------- Audio
 
 void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double ppqEnd, double samplesPerBeat,
@@ -277,11 +396,24 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     buffer.clear();
 
     std::vector<Event> events;
-    // Notas que entran (p. ej. del teclado) suenan con la batería interna.
+    // Notas que entran (p. ej. del teclado o del piano roll de FL): suenan con la batería interna,
+    // o con el sonido del instrumento elegido si se está grabando tu melodía.
+    const bool recording = recordArmed.load();
+    const auto recType = static_cast<Instrument> (recordAs.load());
+    struct Incoming { int sample; int pitch; int velocity; bool on; };
+    std::vector<Incoming> incoming;
     for (const auto m : midi)
     {
         auto msg = m.getMessage();
-        if (msg.isNoteOn()) events.push_back ({ m.samplePosition, true, Instrument::Drums, msg.getNoteNumber(), msg.getVelocity(), true });
+        const bool on = msg.isNoteOn(), off = msg.isNoteOff();
+        if (! on && ! off) continue;
+        if (recording)
+        {
+            incoming.push_back ({ m.samplePosition, msg.getNoteNumber(), msg.getVelocity(), on });
+            events.push_back ({ m.samplePosition, on, recType, msg.getNoteNumber(), on ? msg.getVelocity() : 0, true });
+        }
+        else if (on)
+            events.push_back ({ m.samplePosition, true, Instrument::Drums, msg.getNoteNumber(), msg.getVelocity(), true });
     }
     midi.clear();
 
@@ -319,6 +451,22 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
     const double samplesPerBeat = sampleRate * 60.0 / juce::jmax (20.0, bpm);
     const double ppqEnd = ppq + numSamples / samplesPerBeat;
+
+    if (recording)
+    {
+        // Con FL en marcha se usa su posición; parado, un reloj propio desde que se pulsó Grabar.
+        const double base = playing ? ppq : recFreeBeat;
+        for (auto& in : incoming)
+        {
+            if (recFifo.getFreeSpace() <= 0) break;
+            const auto scope = recFifo.write (1);
+            if (scope.blockSize1 > 0)
+                recBuffer[(size_t) scope.startIndex1] = { base + in.sample / samplesPerBeat, in.pitch, in.velocity, in.on };
+        }
+        recFreeBeat += numSamples / samplesPerBeat;
+        if (recWasPlaying && ! hostPlaying) recHostStopped = true;   // FL se ha parado: fin de la toma
+        recWasPlaying = hostPlaying;
+    }
 
     if (playing && v != nullptr && ! v->tracks.empty())
     {
@@ -388,6 +536,10 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::Array<juce::var> chans;
     for (auto& c : midiChannelFor) chans.add (c.load());
     root->setProperty ("canales_midi", chans);
+    if (! melody.empty()) root->setProperty ("melodia", melody.toVar());
+    root->setProperty ("melodia_es", (int) melodyOptions.as);
+    root->setProperty ("melodia_build", melodyOptions.buildBars);
+    root->setProperty ("melodia_tono_detectado", melodyOptions.useDetectedKey);
 
     juce::MemoryOutputStream out (destData, false);
     out.writeString (juce::JSON::toString (juce::var (root), true));
@@ -405,6 +557,12 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
         for (int i = 0; i < juce::jmin (kNumInstruments, chans->size()); ++i)
             midiChannelFor[(size_t) i] = juce::jlimit (0, 16, (int) (*chans)[i]);
     midiOutMode = juce::jlimit (0, MidiFirstInstrument + kNumInstruments - 1, (int) root.getProperty ("salida_midi", (int) MidiVisible));
+
+    melody = Melody::Source::fromVar (root["melodia"]);
+    melodyOptions.as = static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, (int) root.getProperty ("melodia_es", (int) Instrument::Lead)));
+    if (melodyOptions.as == Instrument::Drums) melodyOptions.as = Instrument::Lead;
+    melodyOptions.buildBars = (int) root.getProperty ("melodia_build", 8) == 16 ? 16 : 8;
+    melodyOptions.useDetectedKey = (bool) root.getProperty ("melodia_tono_detectado", true);
 
     variations.clear();
     if (auto* arr = root["variaciones"].getArray())

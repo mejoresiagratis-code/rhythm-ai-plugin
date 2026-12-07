@@ -7,6 +7,7 @@
 #include "../Source/OllamaGenerator.h"
 #include "../Source/Tweaks.h"
 #include "../Source/Rhythm.h"
+#include "../Source/Melody.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -308,6 +309,75 @@ int main (int argc, char** argv)
             int ai = 0;
             for (auto& t : v.tracks) ai += t.fromAI ? 1 : 0;
             std::cout << "  " << v.name << ": " << v.tracks.size() << " pistas, " << ai << " de la IA" << std::endl;
+        }
+    }
+
+    // 7. Variaciones de una melodía propia.
+    {
+        auto checkMelody = [&] (const std::vector<Variation>& vs, const juce::String& ctx)
+        {
+            CHECK (vs.size() >= 8, ctx << " pocas variaciones " << (int) vs.size());
+            for (auto& v : vs)
+            {
+                CHECK (! v.tracks.empty(), ctx << " " << v.name << " sin pistas");
+                for (auto& t : v.tracks)
+                {
+                    CHECK (! t.notes.empty(), ctx << " " << v.name << U (" pista vacía"));
+                    for (auto& n : t.notes)
+                    {
+                        CHECK (n.step >= 0 && n.step + n.length <= v.totalSteps() && n.length > 0, ctx << " " << v.name << " nota fuera " << n.step << "+" << n.length << " / " << v.totalSteps());
+                        CHECK (n.velocity >= 1 && n.velocity <= 127, ctx << " " << v.name << " velocity " << n.velocity);
+                        CHECK (n.pitch >= 0 && n.pitch <= 127, ctx << " " << v.name << " nota " << n.pitch);
+                    }
+                }
+                // Se puede guardar y recuperar, y exportar.
+                auto back = Variation::fromVar (v.toVar());
+                CHECK (back.bars == v.bars && back.tracks.size() == v.tracks.size(), ctx << " " << v.name << " no se guarda bien");
+            }
+        };
+
+        // Melodía sintética en Do mayor con un Fa# que choca sobre C.
+        Melody::Source src;
+        src.bars = 4; src.bpm = 128; src.name = "prueba";
+        const int pitches[] = { 60, 64, 67, 72, 62, 65, 69, 65, 64, 67, 71, 67, 60, 66, 64, 60 };
+        for (int i = 0; i < 16; ++i) src.notes.push_back ({ i * kStepsPerBeat, kStepsPerBeat - 2, pitches[i], 100 });
+        auto an = Melody::analyse (src);
+        CHECK (an.key.root == 0 && an.key.scale == 0, U ("tonalidad Do mayor, sale ") << an.key.toString());
+        CHECK (! an.corrections.empty(), U ("detecta el Fa#"));
+        for (auto as : { Instrument::Lead, Instrument::Bass, Instrument::Pad, Instrument::Pluck })
+            for (int build : { 8, 16 })
+            {
+                Melody::Options o; o.as = as; o.buildBars = build;
+                checkMelody (Melody::variations (src, an, o, rng), U ("sintética ") + infoFor (as).id + " " + juce::String (build));
+            }
+
+        // Grabación: notas en tiempos de negra.
+        std::vector<Melody::RecordedNote> rec { { 0.0, 0.9, 69, 100 }, { 1.02, 1.5, 72, 90 }, { 2.0, 3.9, 76, 110 }, { 4.0, 7.5, 69, 100 } };
+        auto fromRec = Melody::fromRecording (rec, 140);
+        CHECK (fromRec.bars == 2 && fromRec.notes.size() == 4, U ("grabación: ") << fromRec.bars << U (" compases, ") << (int) fromRec.notes.size() << " notas");
+        CHECK (fromRec.notes[1].step == kStepsPerBeat, U ("grabación cuantizada"));
+
+        // El lead de Pablo (si está disponible): La menor, Am C G E y el Sol que pide Sol#.
+        juce::File lead (juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_LEAD", ""));
+        if (lead.existsAsFile())
+        {
+            Melody::Source ls; juce::String err;
+            CHECK (Melody::loadMidiFile (lead, ls, err), "carga el lead: " << err);
+            auto la = Melody::analyse (ls);
+            std::cout << "  lead: " << ls.bars << U (" compases, ") << (int) ls.notes.size() << " notas, " << la.summary() << std::endl;
+            CHECK (la.key.root == 9 && Theory::scales()[(size_t) la.key.scale].minorHarmony, "lead en La menor");
+            CHECK (Theory::toText (la.chords).startsWith ("Am C G E"), "acordes del lead " << Theory::toText (la.chords));
+            bool gSharp = false;
+            for (auto& c : la.corrections) gSharp |= (c.from == 7 && c.to == 8);
+            CHECK (gSharp, U ("corrige Sol → Sol#"));
+            Melody::Options o;
+            auto vs = Melody::variations (ls, la, o, rng);
+            checkMelody (vs, "lead");
+            for (auto& v : vs)
+            {
+                std::cout << "    " << v.name << " (" << v.bars << " c.): " << v.description << std::endl;
+                for (auto& t : v.tracks) MidiExport::write (v, t, 165.0, outDir.getChildFile ("melodia-" + juce::File::createLegalFileName (v.name + " " + infoFor (t.type).id) + ".mid"));
+            }
         }
     }
 

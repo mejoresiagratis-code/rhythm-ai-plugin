@@ -15,20 +15,26 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
    ```
 3. Ollama se queda abierto en segundo plano. Con 16 GB de RAM puedes probar también `qwen2.5:7b` (más lento, a veces más musical); cámbialo en **Ajustes** dentro del plugin.
 
-## 2. Conseguir el plugin
+## 2. Instalar y actualizar
 
-**Opción A, sin instalar nada (recomendada):** sube esta carpeta a un repositorio de GitHub. El archivo `.github/workflows/build-windows.yml` lo compila solo; en la pestaña **Actions** descargas `RhythmAI-Windows`.
+**Con el instalador (recomendado):** en el repositorio, sección **Releases**, descarga el último `RhythmAI-Setup-1.0.N.exe` y ábrelo. Instala:
+- el VST3 en `C:\Program Files\Common Files\VST3\Rhythm AI.vst3`
+- la versión independiente (Standalone) en `C:\Program Files\Rhythm AI`, con acceso en el menú Inicio.
 
-**Opción B, compilarlo en tu PC:**
+Cada versión nueva se instala **encima** de la anterior: no hay que borrar ni descomprimir nada. Si FL Studio tiene el plugin abierto, el instalador ofrece cerrarlo. La versión instalada se ve arriba a la izquierda del plugin ("RHYTHM AI v1.0.N"). Se desinstala desde *Configuración > Aplicaciones*.
+
+La primera vez, en FL Studio: *Options > Manage plugins > Find installed plugins* y aparece como **Rhythm AI** (instrumento). En las actualizaciones basta con volver a abrir FL.
+
+Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.yml`), crea el instalador con Inno Setup (`installer/RhythmAI.iss`) y lo publica en Releases.
+
+**Compilarlo en tu PC (opcional):**
 1. Instala gratis [Visual Studio 2022 Community](https://visualstudio.microsoft.com/es/vs/community/) con la carga de trabajo **Desarrollo para el escritorio con C++** (incluye CMake).
 2. Abre *Developer Command Prompt for VS 2022* en esta carpeta y ejecuta:
    ```
    cmake -B build -A x64
    cmake --build build --config Release --target RhythmAI_VST3
    ```
-   La primera vez descarga JUCE (hace falta internet y Git).
-
-**Instalar:** copia la carpeta `Rhythm AI.vst3` (en `build/RhythmAI_artefacts/Release/VST3/`) a `C:\Program Files\Common Files\VST3\`. En FL Studio: *Options > Manage plugins > Find installed plugins* y aparece como **Rhythm AI** (instrumento).
+   La primera vez descarga JUCE (hace falta internet y Git). Para el instalador, instala [Inno Setup 6](https://jrsoftware.org/isinfo.php) y compila `installer\RhythmAI.iss`.
 
 ## 3. Usarlo en FL Studio
 

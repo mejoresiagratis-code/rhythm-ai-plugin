@@ -550,7 +550,7 @@ void DragToDawArea::mouseDrag (const juce::MouseEvent& e)
 
 RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
-    title.setText ("RHYTHM AI", juce::dontSendNotification);
+    title.setText (juce::String ("RHYTHM AI  v") + JucePlugin_VersionString, juce::dontSendNotification);
     title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
     title.setColour (juce::Label::textColourId, Palette::accent);
 
@@ -891,7 +891,7 @@ void RhythmAIEditor::resized()
     auto r = getLocalBounds().reduced (12);
 
     auto top = r.removeFromTop (28);
-    title.setBounds (top.removeFromLeft (150));
+    title.setBounds (top.removeFromLeft (240));
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (8);
     engineBox.setBounds (top.removeFromRight (180));

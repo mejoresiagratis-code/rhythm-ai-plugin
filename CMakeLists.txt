@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
-project(RhythmAI VERSION 0.1.0)
+# La versión la pone GitHub Actions (1.0.<número de compilación>); en local, 1.0.0.
+set(RHYTHMAI_VERSION "1.0.0" CACHE STRING "Versión del plugin")
+project(RhythmAI VERSION ${RHYTHMAI_VERSION})
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

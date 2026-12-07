@@ -1,22 +1,47 @@
-# Compila el VST3 para Windows en GitHub (gratis en repositorios personales)
-# y deja el plugin listo para descargar en la pestaña Actions.
+# Compila el VST3 para Windows en GitHub (gratis en repositorios personales),
+# crea el instalador .exe y, en la rama main, lo publica en Releases.
 name: Compilar para Windows
 
 on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      VERSION: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Configurar
-        run: cmake -B build -A x64
+        run: cmake -B build -A x64 -DRHYTHMAI_VERSION=${{ env.VERSION }}
 
       - name: Compilar
         run: cmake --build build --config Release --target RhythmAI_VST3 RhythmAI_Standalone
+
+      - name: Crear el instalador
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\RhythmAI.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          $change = ("$env:COMMIT_MSG" -split "`n")[0]
+          gh release create "v$env:VERSION" "installer\Output\RhythmAI-Setup-$env:VERSION.exe" `
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" `
+            --title "Rhythm AI $env:VERSION" `
+            --notes "Instalador de Windows. Se instala encima de la versión anterior. Cambio: $change"
 
       - name: Subir el plugin
         uses: actions/upload-artifact@v4
@@ -25,3 +50,4 @@ jobs:
           path: |
             build/RhythmAI_artefacts/Release/VST3/
             build/RhythmAI_artefacts/Release/Standalone/
+            installer/Output/*.exe

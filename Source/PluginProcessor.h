@@ -58,12 +58,19 @@ public:
     void setLiveDensity (Instrument, int shift);   // -2..+2
     void setLiveSwing (int choice);                // -1 = original
     int getLiveDensity (Instrument) const;
+    void setLivePieceDensity (int piece, int shift);   // se suma a la de toda la percusión
+    int getLivePieceDensity (int piece) const;
     int getLiveSwing() const;
     void settingsChanged() { publishSelected(); }   // p. ej. nota de salida de la percusión
     // Edición manual: si hay nota de esa altura en la casilla [step, step + cell) se borra; si no, se añade.
     // Devuelve true si añadió una nota.
     bool toggleNote (Instrument, int step, int cell, int pitch, int velocity);
-    void setNoteLength (Instrument, int step, int pitch, int length);   // al arrastrar una nota nueva
+    void setNoteLength (Instrument, int step, int pitch, int length);   // al arrastrar el borde de una nota
+    // Edición de notas ya puestas (identificadas por paso y altura). beginEdit guarda el estado para Deshacer.
+    void beginEdit();
+    bool moveNote (Instrument, int step, int pitch, int newStep, int newPitch);
+    bool deleteNote (Instrument, int step, int pitch);
+    void setNoteVelocity (Instrument, int step, int pitch, int velocity);
     bool undo();                                    // deshace la última edición manual de la variación elegida
     bool canUndo() const { return ! undoStack.empty(); }
 

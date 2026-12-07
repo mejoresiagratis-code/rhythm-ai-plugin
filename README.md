@@ -46,25 +46,9 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
    - **Fijar** conserva ese instrumento o elemento al regenerar el resto.
 4. Escribe una descripción opcional y pulsa **Generar**. La primera variación con IA tarda más mientras se carga el modelo.
 5. Elige una variación en la lista y pulsa **Escuchar** (o dale al play en FL; se sincroniza con el tempo).
-6. Pestañas: ver cada instrumento. Clic en la rejilla añade o borra notas; clic derecho añade una nota suave.
-7. **Arrastra** el bloque de abajo a la derecha sobre el canal de FL donde tengas tu sonido (Serum, Sylenth1, un sample...). Las notas quedan en su piano roll.
-
-### Percusión con samples
-- **Un solo elemento activado** (por ejemplo, solo el kick): sale en su propio .mid con todas las notas en **C5**, el tono original del sample en un canal de FL.
-- **Varios elementos activados:** salen juntos en un .mid y **cada uno en una nota distinta** (mapa General MIDI: kick C3 en FL, snare D3...), listo para FPC o un kit.
-- En cada elemento, **Auto** se puede cambiar por otra nota para afinar el sample o adaptarlo a tu kit.
-
-### Separar la percusión (Kick, Snare, Clap...)
-Con varias piezas, junto a la pestaña **Percusión** aparece una pestaña por pieza. En la de una pieza:
-- se ve solo esa pieza y se edita;
-- **Solo** la escucha aislada;
-- el bloque de abajo arrastra **solo esa pieza** a FL, en su nota (C5 por defecto): suéltala en el canal de su sample;
-- con MIDI en "pestaña visible", solo esa pieza sale por MIDI (en su nota) hacia el canal de FL que la escuche.
-
-El .mid de la pestaña **Percusión** lleva una pista con nombre por pieza (Kick, Snare...), cada una en su canal MIDI, para FPC o para que FL las separe al importarlo.
-
-### Editar a mano
-Clic en la rejilla añade o borra (también tresillos y fusas que caigan en esa casilla); clic derecho añade una nota suave; en los melódicos, arrastra a la derecha al crear una nota para alargarla. **Deshacer** (o Ctrl+Z) quita la última edición. Las notas se nombran como en FL (C5 = 60).
+6. Pestañas: ver cada instrumento. - **Casilla vacía:** clic añade una nota (clic derecho = nota suave); en los melódicos y el riser, arrastra a la derecha al crearla para alargarla.
+- **Nota ya puesta:** clic sin mover la borra; **arrástrala** para moverla (por semicorcheas, conserva tresillos; arriba/abajo cambia de nota o de pieza en la pestaña Percusión); **arrastra su borde derecho** para cambiar la duración; **rueda del ratón** encima = más o menos fuerte (velocity). Con Alt pulsado se mueve o estira a paso fino.
+- **Deshacer** (o Ctrl+Z) quita la última edición. Las notas se nombran como en FL (C5 = 60). Editar a mano fija la densidad en vivo que tuvieras puesta.
 
 ### Guardar todo
 **Guardar todo** escribe un .mid por instrumento en la carpeta que elijas. Con varias piezas de percusión, además del .mid de percusión completo escribe uno por pieza (kick, snare...) en su nota.
@@ -78,7 +62,7 @@ Todas empiezan en "Según género"; si cambias alguna, el botón pasa a "Más �
 La rejilla interna es de 96 pasos por compás, así que los tresillos y las fusas salen exactos en el .mid. La IA sigue escribiendo en semicorcheas y el plugin aplica después estas opciones.
 
 ### Gabber 90s
-180 BPM, menor, sin swing: kick a negras afinado a la raíz que hace de bajo (por eso bajo y pad se apagan al elegirlo; puedes activarlos), clap en 2 y 4, open hat a contratiempo, redoble de kick y build-up de snare al final de frase, crash cada 4 compases, stabs con quinta, lead AAAB y synth hoover.
+180 BPM, menor, sin swing: kick a negras afinado a la raíz que hace de bajo (por eso bajo y pad se apagan al elegirlo; puedes activarlos), clap en 2 y 4, open hat a contratiempo, redoble de kick y build-up de snare al final de frase, crash cada 4 compases, stabs con quinta, lead AAAB y synth hoover. El tempo llega hasta 300 BPM (hardcore, speedcore suave).
 
 ### Tu melodía: variaciones de un MIDI propio
 Botón **Tu melodía** (arriba a la derecha). Dos formas de meter tu melodía (hasta 32 compases):
@@ -123,7 +107,7 @@ El botón muestra el nombre del audio; *Quitar* vuelve al sonido interno. Los sa
 
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
-- **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
+- **Densidad (pestaña):** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pestaña visible; en la pestaña de una pieza (Kick, Hat...) cambia solo esa pieza. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
 - **Swing en vivo:** Original, Recto, 8 %, 16 %, 25 %, 33 % o 50 % para toda la variación.
 
 Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve a lo generado. Cada variación recuerda sus ajustes.

@@ -109,6 +109,7 @@ struct Variation
 
     // Ajustes en vivo (no destructivos): se aplican sobre las notas originales al escuchar y al exportar.
     std::array<int, kNumInstruments> liveDensity {};   // -2..+2 por instrumento (0 = original)
+    std::array<int, DrumMap::kNumPieces> livePieceDensity {};   // -2..+2 por pieza de percusión, se suma a la de percusión
     int liveSwing = -1;                                 // índice en LiveTweaks::swingValues(); -1 = original
 
     int totalSteps() const { return bars * kStepsPerBar; }

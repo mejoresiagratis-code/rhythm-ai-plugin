@@ -592,41 +592,179 @@ void TrackView::paint (juce::Graphics& g)
     }
 }
 
+double TrackView::fineStepAt (int x) const
+{
+    auto* v = proc.getSelected();
+    if (v == nullptr) return 0;
+    auto area = gridArea();
+    return (x - area.getX()) / (area.getWidth() / (double) v->totalSteps());
+}
+
+TrackView::Hit TrackView::hitTest (juce::Point<int> pos) const
+{
+    Hit h;
+    auto* v = proc.getSelected();
+    const Track* t = v != nullptr ? v->find (type) : nullptr;
+    auto area = gridArea();
+    if (t == nullptr || ! area.contains (pos)) return h;
+    auto rowList = rows (*v, *t);
+    const float rowH = area.getHeight() / (float) rowList.size();
+    const float colW = area.getWidth() / (float) v->totalSteps();
+    const int row = (int) ((pos.y - area.getY()) / rowH);
+    if (! juce::isPositiveAndBelow (row, (int) rowList.size())) return h;
+    h.row = row;
+    const auto shown = t->withoutOverlaps();
+    for (auto& n : shown.notes)
+    {
+        if (n.pitch != rowList[(size_t) row]) continue;
+        juce::Rectangle<float> rect (area.getX() + n.step * colW + 1, area.getY() + row * rowH + 1, juce::jmax (3.0f, n.length * colW - 2), rowH - 3);
+        if (rect.expanded (2.0f, 0.0f).contains (pos.toFloat()))
+        {
+            h.found = true;
+            h.note = n;
+            h.rect = rect;
+        }
+    }
+    return h;
+}
+
+void TrackView::mouseMove (const juce::MouseEvent& e)
+{
+    auto h = hitTest (e.getPosition());
+    const bool stretchable = type != Instrument::Drums || h.note.pitch == DrumMap::kRiserNote;
+    if (! h.found) setMouseCursor (juce::MouseCursor::NormalCursor);
+    else if (stretchable && e.x >= h.rect.getRight() - 6) setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+}
+
 void TrackView::mouseDown (const juce::MouseEvent& e)
 {
+    drag = Drag::none;
+    moved = false;
     newNoteStep = -1;
     auto* v = proc.getSelected();
     const Track* t = v != nullptr ? v->find (type) : nullptr;
     if (t == nullptr) return;
 
     auto area = gridArea();
-    auto rowList = rows (*v, *t);
-
     if (! area.contains (e.getPosition())) return;
+    auto rowList = rows (*v, *t);
+    downPos = e.getPosition();
+    downFine = fineStepAt (e.x);
+
+    // Sobre una nota ya puesta: borde derecho = cambiar duración; resto = mover (o borrar si se suelta sin mover).
+    auto h = hitTest (e.getPosition());
+    if (h.found)
+    {
+        newNoteStep = h.note.step;
+        newNotePitch = h.note.pitch;
+        origStep = h.note.step;
+        origRow = h.row;
+        const bool stretchable = type != Instrument::Drums || h.note.pitch == DrumMap::kRiserNote;
+        if (stretchable && e.x >= h.rect.getRight() - 6)
+        {
+            proc.beginEdit();
+            drag = Drag::resize;
+        }
+        else
+        {
+            drag = Drag::move;
+        }
+        return;
+    }
 
     const int row = (int) ((e.y - area.getY()) / (area.getHeight() / (float) rowList.size()));
-    const int col = (int) ((e.x - area.getX()) / (area.getWidth() / (float) v->totalSteps())) / kSixteenth * kSixteenth;   // a semicorcheas
+    const int col = (int) downFine / kSixteenth * kSixteenth;   // a semicorcheas
     if (! juce::isPositiveAndBelow (row, (int) rowList.size())) return;
 
-    // Clic: añade o borra. Clic derecho: nota suave. Arrastrando una nota nueva hacia la derecha se alarga.
+    // Casilla vacía: añade una nota (clic derecho = suave). Arrastrando hacia la derecha se alarga.
     const int pitch = rowList[(size_t) row];
     if (proc.toggleNote (type, col, kSixteenth, pitch, e.mods.isPopupMenu() ? 50 : 100)
         && (type != Instrument::Drums || pitch == DrumMap::kRiserNote))
     {
         newNoteStep = col;
         newNotePitch = pitch;
+        drag = Drag::lengthen;
     }
     repaint();
 }
 
 void TrackView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (newNoteStep < 0) return;
+    if (drag == Drag::none || newNoteStep < 0) return;
     auto* v = proc.getSelected();
-    if (v == nullptr) return;
+    const Track* t = v != nullptr ? v->find (type) : nullptr;
+    if (t == nullptr) return;
     auto area = gridArea();
-    const int col = (int) ((e.x - area.getX()) / (area.getWidth() / (float) v->totalSteps())) / kSixteenth * kSixteenth;
-    proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (kSixteenth, col - newNoteStep + kSixteenth));
+    const double fine = fineStepAt (e.x);
+
+    if (drag == Drag::lengthen)
+    {
+        const int col = (int) fine / kSixteenth * kSixteenth;
+        proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (kSixteenth, col - newNoteStep + kSixteenth));
+    }
+    else if (drag == Drag::resize)
+    {
+        // El final se ajusta a semicorcheas (Alt: paso fino) y nunca baja de una fusa.
+        int end = e.mods.isAltDown() ? (int) std::round (fine) : (int) std::round (fine / kSixteenth) * kSixteenth;
+        proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (kSixteenth / 2, end - newNoteStep));
+    }
+    else if (drag == Drag::move)
+    {
+        if (! moved && e.getPosition().getDistanceFrom (downPos) < 4) return;
+        if (! moved)
+        {
+            proc.beginEdit();
+            moved = true;
+        }
+        // Se mueve por semicorcheas desde su sitio (conserva tresillos); Alt = paso fino.
+        const double delta = fine - downFine;
+        const int shift = e.mods.isAltDown() ? (int) std::round (delta) : (int) std::round (delta / kSixteenth) * kSixteenth;
+        auto rowList = rows (*v, *t);
+        const float rowH = area.getHeight() / (float) rowList.size();
+        const int row = juce::jlimit (0, (int) rowList.size() - 1, (int) ((e.y - area.getY()) / rowH));
+        const int targetStep = juce::jlimit (0, v->totalSteps() - 1, origStep + shift);
+        const int targetPitch = rowList[(size_t) row];
+        if ((targetStep != newNoteStep || targetPitch != newNotePitch)
+            && proc.moveNote (type, newNoteStep, newNotePitch, targetStep, targetPitch))
+        {
+            newNoteStep = targetStep;
+            newNotePitch = targetPitch;
+        }
+    }
+    repaint();
+}
+
+void TrackView::mouseUp (const juce::MouseEvent&)
+{
+    // Clic sobre una nota sin moverla: se borra.
+    if (drag == Drag::move && ! moved && newNoteStep >= 0)
+    {
+        proc.beginEdit();
+        proc.deleteNote (type, newNoteStep, newNotePitch);
+        repaint();
+    }
+    drag = Drag::none;
+    moved = false;
+    newNoteStep = -1;
+}
+
+void TrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    auto h = hitTest (e.getPosition());
+    if (! h.found || w.deltaY == 0.0f)
+    {
+        Component::mouseWheelMove (e, w);
+        return;
+    }
+    // Rueda sobre una nota: más o menos fuerte. Varios giros seguidos cuentan como una sola edición para Deshacer.
+    const auto now = juce::Time::getMillisecondCounter();
+    if (h.note.step != wheelStep || h.note.pitch != wheelPitch || now - lastWheel > 1000)
+        proc.beginEdit();
+    lastWheel = now;
+    wheelStep = h.note.step;
+    wheelPitch = h.note.pitch;
+    proc.setNoteVelocity (type, h.note.step, h.note.pitch, h.note.velocity + (w.deltaY > 0 ? 8 : -8));
     repaint();
 }
 
@@ -698,7 +836,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     engineBox.setTooltip (U ("IA local: gratis, en tu PC, necesita Ollama. Reglas: instantáneo y sin instalar nada."));
 
     bpmSlider.setSliderStyle (juce::Slider::IncDecButtons);
-    bpmSlider.setRange (50.0, 200.0, 1.0);
+    bpmSlider.setRange (50.0, 300.0, 1.0);
     bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 22);
     chordsEditor.setTextToShowWhenEmpty ("Am F C G", Palette::dim);
     descriptionEditor.setTextToShowWhenEmpty (U ("Describe lo que buscas (opcional): \"oscuro, bajo con mucho groove, lead nostálgico\""), Palette::dim);
@@ -793,7 +931,12 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         b->setClickingTogglesState (true);
         b->setColour (juce::TextButton::buttonOnColourId, Palette::accent.withAlpha (0.6f));
         b->setTooltip (U ("Quita o añade notas al instrumento de la pestaña, al momento. \"Original\" lo deja como se generó."));
-        b->onClick = [this, i] { if (densityButtons[i]->getToggleState()) proc.setLiveDensity (view.getInstrument(), i - 2); };
+        b->onClick = [this, i]
+        {
+            if (! densityButtons[i]->getToggleState()) return;
+            if (view.getPiece() >= 0) proc.setLivePieceDensity (view.getPiece(), i - 2);
+            else proc.setLiveDensity (view.getInstrument(), i - 2);
+        };
         addAndMakeVisible (b);
     }
     swingLiveBox.addItemList (LiveTweaks::swingLabels(), 1);
@@ -922,10 +1065,10 @@ void RhythmAIEditor::refresh()
 
 void RhythmAIEditor::refreshLiveButtons()
 {
-    densityL.setText (view.getPiece() >= 0 ? U ("Densidad (percusión)") : U ("Densidad (pestaña)"), juce::dontSendNotification);
+    densityL.setText (view.getPiece() >= 0 ? U ("Densidad (") + DrumMap::all()[(size_t) view.getPiece()].label + ")" : U ("Densidad (pestaña)"), juce::dontSendNotification);
     undoButton.setEnabled (proc.canUndo());
     const bool has = proc.getSelected() != nullptr;
-    const int d = proc.getLiveDensity (view.getInstrument()) + 2;
+    const int d = (view.getPiece() >= 0 ? proc.getLivePieceDensity (view.getPiece()) : proc.getLiveDensity (view.getInstrument())) + 2;
     for (int i = 0; i < densityButtons.size(); ++i)
     {
         densityButtons[i]->setToggleState (i == d, juce::dontSendNotification);
@@ -948,7 +1091,7 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 void RhythmAIEditor::timerCallback()
 {
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
-        bpmSlider.setValue (juce::jlimit (50.0, 200.0, b), juce::dontSendNotification);
+        bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());

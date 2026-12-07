@@ -173,9 +173,31 @@ Variation apply (const Variation& original)
         v.swing = swingValues()[(size_t) original.liveSwing];
 
     const auto baseSeed = (juce::int64) (original.name + original.description).hashCode64();
+    bool perPiece = false;
+    for (auto d : original.livePieceDensity) perPiece |= d != 0;
     for (auto& t : v.tracks)
     {
         const int shift = original.liveDensity[(size_t) t.type];
+        if (t.type == Instrument::Drums && perPiece)
+        {
+            // Cada pieza con su densidad: la de toda la percusión más la suya.
+            Track out { t.type, {}, t.fromAI };
+            for (int p = -1; p < DrumMap::kNumPieces; ++p)
+            {
+                Track part { t.type, {}, t.fromAI };
+                for (auto& n : t.notes)
+                    if ((p < 0 && DrumMap::indexForNote (n.pitch) < 0) || (p >= 0 && n.pitch == DrumMap::all()[(size_t) p].note))
+                        part.notes.push_back (n);
+                if (part.notes.empty()) continue;
+                const int s = juce::jlimit (-2, 2, shift + (p >= 0 ? original.livePieceDensity[(size_t) p] : 0));
+                auto done = applyDensity (part, s, v.totalSteps(), baseSeed + (p + 2) * 31337 + s * 104729);
+                out.notes.insert (out.notes.end(), done.notes.begin(), done.notes.end());
+            }
+            std::sort (out.notes.begin(), out.notes.end(), [] (const Note& a, const Note& b)
+                       { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+            t = std::move (out);
+            continue;
+        }
         t = applyDensity (t, shift, v.totalSteps(), baseSeed + (juce::int64) t.type * 7919 + shift * 104729);
     }
     return v;

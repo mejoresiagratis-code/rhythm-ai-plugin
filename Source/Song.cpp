@@ -104,6 +104,9 @@ juce::var Variation::toVar() const
     juce::Array<juce::var> dens;
     for (auto d : liveDensity) dens.add (d);
     o->setProperty ("vivo_densidad", dens);
+    juce::Array<juce::var> pdens;
+    for (auto d : livePieceDensity) pdens.add (d);
+    o->setProperty ("vivo_densidad_piezas", pdens);
     o->setProperty ("vivo_swing", liveSwing);
     return juce::var (o);
 }
@@ -133,6 +136,9 @@ Variation Variation::fromVar (const juce::var& v)
     if (auto* dens = v["vivo_densidad"].getArray())
         for (int i = 0; i < juce::jmin (kNumInstruments, dens->size()); ++i)
             r.liveDensity[(size_t) i] = juce::jlimit (-2, 2, (int) (*dens)[i]);
+    if (auto* pd = v["vivo_densidad_piezas"].getArray())
+        for (int i = 0; i < juce::jmin (DrumMap::kNumPieces, pd->size()); ++i)
+            r.livePieceDensity[(size_t) i] = juce::jlimit (-2, 2, (int) (*pd)[i]);
     r.liveSwing = (int) v.getProperty ("vivo_swing", -1);
     // Sesiones guardadas con la rejilla antigua de semicorcheas: se pasan a la fina.
     const int grid = (int) v.getProperty ("rejilla", kCoarseStepsPerBar);

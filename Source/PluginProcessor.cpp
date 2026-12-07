@@ -113,6 +113,20 @@ void RhythmAIProcessor::setLiveDensity (Instrument type, int shift)
     sendChangeMessage();
 }
 
+void RhythmAIProcessor::setLivePieceDensity (int piece, int shift)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size()) || ! juce::isPositiveAndBelow (piece, DrumMap::kNumPieces)) return;
+    variations[(size_t) selected].livePieceDensity[(size_t) piece] = juce::jlimit (-2, 2, shift);
+    publishSelected();
+    sendChangeMessage();
+}
+
+int RhythmAIProcessor::getLivePieceDensity (int piece) const
+{
+    return juce::isPositiveAndBelow (selected, (int) variations.size()) && juce::isPositiveAndBelow (piece, DrumMap::kNumPieces)
+               ? variations[(size_t) selected].livePieceDensity[(size_t) piece] : 0;
+}
+
 void RhythmAIProcessor::setLiveSwing (int choice)
 {
     if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
@@ -151,17 +165,7 @@ bool RhythmAIProcessor::toggleNote (Instrument type, int step, int cell, int pit
     if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
     auto& v = variations[(size_t) selected];
     if (v.find (type) == nullptr || ! juce::isPositiveAndBelow (step, v.totalSteps())) return false;
-    undoStack.push_back (v);
-    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
-
-    // Editar a mano fija la densidad en vivo: se parte de lo que se está viendo.
-    bool hasDensity = false;
-    for (auto d : v.liveDensity) hasDensity |= d != 0;
-    if (hasDensity)
-    {
-        v.tracks = LiveTweaks::apply (v).tracks;
-        v.liveDensity.fill (0);
-    }
+    beginEdit();
     auto* t = v.find (type);
 
     // Notas de esa altura que tocan la casilla (también tresillos o fusas que no empiezan en ella): se borran.
@@ -178,6 +182,70 @@ bool RhythmAIProcessor::toggleNote (Instrument type, int step, int cell, int pit
     }
     publishSelected();
     return added;
+}
+
+void RhythmAIProcessor::beginEdit()
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    auto& v = variations[(size_t) selected];
+    undoStack.push_back (v);
+    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+
+    // Editar a mano fija la densidad en vivo: se parte de lo que se está viendo.
+    bool hasDensity = false;
+    for (auto d : v.liveDensity) hasDensity |= d != 0;
+    for (auto d : v.livePieceDensity) hasDensity |= d != 0;
+    if (hasDensity)
+    {
+        v.tracks = LiveTweaks::apply (v).tracks;
+        v.liveDensity.fill (0);
+        v.livePieceDensity.fill (0);
+    }
+}
+
+bool RhythmAIProcessor::moveNote (Instrument type, int step, int pitch, int newStep, int newPitch)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
+    auto& v = variations[(size_t) selected];
+    auto* t = v.find (type);
+    if (t == nullptr) return false;
+    newStep = juce::jlimit (0, v.totalSteps() - 1, newStep);
+    newPitch = juce::jlimit (0, 127, newPitch);
+    if (newStep == step && newPitch == pitch) return true;
+    // No se apila sobre otra nota igual.
+    for (auto& n : t->notes) if (n.step == newStep && n.pitch == newPitch) return false;
+    for (auto& n : t->notes)
+        if (n.step == step && n.pitch == pitch)
+        {
+            n.step = newStep;
+            n.pitch = newPitch;
+            n.length = juce::jmin (n.length, v.totalSteps() - newStep);
+            if (type == Instrument::Drums) n.tune = 0;
+            std::sort (t->notes.begin(), t->notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+            publishSelected();
+            return true;
+        }
+    return false;
+}
+
+bool RhythmAIProcessor::deleteNote (Instrument type, int step, int pitch)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
+    auto* t = variations[(size_t) selected].find (type);
+    if (t == nullptr) return false;
+    const auto before = t->notes.size();
+    t->notes.erase (std::remove_if (t->notes.begin(), t->notes.end(), [&] (const Note& n) { return n.step == step && n.pitch == pitch; }), t->notes.end());
+    publishSelected();
+    return t->notes.size() != before;
+}
+
+void RhythmAIProcessor::setNoteVelocity (Instrument type, int step, int pitch, int velocity)
+{
+    if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
+    auto* t = variations[(size_t) selected].find (type);
+    if (t == nullptr) return;
+    for (auto& n : t->notes)
+        if (n.step == step && n.pitch == pitch) { n.velocity = juce::jlimit (1, 127, velocity); publishSelected(); return; }
 }
 
 void RhythmAIProcessor::setNoteLength (Instrument type, int step, int pitch, int length)

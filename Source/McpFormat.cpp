@@ -101,7 +101,7 @@ juce::StringArray applySettings (SongSettings& s, const juce::var& v, juce::Stri
     }
     if (v.hasProperty ("bpm"))
     {
-        s.bpm = juce::jlimit (50.0, 220.0, (double) v["bpm"]);
+        s.bpm = juce::jlimit (50.0, 300.0, (double) v["bpm"]);
         changed.add (juce::String (s.bpm, 0) + " BPM");
     }
     if (v.hasProperty ("compases"))

@@ -174,11 +174,24 @@ public:
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;   // arrastrar una nota nueva la alarga
-    void mouseUp (const juce::MouseEvent&) override { newNoteStep = -1; }
+    void mouseDrag (const juce::MouseEvent&) override;   // mover, alargar o estirar una nota
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;   // cursor según lo que hay debajo
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;   // velocity
 
 private:
-    int newNoteStep = -1, newNotePitch = -1;
+    enum class Drag { none, lengthen, resize, move };
+    struct Hit { bool found = false; Note note; int row = -1; juce::Rectangle<float> rect; };
+    Hit hitTest (juce::Point<int>) const;
+    double fineStepAt (int x) const;
+    Drag drag = Drag::none;
+    bool moved = false;
+    int newNoteStep = -1, newNotePitch = -1;   // nota que se está editando (posición actual)
+    int origStep = 0, origRow = 0;
+    juce::Point<int> downPos;
+    double downFine = 0;
+    int wheelStep = -1, wheelPitch = -1;
+    juce::uint32 lastWheel = 0;
     std::vector<int> rows (const Variation&, const Track&) const;   // de arriba abajo
     juce::Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft (labelWidth).reduced (2); }
     static constexpr int labelWidth = 86;

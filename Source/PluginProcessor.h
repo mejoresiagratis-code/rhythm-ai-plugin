@@ -12,6 +12,9 @@
 #include "SamplePlayer.h"
 #include "HostedPlugins.h"
 #include "FlpReader.h"
+#include "Mood.h"
+#include "Description.h"
+#include "ClaudeBridge.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -20,7 +23,7 @@ class RhythmAIProcessor : public juce::AudioProcessor,
 {
 public:
     RhythmAIProcessor();
-    ~RhythmAIProcessor() override = default;
+    ~RhythmAIProcessor() override { aliveFlag->store (false); }
 
     // --- AudioProcessor ---
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -49,6 +52,15 @@ public:
     juce::String statusText { "Elige instrumentos y pulsa Generar." };
 
     void generate (bool useAI);
+    // La pista fijada manda en la armonía (Ajustes > General lo puede apagar).
+    bool harmonizeWithLocked() const { return ! getUserFlag ("sinArmonizarFijada"); }
+
+    // --- Descripción para Claude: petición pendiente que Claude atiende con sus herramientas ---
+    juce::var claudeRequest;                        // void = ninguna
+    bool claudeAvailable() const;                   // Claude Code instalado o Claude Desktop conectado
+    bool sendDescriptionToClaude() const { return ! getUserFlag ("sinDescripcionAClaude"); }
+    juce::var takeClaudeRequest();                  // herramienta peticion_pendiente
+    juce::String claudeCodePath() const;            // vacío si no está
     void resetAll();   // botón "Nuevo": todo como recién instalado (ajustes, variaciones, samples, melodía)
     void cancelGeneration() { ollama.cancel(); }
     bool isGenerating() const { return ollama.isBusy(); }
@@ -211,6 +223,12 @@ private:
     juce::uint64 publishedMask = 0;
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
+    juce::String lastDescriptionApplied;            // la descripción ya pasó tempo, tonalidad y pistas a los ajustes
+    juce::String prepareForGeneration (const std::optional<Variation>& locked);   // devuelve el aviso para el estado
+    void askClaude (const juce::String& understood);
+    std::shared_ptr<std::atomic<bool>> aliveFlag = std::make_shared<std::atomic<bool>> (true);
+    mutable juce::String cachedClaudePath;
+    mutable juce::uint32 cachedClaudeTime = 0;
 
     struct Event { int sample; bool on; Instrument type; int note; int velocity; bool external = false; int tune = 0; float seconds = 0.0f; };
     void schedule (const Variation&, double ppqStart, double ppqEnd, double samplesPerBeat, int numSamples, std::vector<Event>&);

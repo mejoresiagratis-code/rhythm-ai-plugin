@@ -117,6 +117,7 @@ struct Variation
     // Motor de reglas: semilla y número de variación, para rehacer una sola pista igual que se generó.
     juce::int64 seed = 0;      // 0 = no viene del motor de reglas (IA, Claude, tu melodía)
     int index = 0;
+    juce::String mood;         // emoción con la que se generó (sirve para rehacer una pista con la misma)
 
     // Ajustes en vivo (no destructivos): se aplican sobre las notas originales al escuchar y al exportar.
     std::array<int, kNumInstruments> liveDensity {};   // -2..+2 por instrumento (0 = original)

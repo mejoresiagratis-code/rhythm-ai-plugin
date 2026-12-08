@@ -90,6 +90,7 @@ juce::var Variation::toVar() const
     o->setProperty ("tonalidad", key);
     o->setProperty ("acordes", chords);
     if (seed != 0) { o->setProperty ("semilla", juce::String (seed)); o->setProperty ("indice", index); }
+    if (mood.isNotEmpty()) o->setProperty ("emocion", mood);
     auto* pistas = new juce::DynamicObject();
     for (auto& t : tracks)
     {
@@ -124,6 +125,7 @@ Variation Variation::fromVar (const juce::var& v)
     r.chords = v["acordes"].toString();
     r.seed = v["semilla"].toString().getLargeIntValue();
     r.index = (int) v.getProperty ("indice", 0);
+    r.mood = v["emocion"].toString();
     if (auto* pistas = v["pistas"].getDynamicObject())
         for (auto& prop : pistas->getProperties())
         {

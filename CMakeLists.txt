@@ -40,6 +40,8 @@ target_sources(RhythmAI PRIVATE
     Source/Tweaks.cpp
     Source/Rhythm.cpp
     Source/Melody.cpp
+    Source/Mood.cpp
+    Source/Description.cpp
     Source/McpFormat.cpp
     Source/McpServer.cpp
     Source/SamplePlayer.cpp
@@ -49,6 +51,7 @@ target_sources(RhythmAI PRIVATE
     Source/HostedPlugins.cpp
     Source/ProcessorMcp.cpp
     Source/FlpReader.cpp
+    Source/ClaudeBridge.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
@@ -79,7 +82,7 @@ target_link_libraries(RhythmAI
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp)
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)
         target_compile_options(RhythmAITests PRIVATE /utf-8)

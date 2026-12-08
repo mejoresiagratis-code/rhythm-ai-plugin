@@ -2306,6 +2306,15 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     styleLabel (chordsL, "Acordes");
     styleLabel (countL, "Variaciones");
     styleLabel (descL, U ("Descripción (opcional)"));
+    styleLabel (moodL, U ("Emoción"));
+    styleLabel (varyL, U ("Variar estilo"));
+    styleLabel (energyL, U ("Energía"));
+    for (auto* l : { &moodL, &varyL, &energyL })
+    {
+        l->setFont (juce::FontOptions (12.0f));
+        l->setJustificationType (juce::Justification::centredRight);
+        l->setBorderSize ({ 0, 0, 0, 6 });
+    }
     status.setColour (juce::Label::textColourId, Palette::dim);
     status.setFont (juce::FontOptions (12.0f));
     status.setJustificationType (juce::Justification::centred);
@@ -2336,7 +2345,51 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 28);
     bpmSlider.setTooltip ("Tempo (50 a 300 BPM)");
     chordsEditor.setTextToShowWhenEmpty (U ("Auto (p. ej. Am F C G)"), Palette::faint);
-    descriptionEditor.setTextToShowWhenEmpty (U ("oscuro, bajo con mucho groove, lead nostálgico..."), Palette::faint);
+    descriptionEditor.setTextToShowWhenEmpty (U ("oscuro, bajo rodante, lead en galope... (pulsa Ideas)"), Palette::faint);
+    descriptionEditor.onTextChange = [this]
+    {
+        // Lo quitado que ya no está en el texto se olvida.
+        auto& off = proc.settings.descriptionOff;
+        const auto now = Description::parse (descriptionEditor.getText());
+        for (int i = off.size(); --i >= 0;)
+        {
+            bool present = false;
+            for (auto& in : now) present |= in.key == off[i];
+            if (! present) off.remove (i);
+        }
+        descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1);
+    };
+    descChips.onComplete = [this] (const juce::String& word)
+    {
+        // Sustituye lo que se estaba escribiendo (tras la última coma) por la sugerencia: la frase entera
+        // si la sugerencia la completa ("bajo ro" -> "bajo rodante"), si no la última palabra.
+        const auto text = descriptionEditor.getText();
+        const int comma = text.lastIndexOfChar (',');
+        const auto head = comma >= 0 ? text.substring (0, comma + 1) + " " : juce::String();
+        auto tail = comma >= 0 ? text.substring (comma + 1).trimStart() : text;
+        const int lastSpace = tail.lastIndexOfChar (' ');
+        if (lastSpace > 0 && ! Description::plain (word).startsWith (Description::plain (tail)))
+            tail = tail.substring (0, lastSpace + 1) + word;
+        else
+            tail = word;
+        descriptionEditor.setText (head + tail + ", ", true);
+        descriptionEditor.moveCaretToEnd();
+        descriptionEditor.grabKeyboardFocus();
+    };
+    descChips.onChanged = [this] { descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1); };
+    varyBox.addItemList (Mood::varyNames(), 1);
+    energyBox.addItemList (Mood::energyNames(), 1);
+    for (auto* cb : { &moodBox, &varyBox, &energyBox })
+    {
+        cb->setColour (juce::ComboBox::backgroundColourId, Palette::cell);
+        addAndMakeVisible (cb);
+    }
+    for (auto* l : { &moodL, &varyL, &energyL }) addAndMakeVisible (l);
+    addAndMakeVisible (descChips);
+    ideasButton.setColour (juce::TextButton::buttonColourId, Palette::cell);
+    ideasButton.onClick = [this] { showIdeasMenu(); };
+    addAndMakeVisible (ideasButton);
+    engineBox.onChange = [this] { descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1); };
     for (auto* ed : { &chordsEditor, &descriptionEditor })
     {
         ed->setFont (juce::FontOptions (13.5f));
@@ -2373,6 +2426,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         scaleBox.setSelectedItemIndex (g.minor ? 1 : 0, juce::dontSendNotification);
         // Solo se ven y se encienden las pistas que usa el género; las demás quedan en "Mostrar las que no usa".
         proc.settings.style = styleBox.getText();
+        fillMoodBox (proc.settings.style, moodBox.getSelectedId() == 2 ? Mood::randomName() : juce::String());
         const int on = applyGenreTracks (proc.settings);
         trackList.refresh();
         pruneEyes();
@@ -2498,7 +2552,15 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelp (scaleBox, U ("Escala"), U ("Las notas melódicas se ajustan a esta escala. Ej.: Frigia para un sonido oscuro y oriental."));
     setHelp (countBox, U ("Cuántas variaciones crear"), U ("Cada una sale con un ritmo distinto; elige la que más te guste en las tarjetas."));
     setHelp (chordsEditor, U ("Progresión de acordes"), U ("Vacío = automática. Ej.: Am F C G o Lam Fa Do Sol, un acorde por compás."));
-    setHelp (descriptionEditor, U ("Qué buscas, con tus palabras"), U ("Solo para la IA local. Ej.: \"oscuro, bajo con mucho groove, lead nostálgico\"."));
+    setHelp (descriptionEditor, U ("Qué buscas, con tus palabras"),
+             U ("Funciona siempre: las palabras clave cambian emoción, bajo, ritmo, tempo, tonalidad y pistas (lo ves debajo). Con la IA local o Claude se interpreta además el texto entero. Ej.: \"oscuro, bajo rodante, lead en galope, 150 bpm\"."));
+    setHelp (moodBox, U ("Emoción de la canción"),
+             U ("Cada género tiene las suyas (Gabber: Agresivo, Oscuro, Rave 90s...). Cambia los acordes automáticos, el movimiento del bajo, el contorno del lead, la fuerza y la densidad. \"Al azar\" pone una distinta en cada variación."));
+    setHelp (varyBox, U ("Sortear el estilo entre lo que encaja en el género"),
+             U ("Un poco: movimiento del bajo, estilo del lead, ritmo de acordes, patrón del pluck y rol del synth. Mucho: también contorno, frase, agrupaciones y extras de Más. Lo que eliges a mano en una pista no se toca."));
+    setHelp (energyBox, U ("Energía"), U ("Más o menos notas y fuerza en todas las pistas (no en las fijadas). Según emoción = la que trae la emoción elegida."));
+    setHelp (ideasButton, U ("Ideas para la descripción"), U ("Ejemplos y todas las palabras que entiende el plugin, por grupos. Al elegir una se añade a la descripción."));
+    setHelpOnly (descChips, U ("Lo que he entendido de la descripción. Clic en una etiqueta para quitarla; las grises no se aplican porque ya lo elegiste a mano en la pista. Mientras escribes, clic en una sugerencia la completa."));
     setHelp (generateButton, U ("Crear las variaciones"), U ("Usa los ajustes de arriba y las pistas activas. Las pistas con Fijar se conservan."));
     setHelp (engineBox, U ("Quién genera"), U ("IA local: gratis en tu PC con Ollama, más variada. Reglas: instantáneo y sin instalar nada."));
     setHelp (settingsButton, U ("Ajustes"), U ("Modelo de Ollama y cuándo suena el plugin (solo con Escuchar o también con el play de FL)."));
@@ -2535,7 +2597,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
 
     setResizable (true, true);
     setResizeLimits (1140, 660, 1900, 1200);
-    setSize (1320, 780);
+    setSize (1320, 812);
     startTimerHz (30);
 
     // La primera vez en este PC se enseña la guía.
@@ -2692,6 +2754,9 @@ void RhythmAIEditor::readGlobals()
     s.key.scale = juce::jmax (0, scaleBox.getSelectedItemIndex());
     s.chordsText = chordsEditor.getText().trim();
     s.variations = countBox.getText().getIntValue();
+    s.mood = moodBox.getSelectedId() <= 1 ? juce::String() : moodBox.getSelectedId() == 2 ? Mood::randomName() : moodBox.getText();
+    s.vary = juce::jmax (0, varyBox.getSelectedItemIndex());
+    s.energy = juce::jmax (0, energyBox.getSelectedItemIndex());
 
     if (s.chordsText.isNotEmpty() && Theory::parse (s.chordsText, s.bars).empty())
     {
@@ -2711,6 +2776,10 @@ void RhythmAIEditor::loadGlobals()
     scaleBox.setSelectedItemIndex (s.key.scale, juce::dontSendNotification);
     chordsEditor.setText (s.chordsText, false);
     countBox.setText (juce::String (s.variations), juce::dontSendNotification);
+    fillMoodBox (s.style, s.mood);
+    varyBox.setSelectedItemIndex (juce::jlimit (0, 2, s.vary), juce::dontSendNotification);
+    energyBox.setSelectedItemIndex (juce::jlimit (0, 4, s.energy), juce::dontSendNotification);
+    descChips.update (s.description, engineBox.getSelectedId() == 1);
     trackList.refresh();
     pruneEyes();
     refreshPanels();
@@ -3125,7 +3194,14 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.33 · 8 dic 2026\n"
+    return U ("v1.0.35 · 8 dic 2026\n"
+              "• Emoción: cada género tiene las suyas (Gabber: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; 20 en total). Cambia los acordes automáticos, el movimiento del bajo, el contorno del lead, la fuerza y la densidad. \"Al azar\" pone una distinta en cada variación y la tarjeta dice cuál.\n"
+              "• Variar estilo (Un poco / Mucho): sortea el movimiento del bajo, el estilo del lead, el ritmo de los acordes, el pluck y el synth entre lo que encaja en el género; con Mucho también contorno, frase, agrupaciones y extras de Más. Lo que eliges a mano no se toca. Energía: más o menos notas y fuerza.\n"
+              "• Una pista fijada manda: al generar, su tonalidad y sus acordes pasan a los ajustes y el resto de pistas no choca con sus notas (ninguna a semitono mientras suena); las melodías bajan un poco donde suena la frase fijada. Se puede apagar en Ajustes > General.\n"
+              "• Descripción sin IA: entiende palabras clave (emociones, bajo rodante, galope, 3+3+2, tresillos, 150 bpm, en fa menor, sin pad, 8 compases...) y te enseña debajo lo que entendió; clic en una etiqueta para quitarla. Sugerencias mientras escribes y botón Ideas con ejemplos y todas las palabras.\n"
+              "• Si Ollama no responde, lo dice y aplica la descripción con palabras clave.\n"
+              "• La descripción también se le pide a Claude: con Claude Code instalado la atiende él solo; con Claude Desktop, dile \"atiende Rhythm AI\" (se copia al portapapeles). Herramienta MCP nueva: peticion_pendiente. Claude puede cambiar emocion, variar_estilo y energia.\n\n"
+              "v1.0.33 · 8 dic 2026\n"
               "• Ninguna nota se queda colgada: si apagas una pista, la pones en mute, haces solo de otra o cambian sus notas mientras suena, lo que estaba sonando se corta al momento (sonido interno, samples, VST3 y canal de FL).\n"
               "• Encender o apagar una pista ya no para la escucha: el resto sigue sonando.\n"
               "• Mute por pista y por pieza, varias a la vez: botón Mute junto a Solo o la M de cada pista en la lista. Solo afecta a lo que oyes, no a las notas ni a los .mid.\n"
@@ -3257,7 +3333,10 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
         if (actions.guide) actions.guide();
         if (auto* dw = findParentComponentOfClass<juce::DialogWindow>()) dw->exitModalState (0);
     };
-    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &liveL, &liveToggle, &guideButton })
+    harmonyToggle.setToggleState (proc.harmonizeWithLocked(), juce::dontSendNotification);
+    harmonyToggle.onClick = [this] { proc.setUserFlag ("sinArmonizarFijada", ! harmonyToggle.getToggleState()); };
+    harmonyToggle.setTooltip (U ("Al pulsar Generar con una pista fijada (Fijar), su tonalidad y sus acordes pasan a los ajustes y el resto de pistas evita chocar con sus notas."));
+    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &liveL, &liveToggle, &harmonyToggle, &guideButton })
         general.addAndMakeVisible (c);
 
     // IA local
@@ -3276,7 +3355,23 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     saveAi.onClick = [this] { save(); };
     styleLink (ollamaLink);
     ollamaLink.onClick = [] { juce::URL ("https://ollama.com/download").launchInDefaultBrowser(); };
-    for (auto* c : std::initializer_list<juce::Component*> { &modelL, &modelEd, &hostL, &hostEd, &aiHelp, &saveAi, &ollamaLink })
+    styleLabel (descL, U ("Descripción"));
+    claudeToggle.setToggleState (proc.sendDescriptionToClaude(), juce::dontSendNotification);
+    claudeToggle.onClick = [this] { proc.setUserFlag ("sinDescripcionAClaude", ! claudeToggle.getToggleState()); };
+    claudeCodeToggle.setToggleState (! proc.getUserFlag ("sinClaudeCodeAuto"), juce::dontSendNotification);
+    claudeCodeToggle.onClick = [this] { proc.setUserFlag ("sinClaudeCodeAuto", ! claudeCodeToggle.getToggleState()); };
+    {
+        const auto path = proc.claudeCodePath();
+        claudeCodeL.setText (path.isNotEmpty() ? U ("Claude Code encontrado: ") + path
+                                               : U ("Claude Code no está instalado: con Claude Desktop conectado, dile «atiende Rhythm AI» tras generar "
+                                                    "(el plugin lo copia al portapapeles). Las palabras clave funcionan siempre."),
+                             juce::dontSendNotification);
+    }
+    claudeCodeL.setColour (juce::Label::textColourId, Palette::dim);
+    claudeCodeL.setFont (juce::FontOptions (12.5f));
+    claudeCodeL.setJustificationType (juce::Justification::topLeft);
+    for (auto* c : std::initializer_list<juce::Component*> { &modelL, &modelEd, &hostL, &hostEd, &aiHelp, &saveAi, &ollamaLink,
+                                                             &descL, &claudeToggle, &claudeCodeToggle, &claudeCodeL })
         ai.addAndMakeVisible (c);
 
     // Novedades
@@ -3362,6 +3457,8 @@ void SettingsPanel::resized()
         liveL.setBounds (r.removeFromTop (14));
         r.removeFromTop (4);
         liveToggle.setBounds (r.removeFromTop (28).withWidth (520));
+        r.removeFromTop (4);
+        harmonyToggle.setBounds (r.removeFromTop (28).withWidth (600));
     }
     {
         auto r = area;
@@ -3375,6 +3472,13 @@ void SettingsPanel::resized()
         saveAi.setBounds (b.removeFromLeft (120));
         b.removeFromLeft (10);
         ollamaLink.setBounds (b.removeFromLeft (170));
+        r.removeFromTop (18);
+        descL.setBounds (r.removeFromTop (14));
+        r.removeFromTop (4);
+        claudeToggle.setBounds (r.removeFromTop (28).withWidth (600));
+        claudeCodeToggle.setBounds (r.removeFromTop (28).withWidth (600));
+        r.removeFromTop (4);
+        claudeCodeL.setBounds (r.removeFromTop (48).withWidth (600));
     }
     newsText.setBounds (tabs.getLocalBounds().withTrimmedTop (34).withPosition (0, 0).reduced (10));
     {
@@ -3487,9 +3591,24 @@ void RhythmAIEditor::resized()
     status.setBounds (top);
 
     // Fila 2: ajustes de la canción, descripción y Generar, en un panel.
-    globalsArea = r.removeFromTop (62).reduced (20, 0);
+    globalsArea = r.removeFromTop (98).reduced (20, 0);
     {
         auto g = globalsArea.reduced (14, 9);
+        // Segunda fila: emoción, variar estilo, energía, ideas y lo entendido de la descripción.
+        auto row2 = g.removeFromBottom (30);
+        g.removeFromBottom (6);
+        auto place = [&row2] (juce::Label& l, juce::Component& c, int labelW, int boxW)
+        {
+            l.setBounds (row2.removeFromLeft (labelW));
+            c.setBounds (row2.removeFromLeft (boxW).reduced (0, 1));
+            row2.removeFromLeft (12);
+        };
+        place (moodL, moodBox, 58, 150);
+        place (varyL, varyBox, 86, 100);
+        place (energyL, energyBox, 58, 128);
+        ideasButton.setBounds (row2.removeFromLeft (64).reduced (0, 1));
+        row2.removeFromLeft (10);
+        descChips.setBounds (row2);
         generateButton.setBounds (g.removeFromRight (124).withTrimmedTop (16));
         g.removeFromRight (12);
         placeField (g, styleL, styleBox, 150);
@@ -3925,3 +4044,207 @@ void RhythmAIEditor::paintOverChildren (juce::Graphics& g)
 }
 
 juce::AudioProcessorEditor* RhythmAIProcessor::createEditor() { return new RhythmAIEditor (*this); }
+
+// ============================================================================= Emoción e ideas
+
+void RhythmAIEditor::fillMoodBox (const juce::String& style, const juce::String& current)
+{
+    moodBox.clear (juce::dontSendNotification);
+    moodBox.addItem (U ("Según género"), 1);
+    moodBox.addItem (U ("Al azar (una por variación)"), 2);
+    const auto own = Mood::namesFor (style);
+    moodBox.addSectionHeading (U ("De ") + genreFor (style).name);
+    int id = 10;
+    for (auto& m : own) moodBox.addItem (m, id++);
+    juce::StringArray others;
+    for (auto& p : Mood::all()) if (! own.contains (p.name)) others.add (p.name);
+    if (! others.isEmpty())
+    {
+        moodBox.addSectionHeading (U ("Otras emociones"));
+        id = 100;
+        for (auto& m : others) moodBox.addItem (m, id++);
+    }
+    if (current.isEmpty()) moodBox.setSelectedId (1, juce::dontSendNotification);
+    else if (current == Mood::randomName()) moodBox.setSelectedId (2, juce::dontSendNotification);
+    else
+    {
+        bool found = false;
+        for (int i = 0; i < moodBox.getNumItems(); ++i)
+            if (moodBox.getItemText (i) == current) { moodBox.setSelectedItemIndex (i, juce::dontSendNotification); found = true; }
+        if (! found) moodBox.setSelectedId (1, juce::dontSendNotification);
+    }
+    // Ayuda de la emoción elegida al pasar el ratón.
+    if (auto* p = Mood::find (moodBox.getText())) moodBox.setTooltip (p->name + ": " + p->hint);
+    else moodBox.setTooltip (U ("Emoción de la canción"));
+    moodBox.onChange = [this] { if (auto* p = Mood::find (moodBox.getText())) moodBox.setTooltip (p->name + ": " + p->hint); };
+}
+
+void RhythmAIEditor::showIdeasMenu()
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader (U ("Ejemplos (sustituyen la descripción)"));
+    const auto examples = Description::examples();
+    for (int i = 0; i < examples.size(); ++i) menu.addItem (1 + i, examples[i]);
+    menu.addSeparator();
+    menu.addSectionHeader (U ("Palabras que entiendo (se añaden)"));
+    const auto groups = Description::vocabularyGroups();
+    std::vector<juce::String> words;
+    for (auto& g : groups)
+    {
+        juce::PopupMenu sub;
+        for (auto& w : g.second) { words.push_back (w); sub.addItem (1000 + (int) words.size() - 1, w); }
+        menu.addSubMenu (g.first, sub);
+    }
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&ideasButton),
+        [safe = juce::Component::SafePointer<RhythmAIEditor> (this), examples, words] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            auto& ed = safe->descriptionEditor;
+            if (r < 1000) ed.setText (examples[r - 1], true);
+            else if (r - 1000 < (int) words.size())
+            {
+                auto text = ed.getText().trimEnd();
+                if (text.isNotEmpty() && ! text.endsWithChar (',')) text << ",";
+                ed.setText ((text.isNotEmpty() ? text + " " : juce::String()) + words[(size_t) (r - 1000)], true);
+            }
+            ed.moveCaretToEnd();
+        });
+}
+
+// ============================================================================= Lo entendido de la descripción
+
+void DescriptionChips::update (const juce::String& text, bool ollama)
+{
+    currentText = text;
+    ollamaOn = ollama;
+    chips.clear();
+    const auto now = juce::Time::getMillisecondCounter();
+    if (lastClaudeCheck == 0 || now - lastClaudeCheck > 4000)
+    {
+        claudeOk = proc.sendDescriptionToClaude() && proc.claudeAvailable();
+        lastClaudeCheck = juce::jmax ((juce::uint32) 1, now);
+    }
+    for (auto& w : Description::suggestions (text, 4))
+    {
+        Chip c;
+        c.text = w;
+        c.suggestion = true;
+        c.tip = U ("Clic para completar con \"") + w + "\"";
+        chips.push_back (c);
+    }
+    SongSettings s = proc.settings;   // para saber qué está elegido a mano
+    s.description = text;
+    for (auto& in : Description::parse (text))
+    {
+        Chip c;
+        c.text = in.label;
+        c.key = in.key;
+        const bool off = proc.settings.descriptionOff.contains (in.key);
+        c.active = ! off && Description::isEffective (in, s);
+        c.tip = off ? U ("Quitado: clic para volver a usarlo.")
+                    : c.active ? U ("Entendido de \"") + in.words + U ("\". Clic para no usarlo.")
+                               : U ("No cambia nada: ya lo elegiste a mano (o ya está así). Clic para quitarlo.");
+        if (off) c.text = U ("✕ ") + c.text;
+        chips.push_back (c);
+    }
+    juce::StringArray who { U ("palabras clave") };
+    if (ollamaOn) who.add (U ("IA local"));
+    if (claudeOk) who.add ("Claude");
+    engines = text.trim().isEmpty() ? juce::String() : U ("Lo interpretan: ") + who.joinIntoString (" + ");
+    layoutChips();
+    repaint();
+}
+
+void DescriptionChips::layoutChips()
+{
+    const juce::Font f (juce::FontOptions (12.0f));
+    float x = 0.0f;
+    const float h = (float) juce::jmax (0, getHeight() - 6);
+    const float engineW = engines.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (f, engines) + 12.0f;
+    const float limit = (float) getWidth() - engineW;
+    hidden = 0;
+    for (auto& c : chips)
+    {
+        const float w = juce::GlyphArrangement::getStringWidth (f, c.text) + (c.suggestion ? 18.0f : 14.0f);
+        if (x + w > limit - 30.0f) { c.box = {}; ++hidden; continue; }
+        c.box = { x, 3.0f, w, h };
+        x += w + 6.0f;
+    }
+}
+
+int DescriptionChips::chipAt (juce::Point<float> p) const
+{
+    for (size_t i = 0; i < chips.size(); ++i)
+        if (! chips[i].box.isEmpty() && chips[i].box.contains (p)) return (int) i;
+    return -1;
+}
+
+void DescriptionChips::paint (juce::Graphics& g)
+{
+    g.setFont (juce::FontOptions (12.0f));
+    if (chips.empty())
+    {
+        g.setColour (Palette::faint);
+        g.drawText (currentText.trim().isEmpty() ? U ("Escribe qué buscas: lo entiendo con palabras clave aunque no haya IA.")
+                                                 : U ("No reconozco palabras clave (la IA local o Claude sí leen el texto entero). Pulsa Ideas."),
+                    getLocalBounds(), juce::Justification::centredLeft, true);
+    }
+    for (size_t i = 0; i < chips.size(); ++i)
+    {
+        const auto& c = chips[i];
+        if (c.box.isEmpty()) continue;
+        const bool hot = (int) i == hover;
+        if (c.suggestion)
+        {
+            g.setColour (hot ? Palette::line : Palette::panel);
+            g.fillRoundedRectangle (c.box, 6.0f);
+            g.setColour (Palette::accent.withAlpha (0.6f));
+            g.drawRoundedRectangle (c.box.reduced (0.5f), 6.0f, 1.0f);
+            g.setColour (Palette::accent);
+            g.drawText (c.text + U (" ↵"), c.box, juce::Justification::centred, false);
+            continue;
+        }
+        g.setColour (c.active ? Palette::accent.withAlpha (hot ? 0.32f : 0.2f) : Palette::cell);
+        g.fillRoundedRectangle (c.box, 6.0f);
+        g.setColour (c.active ? Palette::text : Palette::faint);
+        g.drawText (c.text, c.box, juce::Justification::centred, false);
+    }
+    auto r = getLocalBounds();
+    if (hidden > 0)
+    {
+        float x = 0.0f;
+        for (auto& c : chips) if (! c.box.isEmpty()) x = juce::jmax (x, c.box.getRight() + 6.0f);
+        g.setColour (Palette::dim);
+        g.drawText ("+" + juce::String (hidden), juce::Rectangle<float> (x, 0.0f, 30.0f, (float) getHeight()), juce::Justification::centredLeft, false);
+    }
+    if (engines.isNotEmpty())
+    {
+        g.setColour (claudeOk || ollamaOn ? Palette::dim : Palette::faint);
+        g.drawText (engines, r, juce::Justification::centredRight, false);
+    }
+}
+
+void DescriptionChips::mouseMove (const juce::MouseEvent& e)
+{
+    const int h = chipAt (e.position);
+    if (h != hover) { hover = h; repaint(); }
+    setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+void DescriptionChips::mouseDown (const juce::MouseEvent& e)
+{
+    const int i = chipAt (e.position);
+    if (i < 0) return;
+    const auto c = chips[(size_t) i];
+    if (c.suggestion) { if (onComplete) onComplete (c.text); return; }
+    auto& off = proc.settings.descriptionOff;
+    if (off.contains (c.key)) off.removeString (c.key);
+    else off.add (c.key);
+    if (onChanged) onChanged();
+}
+
+juce::String DescriptionChips::getTooltip()
+{
+    const int i = chipAt (getMouseXYRelative().toFloat());
+    return i >= 0 ? chips[(size_t) i].tip : juce::String();
+}

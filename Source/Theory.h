@@ -33,6 +33,8 @@ namespace Theory
     // "Am F C G" (también "Lam Fa Do Sol"). Vacío o inválido -> progresión vacía.
     Progression parse (const juce::String& text, int bars);
     Progression automatic (const Key& key, int bars, juce::Random& rng);
+    // Progresión a partir de grados de la escala (0 = I/i ... 6 = VII), repartida en los compases.
+    Progression fromDegrees (const Key& key, std::vector<int> degrees, int bars);
     juce::String toText (const Progression&);
     const Chord& chordAt (const Progression&, int step);
 

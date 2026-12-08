@@ -735,6 +735,17 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         out->setProperty ("aviso", U ("Un plugin no puede crear canales, efectos ni automatizaciones en FL: de aquí se usan el tempo y las notas "
                                       "(variaciones_de_melodia con archivo, patron y canal)."));
     }
+    else if (action == "peticion_pendiente")
+    {
+        const auto r = takeClaudeRequest();
+        if (r.isObject())
+        {
+            out->setProperty ("peticion", r);
+            statusText = U ("Claude está atendiendo tu descripción...");
+            sendChangeMessage();
+        }
+        else out->setProperty ("peticion", U ("No hay ninguna petición pendiente."));
+    }
     else
     {
         ok = false;

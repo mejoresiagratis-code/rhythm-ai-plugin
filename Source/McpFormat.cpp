@@ -1,5 +1,6 @@
 #include "McpFormat.h"
 #include "Rhythm.h"
+#include "Mood.h"
 #include <algorithm>
 
 namespace McpFormat
@@ -128,6 +129,38 @@ juce::StringArray applySettings (SongSettings& s, const juce::var& v, juce::Stri
     }
     if (v.hasProperty ("descripcion")) { s.description = v["descripcion"].toString().trim(); changed.add (U ("descripción")); }
     if (v.hasProperty ("variaciones")) { s.variations = juce::jlimit (1, 8, (int) v["variaciones"]); changed.add (juce::String (s.variations) + " variaciones"); }
+    if (v.hasProperty ("emocion"))
+    {
+        const auto m = v["emocion"].toString().trim();
+        if (m.isEmpty() || plain (m) == plain (U ("Según género"))) { s.mood = {}; changed.add (U ("emoción según género")); }
+        else if (plain (m) == plain (Mood::randomName())) { s.mood = Mood::randomName(); changed.add (U ("emoción al azar")); }
+        else if (auto* p = Mood::find (m)) { s.mood = p->name; changed.add (U ("emoción ") + p->name); }
+        else
+        {
+            juce::String found;
+            for (auto& mp : Mood::all()) if (plain (mp.name) == plain (m)) found = mp.name;
+            if (found.isNotEmpty()) { s.mood = found; changed.add (U ("emoción ") + found); }
+            else errors.add (U ("emoción desconocida: ") + m);
+        }
+    }
+    auto indexIn = [] (const juce::var& value, const juce::StringArray& names)
+    {
+        if (value.isInt() || value.isDouble()) return juce::isPositiveAndBelow ((int) value, names.size()) ? (int) value : -1;
+        for (int i = 0; i < names.size(); ++i) if (plain (names[i]) == plain (value.toString())) return i;
+        return -1;
+    };
+    if (v.hasProperty ("variar_estilo"))
+    {
+        const int i = indexIn (v["variar_estilo"], Mood::varyNames());
+        if (i >= 0) { s.vary = i; changed.add (U ("variar estilo: ") + Mood::varyNames()[i]); }
+        else errors.add (U ("variar_estilo: No, Un poco o Mucho (o 0-2)"));
+    }
+    if (v.hasProperty ("energia"))
+    {
+        const int i = indexIn (v["energia"], Mood::energyNames());
+        if (i >= 0) { s.energy = i; changed.add (U ("energía: ") + Mood::energyNames()[i]); }
+        else errors.add (U ("energia: Según emoción, Baja, Media, Alta o Máxima (o 0-4)"));
+    }
 
     if (auto* obj = v["instrumentos"].getDynamicObject())
         for (auto& p : obj->getProperties())
@@ -257,6 +290,9 @@ juce::var settingsToVar (const SongSettings& s)
     o->setProperty ("acordes", s.chordsText);
     o->setProperty ("descripcion", s.description);
     o->setProperty ("variaciones", s.variations);
+    o->setProperty ("emocion", s.mood.isEmpty() ? U ("Según género") : s.mood);
+    o->setProperty ("variar_estilo", Mood::varyNames()[juce::jlimit (0, 2, s.vary)]);
+    o->setProperty ("energia", Mood::energyNames()[juce::jlimit (0, 4, s.energy)]);
     auto* inst = new juce::DynamicObject();
     for (auto& info : allInstruments())
         if (info.type != Instrument::Drums) inst->setProperty (info.id, s.instruments[(size_t) info.type].enabled);
@@ -312,6 +348,11 @@ juce::var vocabulary()
     o->setProperty ("generos", availableStyles());
     o->setProperty ("tonicas", Theory::rootNames());
     o->setProperty ("escalas", Theory::scaleNames());
+    juce::StringArray moods { U ("Según género"), Mood::randomName() };
+    moods.addArray (Mood::namesFor (U ("Libre")));
+    o->setProperty ("emociones", moods);
+    o->setProperty ("variar_estilo", Mood::varyNames());
+    o->setProperty ("energia", Mood::energyNames());
     juce::StringArray inst, pieces;
     for (auto& info : allInstruments()) if (info.type != Instrument::Drums) inst.add (juce::String (info.id) + " (" + juce::String (info.low) + "-" + juce::String (info.high) + ")");
     for (auto& p : DrumMap::all()) pieces.add (juce::String (p.id) + " (" + juce::String (p.note) + ")");

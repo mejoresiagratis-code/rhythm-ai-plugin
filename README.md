@@ -128,6 +128,9 @@ Herramientas:
 - **presets:** guardar, cargar, listar o borrar presets de configuración (`Documentos\Rhythm AI\Presets\*.rhythmai`: ajustes, pistas y sonidos, con el preset de cada VST3).
 - **instancias:** los Rhythm AI abiertos y su nombre.
 
+### Presets de configuración (botón Presets)
+**Presets > Guardar la configuración como preset...** guarda género, tempo, tonalidad, acordes, pistas activas, todas sus opciones y el sonido de cada pista (samples y VST3 con su preset) en `Documentos\Rhythm AI\Presets\<nombre>.rhythmai`. En otro proyecto, elige el preset en el mismo menú (o arrastra el `.rhythmai` al plugin) y pulsa **Generar**. No guarda las variaciones (esas van con el proyecto de FL). Claude también puede guardarlos y cargarlos (herramienta `presets`).
+
 ### Cambios al momento
 Con variaciones ya generadas, al cambiar una opción de una pista (densidad, octava, desplegables, "Más"...) o al activar o apagar una pista, se rehace **solo esa pista** en todas las variaciones, con la misma semilla: lo demás no cambia y **Deshacer** lo devuelve. En percusión, tocar una pieza rehace solo esa pieza. Las pistas **Fijadas** no cambian. Para cambios globales (género, tonalidad, compases) pulsa **Generar**. Se desactiva en Ajustes > General. Solo funciona con variaciones del motor de reglas (no con las de Ollama, Claude o Tu melodía).
 

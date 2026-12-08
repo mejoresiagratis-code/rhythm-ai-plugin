@@ -1996,9 +1996,12 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         proc.generate (engineBox.getSelectedId() == 1);
         refresh();
     };
-    for (auto* b : { &settingsButton, &newButton, &melodyButton })
+    for (auto* b : { &settingsButton, &newButton, &melodyButton, &presetButton })
         b->setColour (juce::TextButton::buttonColourId, Palette::panel);
     settingsButton.onClick = [this] { showSettings(); };
+    presetButton.setTooltip (U ("Guarda o carga tu configuración (género, pistas, opciones y sonidos, con el preset de cada VST3) para usarla en otro proyecto."));
+    presetButton.onClick = [this] { showPresetMenu(); };
+    addAndMakeVisible (presetButton);
     newButton.setTooltip (U ("Empieza de cero: ajustes, variaciones, samples y melodía como recién instalado."));
     newButton.onClick = [this]
     {
@@ -2081,6 +2084,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelp (generateButton, U ("Crear las variaciones"), U ("Usa los ajustes de arriba y las pistas activas. Las pistas con Fijar se conservan."));
     setHelp (engineBox, U ("Quién genera"), U ("IA local: gratis en tu PC con Ollama, más variada. Reglas: instantáneo y sin instalar nada."));
     setHelp (settingsButton, U ("Ajustes"), U ("Modelo de Ollama y cuándo suena el plugin (solo con Escuchar o también con el play de FL)."));
+    setHelpOnly (presetButton, presetButton.getTooltip() + U (" También puedes arrastrar un .rhythmai al plugin."));
     setHelpOnly (newButton, U ("Empieza de cero. Útil si FL abre el plugin con la configuración de otro proyecto."));
     setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
@@ -2391,11 +2395,102 @@ void RhythmAIEditor::showSettings()
     o.launchAsync();
 }
 
+// ----------------------------------------------------------------------------- Presets
+
+void RhythmAIEditor::showPresetMenu()
+{
+    const auto files = proc.listPresets();
+    juce::PopupMenu m;
+    m.addSectionHeader (U ("Presets de configuración"));
+    m.addItem (1, U ("Guardar la configuración como preset..."));
+    if (! files.isEmpty())
+    {
+        m.addSeparator();
+        for (int i = 0; i < files.size(); ++i) m.addItem (100 + i, files[i].getFileNameWithoutExtension());
+    }
+    m.addSeparator();
+    m.addItem (2, U ("Cargar desde un archivo..."));
+    m.addItem (3, U ("Abrir la carpeta de presets"));
+    if (! files.isEmpty())
+    {
+        juce::PopupMenu del;
+        for (int i = 0; i < files.size(); ++i) del.addItem (500 + i, files[i].getFileNameWithoutExtension());
+        m.addSubMenu (U ("Borrar (a la papelera)"), del);
+    }
+    auto safe = juce::Component::SafePointer<RhythmAIEditor> (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton),
+                     [safe, files] (int r) { if (safe != nullptr && r > 0) safe->presetChosen (r, files); });
+}
+
+void RhythmAIEditor::loadPresetFile (const juce::File& f)
+{
+    juce::String err;
+    if (! proc.loadPreset (f, err)) proc.statusText = U ("No se pudo cargar el preset: ") + err;
+    else proc.statusText += U (". Pulsa Generar para crear variaciones con él.");
+    refresh();
+}
+
+void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
+{
+    if (r == 1)
+    {
+        readGlobals();
+        auto* w = new juce::AlertWindow (U ("Guardar preset"),
+                                         U ("Nombre del preset. Guarda género, tempo, tonalidad, pistas, opciones y sonidos (samples y VST3 con su preset)."),
+                                         juce::MessageBoxIconType::NoIcon, this);
+        w->addTextEditor ("nombre", proc.settings.style + " " + juce::String (juce::roundToInt (proc.settings.bpm)));
+        w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        auto safe = juce::Component::SafePointer<RhythmAIEditor> (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int res)
+        {
+            if (res != 1 || safe == nullptr) return;
+            const auto name = w->getTextEditorContents ("nombre");
+            juce::File written;
+            juce::String err;
+            const bool existed = RhythmAIProcessor::presetFolder().getChildFile (juce::File::createLegalFileName (name.trim()) + ".rhythmai").existsAsFile();
+            if (! safe->proc.savePreset (name, written, err)) safe->proc.statusText = U ("No se pudo guardar el preset: ") + err;
+            else if (existed) safe->proc.statusText += U (" (sustituye al anterior)");
+            safe->refresh();
+        }), true);
+        return;
+    }
+    if (r == 2)
+    {
+        chooser = std::make_unique<juce::FileChooser> (U ("Cargar preset de Rhythm AI"), RhythmAIProcessor::presetFolder(), "*.rhythmai");
+        auto safe = juce::Component::SafePointer<RhythmAIEditor> (this);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [safe] (const juce::FileChooser& fc)
+                              {
+                                  if (safe != nullptr && fc.getResult().existsAsFile()) safe->loadPresetFile (fc.getResult());
+                              });
+        return;
+    }
+    if (r == 3)
+    {
+        RhythmAIProcessor::presetFolder().createDirectory();
+        RhythmAIProcessor::presetFolder().startAsProcess();
+        return;
+    }
+    if (r >= 500 && r - 500 < files.size())
+    {
+        const auto f = files[r - 500];
+        proc.statusText = f.moveToTrash() ? U ("Preset a la papelera: ") + f.getFileNameWithoutExtension()
+                                          : U ("No se pudo borrar ") + f.getFileName();
+        refresh();
+        return;
+    }
+    if (r >= 100 && r - 100 < files.size()) loadPresetFile (files[r - 100]);
+}
+
 // ----------------------------------------------------------------------------- Ajustes
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.24 · 8 dic 2026\n"
+    return U ("v1.0.25 · 8 dic 2026\n"
+              "• Botón Presets: guarda tu configuración (género, tempo, tonalidad, pistas, opciones y sonidos, con el preset de cada VST3) y cárgala en otro proyecto.\n"
+              "• Los presets son archivos .rhythmai en Documentos\\Rhythm AI\\Presets: puedes arrastrar uno al plugin, copiarlo a otro PC o borrarlo desde el menú.\n\n"
+              "v1.0.24 · 8 dic 2026\n"
               "• Cambios al momento: al tocar una opción de una pista (densidad, octava, movimiento, \"Más\"...) o al activarla, se rehace solo esa pista en todas las variaciones, con la misma semilla. Lo demás no cambia y Deshacer lo devuelve.\n"
               "• En percusión, tocar una pieza (p. ej. el kick) rehace solo esa pieza.\n"
               "• Se puede desactivar en Ajustes > General. Con variaciones de la IA, de Claude o de tu melodía hay que pulsar Generar.\n\n"
@@ -2691,6 +2786,8 @@ void RhythmAIEditor::resized()
     engineBox.setBounds (top.removeFromRight (170));
     top.removeFromRight (6);
     melodyButton.setBounds (top.removeFromRight (130));
+    top.removeFromRight (6);
+    presetButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (6);
     newButton.setBounds (top.removeFromRight (74));
     top.removeFromRight (12);
@@ -3071,7 +3168,7 @@ void RhythmAIEditor::loadMelody()
 bool RhythmAIEditor::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
-        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi")) return true;
+        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi") || f.endsWithIgnoreCase (".rhythmai")) return true;
     return false;
 }
 
@@ -3079,6 +3176,8 @@ void RhythmAIEditor::filesDropped (const juce::StringArray& files, int, int)
 {
     fileHover = false;
     repaint();
+    for (auto& f : files)
+        if (f.endsWithIgnoreCase (".rhythmai")) { loadPresetFile (juce::File (f)); return; }
     for (auto& f : files)
         if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi"))
         {

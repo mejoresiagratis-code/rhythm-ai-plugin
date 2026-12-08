@@ -474,6 +474,9 @@ private:
     void refresh();
     void refreshLiveButtons();
     void showSettings();
+    void showPresetMenu();
+    void presetChosen (int result, const juce::Array<juce::File>& files);
+    void loadPresetFile (const juce::File&);
     void saveAll();
 
     RhythmAIProcessor& proc;
@@ -486,7 +489,8 @@ private:
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton, newButton { "Nuevo" };
+                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton, newButton { "Nuevo" },
+                     presetButton { "Presets" };
 
     juce::Label densityL, swingL;
     juce::OwnedArray<juce::TextButton> densityButtons;

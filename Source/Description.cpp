@@ -1,6 +1,7 @@
 #include "Description.h"
 #include "Rhythm.h"
 #include "Mood.h"
+#include "Arrange.h"
 
 namespace Description
 {
@@ -310,6 +311,24 @@ namespace
                     c.add (i);
                 }
         }
+        // --- Parte de la canción ("intro", "drop", "tema entero"...). "build-up" y "break" ya son de la caja y del ritmo.
+        {
+            struct PartWords { std::initializer_list<const char*> words; int part; };
+            static const PartWords partWords[] = {
+                { { "tema entero", "tema completo", "cancion entera", "cancion completa" }, Arrange::Song },
+                { { "intro" }, Arrange::Intro }, { { "outro" }, Arrange::Outro }, { { "drop" }, Arrange::Drop },
+                { { "breakdown" }, Arrange::Break },
+            };
+            for (auto& pw : partWords)
+                if (c.take (pw.words, m))
+                {
+                    bool already = false;
+                    for (auto& o : out) already |= o.kind == Kind::Part;
+                    if (already) continue;   // solo manda la primera parte
+                    Intent i; i.kind = Kind::Part; i.value = pw.part; i.words = m; i.key = "parte";
+                    i.label = U ("Parte: ") + Arrange::name (pw.part); c.add (i);
+                }
+        }
         if (c.take ({ "energico", "energica", "potencia maxima", "a tope" }, m))
         {
             Intent i; i.kind = Kind::Energy; i.value = 4; i.words = m; i.key = "energia"; i.label = U ("Energía máxima"); c.add (i);
@@ -336,7 +355,7 @@ namespace
                 {
                     const int want = wordNumber (t);
                     int bars = 1;
-                    for (int b : { 1, 2, 4, 8 }) if (b <= want) bars = b;
+                    for (int b : { 1, 2, 4, 8, 16, 32 }) if (b <= want) bars = b;
                     Intent in; in.kind = Kind::Bars; in.number = bars; in.words = t + " " + tokens[i + 1]; in.key = "compases";
                     in.label = juce::String (bars) + (bars == 1 ? U (" compás") : U (" compases")); c.add (in);
                 }
@@ -656,14 +675,20 @@ namespace
                 return true;
             case Kind::Swing:
             {
-                auto& d = s.instruments[(size_t) Instrument::Drums];
-                if (d.optionB == in.value) return false;
-                if (! dry) d.optionB = in.value;
+                // 0 sin swing, 1 ligero (el del género + 8 %), 2 marcado (el del género + 18 %).
+                const float g = genreSwing (s.style);
+                const int want = in.value == 0 ? 0 : nearestSwing (in.value == 1 ? juce::jmax (0.08f, g + 0.08f) : juce::jmax (0.16f, g + 0.18f));
+                if (s.swing == want) return false;
+                if (! dry) s.swing = want;
                 return true;
             }
             case Kind::Tempo:
                 if (std::abs (s.bpm - in.number) < 0.5) return false;
                 if (! dry) s.bpm = in.number;
+                return true;
+            case Kind::Part:
+                if (s.part == in.value) return false;
+                if (! dry) s.part = in.value;
                 return true;
             case Kind::Bars:
                 if (s.bars == (int) in.number) return false;
@@ -783,7 +808,7 @@ juce::StringArray vocabulary()
                   "cinquillo", "breakbeat", "medio tiempo", "doble tiempo", "shuffle", "hemiola", "polirritmo", "síncopa",
                   "anticipado", "tresillos", "semicorcheas", "corcheas", "negras", "fusas", "puntillo", "fuerte", "suave",
                   "creciente", "decreciente", "acentos", "humano", "muy humano", "robótico", "repetitivo", "variado", "denso",
-                  "muy denso", "minimal", "swing", "mucho swing", "sin swing", "enérgico", "frigia", "dórica", "menor armónica",
+                  "muy denso", "minimal", "swing", "mucho swing", "sin swing", "intro", "drop", "breakdown", "outro", "tema entero", "enérgico", "frigia", "dórica", "menor armónica",
                   "sin bajo", "con pad", "con hoovers", "150 bpm", "8 compases", "en la menor" }));
     return v;
 }
@@ -829,7 +854,8 @@ std::vector<std::pair<juce::String, juce::StringArray>> vocabularyGroups()
                              "mucho swing", "sin swing" }) },
         { "Todo", utf8List ({ "denso", "muy denso", "minimal", "fuerte", "suave", "creciente", "decreciente", "acentos", "humano", "muy humano",
                     "robótico", "repetitivo", "variado", "enérgico" }) },
-        { "Ajustes", utf8List ({ "150 bpm", "8 compases", "en la menor", "en fa# menor", "frigia", "dórica", "menor armónica", "sin pad",
+        { "Parte", utf8List ({ "intro", "drop", "breakdown", "outro", "tema entero" }) },
+        { "Ajustes", utf8List ({ "150 bpm", "8 compases", "16 compases", "en la menor", "en fa# menor", "frigia", "dórica", "menor armónica", "sin pad",
                        "con hoovers", "sin bajo" }) },
     };
 }

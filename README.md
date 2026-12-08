@@ -39,16 +39,16 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 ## 3. Usarlo en FL Studio
 
 1. Añade **Rhythm AI** al Channel Rack como instrumento.
-2. Barra de arriba: **género** (o escribe el tuyo), tempo (50 a 300 BPM), compases, tónica, escala, variaciones, acordes (vacío = automático, o `Am F C G` / `Lam Fa Do Sol`) y una descripción opcional. Al elegir un género se proponen su tempo y su escala típicos.
-   Segunda fila: **Emoción** (las del género, "Al azar" o "Según género"), **Variar estilo** (No / Un poco / Mucho), **Energía**, **Ideas** y lo que el plugin entendió de la descripción (ver "Emoción, variar estilo y descripción").
+2. Barra de arriba: **género** (o escribe el tuyo), tempo (50 a 300 BPM), compases (1, 2, 4, 8, 16 o 32), tónica, escala, variaciones, acordes (vacío = automático, o `Am F C G` / `Lam Fa Do Sol`) y una descripción opcional. Al elegir un género se proponen su tempo y su escala típicos.
+   Segunda fila: **Parte** (Intro, Build-up, Drop, Break, Groove, Outro o Tema entero; ver "Partes de la canción"), **Emoción** (las del género, "Al azar" o "Según género"), **Variar estilo** (No / Un poco / Mucho), **Ideas** y lo que el plugin entendió de la descripción (ver "Emoción, variar estilo y descripción").
 3. **Pistas** (columna izquierda): interruptor para activar o apagar cada una. Al pulsar una se abre en la rejilla y su barra de opciones aparece encima:
-   - **Percusión:** cada elemento (kick, snare, clap, hat, open hat, hit/perc, shaker, tom, cymbal) es una pista propia con densidad, patrón (del género, simple o complejo), nota en FL, sample, **Más** y **Fijar**. **Kit completo** muestra todas juntas, con el swing y los redobles del kit.
-   - **Melódicos:** bajo, acordes, pad, lead, pluck y synth, con densidad, octava, dos opciones propias, sample, un interruptor, **Más** y **Fijar**. Las opciones en **Según género** hacen lo típico del género (bajo a contratiempo en house, rodante en techno, 808 largo en trap...).
+   - **Percusión:** cada elemento (kick, snare, clap, hat, open hat, hit/perc, shaker, tom, cymbal) es una pista propia con densidad, patrón (del género, simple o complejo; en el kick también cuatro al suelo, roto, medio tiempo, doble bombo o galope), nota en FL, sample, **Más** y **Fijar**. **Kit completo** muestra todas juntas, con la densidad del kit al momento y su sonido.
+   - **Melódicos:** bajo, acordes, pad, lead, pluck y synth, con densidad (se aplica al momento), octava, dos opciones propias (en acordes el Voicing incluye power chord, sus2, sus4...; en synth el Rol incluye hoover, acid...), sonido, **Más**, **Mono** y **Fijar**. Las opciones en **Según género** hacen lo típico del género (bajo a contratiempo en house, rodante en techno, 808 largo en trap...).
    - **Subgéneros de techno:** Hard techno (150 BPM, bajo rumble: tres golpes de la tónica tras cada kick), Melodic techno (123, bajo arpegiado sobre los acordes), Progressive techno (127, bajo hipnótico a contratiempo en pedal) y Acid techno (135, bajo 303). Cada uno trae su batería, su tempo y sus opciones por defecto; los movimientos de bajo también se pueden elegir a mano en cualquier género.
    - **Variaciones:** la 1 es el patrón base y cada una de las demás añade una idea (relleno al final de frase, síncopas, corte al final, pregunta y respuesta, acentos y fantasmas, redoble), así que nunca salen iguales aunque el estilo sea muy fijo. La tarjeta dice cuál lleva.
    - **FX:** el **Riser**, una nota larga que sube hacia el siguiente "1". Sale al final de frases de 4 u 8 compases (en loops de 1-2 compases solo si eliges su duración). Opciones: duración, dónde termina, nota en FL y sample. Va siempre en su propio .mid, fuera del kit.
    - **Fijar** conserva esa pista al regenerar el resto.
-   - **Ojo (ver varias a la vez):** junto al interruptor de cada pista activa hay un ojo. Al encenderlo, esa pista se añade a la vista: su panel de opciones se apila debajo de los otros y su rejilla aparece debajo de las demás, con el mismo zoom en el tiempo. Pulsar el **nombre** de una pista vuelve a dejarla sola. **× ocultar** en un panel apaga su ojo. La pista **activa** (resaltada) es la que usan la barra de densidad y swing, Solo y *Arrastra ... a FL*; un clic en su panel o en su rejilla la cambia.
+   - **Ver de fondo:** encima de la rejilla, una etiqueta por cada otra pista activa (Kick, Acordes...). Al pulsarla, sus notas se ven en transparente detrás de la pista que editas, solo para mirar (no se editan). Pulsa el **nombre** de una pista en la lista para editarla; la **M** la silencia al escuchar.
 4. Pulsa **Generar**. La primera variación con IA tarda más mientras se carga el modelo.
 5. Elige una **tarjeta de variación** (están debajo de la rejilla; la miniatura enseña dónde caen las notas. Con **Fijada abajo** se ven siempre; sin fijar se pliegan en una barra que se abre con un clic y se cierra al elegir una) y pulsa **Escuchar** (o la barra espaciadora). El play de FL **no** hace sonar el plugin, para que no se duplique con los .mid que ya arrastraste a sus canales. Si quieres que suene también con el play de FL: **Ajustes** > *Cuándo suena el plugin*.
 6. Arrastra el bloque **Arrastra ... a FL** al canal que quieras.
@@ -121,7 +121,7 @@ Saca el tempo y el primer tiempo solo (prefiere el tempo más cercano al del plu
 
 - **Emoción**: cada género tiene las suyas (p. ej. Gabber 90s: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; Techno: Hipnótico, Oscuro, Industrial, Eufórico, Melancólico, Psicodélico). Cambia la progresión automática, el movimiento del bajo, el estilo y el contorno del lead, la dinámica, el humanizado y la densidad, solo en las opciones que siguen en "Según género". **Al azar** pone una emoción distinta en cada variación (sale en el nombre de la tarjeta).
 - **Variar estilo**: *Un poco* sortea, entre los valores que encajan en el género, el movimiento del bajo, el estilo del lead, el ritmo de los acordes, el patrón del pluck y el rol del synth. *Mucho* sortea además contorno, intervalos y forma del lead, frase, a veces una agrupación (galope, 3+3+2...) y extras de **Más** que el género deja libres. Lo elegido a mano en una pista queda fijo. La tarjeta dice qué salió.
-- **Energía**: según la emoción, baja, media, alta o máxima (más o menos notas y fuerza; las pistas fijadas no cambian).
+- **Energía**: la ponen la Parte y la emoción (y la descripción si la pide, p. ej. "a tope"); las pistas fijadas no cambian.
 - **Pista fijada manda**: al generar con una pista melódica fijada (p. ej. tu lead de Tu melodía), su tonalidad y sus acordes pasan a Tónica, Escala, Acordes y Compases, y las demás pistas no ponen ninguna nota a semitono de la suya mientras suena; las melodías bajan un poco donde suena la frase fijada. Si todas sus notas caben en tu escala (p. ej. frigia), se respeta tu escala. Se apaga en Ajustes > General.
 - **Descripción**: funciona siempre, sin IA. Entiende palabras clave en español (y algunas en inglés): emociones, *bajo rodante*, *rumble*, *808*, *glide*, *acid*, *lead en galope*, *descendente*, *pregunta y respuesta*, *3+3+2*, *tresillos*, *dembow*, *cuatro al suelo*, *build-up*, *fantasmas*, *denso/minimal*, *swing*, *150 bpm*, *en fa menor*, *frigia*, *8 compases*, *sin pad*, *con hoovers*... Debajo enseña lo que entendió; clic en una etiqueta para quitarla (gris = no cambia nada porque ya lo elegiste a mano). Mientras escribes salen sugerencias (clic para completar) y **Ideas** trae ejemplos y todas las palabras por grupos. Tempo, tonalidad, compases y pistas encendidas o apagadas pasan a los ajustes al pulsar Generar; lo demás solo se aplica donde la opción está en "Según género".
 - Con **IA local** activa, Ollama lee además el texto entero (y la emoción). Si Ollama no responde, el plugin lo dice y aplica la descripción con palabras clave.
@@ -193,12 +193,25 @@ Solo **una pista** puede ir a un canal de FL a la vez: FL da un único puerto de
 ### Originalidad
 Los tests generan miles de frases (todos los géneros, 3 proyectos distintos y todos los melódicos) y las comparan, sin importar el tono, con tus MIDIs de referencia (`RHYTHMAI_PRESETS=carpeta`) y entre proyectos. No se cuentan como copia la misma nota repetida, las octavas ni los cambios a ritmo de acorde.
 
-### Ajustes en vivo (densidad y swing)
-Encima de la rejilla, sin volver a generar:
-- **Densidad:** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pista elegida; si es una pieza (Kick, Hat...) cambia solo esa pieza. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.
-- **Swing en vivo:** Original, Recto, 8 %, 16 %, 25 %, 33 % o 50 % para toda la variación.
+### Ajustes al momento (densidad y swing)
+Sin volver a generar:
+- **Densidad** (panel de la pista): rehace la pista con más o menos notas. En variaciones de la IA, Claude o Tu melodía quita notas débiles o añade golpes sin tocar el resto. **Kit completo** tiene su densidad del kit (Muy ligera a Muy densa).
+- **Swing** (encima de la rejilla): Según género (el del género: hip hop y lo-fi con swing, techno, house y hardcore rectos), Recto, 8 %, 16 %, 25 %, 33 % o 50 % para todas las pistas. Se usa también al generar.
 
-Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve a lo generado. Cada variación recuerda sus ajustes.
+Se oye al momento, y lo que arrastras a FL ya lleva el cambio.
+
+### Partes de la canción
+**Parte** decide para qué es lo que generas. Solo apaga pistas (nunca enciende las que no elegiste), cambia la energía y pone los redobles; lo que eliges a mano y las pistas fijadas se respetan.
+- **Intro:** energía baja, sin lead, pluck ni synth; bajo, acordes y percusión de adorno entran a mitad.
+- **Build-up:** energía que sube, redoble de caja en los 2 últimos compases, riser hasta el final y el último tiempo casi en silencio.
+- **Drop:** energía máxima, sin redobles; el pad y el riser se guardan para el break y el build-up.
+- **Break:** sin batería (queda el crash) ni bajo, energía baja.
+- **Groove:** el loop para repetir, sin redobles al final.
+- **Outro:** las melodías salen a mitad, el bajo y la percusión de adorno a 3/4.
+- **Tema entero:** intro, build-up, drop, break, build-up, drop y outro seguidos, con la misma tonalidad, acordes y emoción, en un solo .mid por pista. Cada sección dura los compases elegidos (de 4 a 16): 24, 48 o 96 compases en total.
+
+### Más (Ritmo, Expresión, Propio)
+**Más** abre debajo del panel tres pestañas: **Ritmo** (figura, puntillo, tresillos, agrupación, posición, redobles), **Expresión** (acentos, dinámica, notas fantasma, humanizar, frase) y **Propio** de la pista. Nada sale dos veces: la Forma del lead es la Frase de Expresión, en el bajo "Relación con el kick" junta Seguir kick y Evitar el kick, y el voicing de los acordes, el rol del synth y el patrón del kick están arriba. Se aplica al momento.
 
 ## Estructura del código
 
@@ -211,6 +224,7 @@ Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve
 | `Source/Generator.*` | Ajustes y motor de reglas (plantillas por estilo y generadores por instrumento) |
 | `Source/Melody.*` | Tu melodía: carga de .mid, grabación, análisis de tonalidad y acordes, variaciones |
 | `Source/Mood.*` | Emociones por género, energía y "Variar estilo" (Mood::resolve, con la semilla de cada variación) |
+| `Source/Arrange.*` | Partes de la canción (intro, build-up, drop, break, groove, outro) y plan del tema entero, fuera de la interfaz |
 | `Source/Description.*` | Descripción con palabras clave: lo que entiende, etiquetas, sugerencias e ideas |
 | `Source/ClaudeBridge.*` | Petición pendiente para Claude y Claude Code sin ventana |
 | `Source/McpFormat.*` | Formato JSON de las órdenes y variaciones de Claude |

@@ -792,7 +792,12 @@ namespace
         }
         else if (id == "open_hat")
         {
-            if (x (0) == 2) everyBar ({ 12, 36, 60, 84 }, vel);
+            // A contratiempo puesto por el género (familia hardcore): la densidad de la pieza también se nota.
+            const bool byGenre = c.s.pieces[(size_t) piece].extra[0] == 0;
+            const float density = c.s.pieces[(size_t) piece].density;
+            if (x (0) == 2 && byGenre && density < 0.3f) everyBar ({ 36, 84 }, vel);
+            else if (x (0) == 2 && byGenre && density > 0.7f) everyBar ({ 12, 36, 60, 84, 90 }, vel);
+            else if (x (0) == 2) everyBar ({ 12, 36, 60, 84 }, vel);
             if (x (0) == 3) everyBar ({ 84 }, vel);
         }
         else if (id == "tom")
@@ -807,7 +812,9 @@ namespace
         else if (id == "cymbal")
         {
             const int every[] = { 0, 0, 1, 2, 4, 8 };
-            const int e = every[juce::jlimit (0, 5, x (0))];
+            int e = every[juce::jlimit (0, 5, x (0))];
+            // Crash puesto por el género: con mucha densidad, el doble de seguido.
+            if (e > 1 && c.s.pieces[(size_t) piece].extra[0] == 0 && c.s.pieces[(size_t) piece].density > 0.7f) e /= 2;
             if (e > 0)
             {
                 notes.clear();
@@ -933,7 +940,14 @@ namespace
         if (x (2) >= 2)
             for (auto& n : notes) extra.push_back ({ n.step, n.length, Theory::fitRange (n.pitch + (x (2) == 2 ? 12 : -12), lo - 12, hi + 12), juce::jmax (30, n.velocity - 15) });
         if (x (1) == 2)
-            extra.push_back ({ 0, c.total, Theory::fitRange (lo + ((c.s.key.root - lo) % 12 + 12) % 12, lo - 12, hi), 70 });
+        {
+            // Nota pedal: la tónica una octava por debajo de los acordes (en su octava chocaba con la nota del acorde
+            // y se perdía al quitar las repetidas). Si la capa de octava abajo ya la ocupa, otra octava más grave.
+            int pedal = lo - 12 + ((c.s.key.root - lo) % 12 + 12) % 12;
+            for (auto& n : extra) if (n.step == 0 && n.pitch == pedal) pedal -= 12;
+            for (auto& n : notes) if (n.step == 0 && n.pitch == pedal) pedal -= 12;
+            extra.push_back ({ 0, c.total, juce::jmax (12, pedal), 70 });
+        }
         notes.insert (notes.end(), extra.begin(), extra.end());
     }
 
@@ -1057,7 +1071,11 @@ namespace
         {
             // 0 sostenido, 1 = 3+3+2 por medio compás, 2 = 3+3+3+3+2+2 por compás (los riffs de hoover de gabber).
             static const int cells[3][6] = { { 0, 0, 0, 0, 0, 0 }, { 3, 3, 2, 0, 0, 0 }, { 3, 3, 3, 3, 2, 2 } };
-            const int kind = c.rng.nextInt (3);
+            int kind = c.rng.nextInt (3);
+            // La densidad manda en el ritmo del hoover: poca = sostenido; mucha = el 3+3+3+3+2+2 de cada compás.
+            const float density = c.s.instruments[(size_t) Instrument::Synth].density;
+            if (density < 0.3f) kind = 0;
+            else if (density > 0.7f) kind = 2;
             notes.clear();
             for (auto& ch : c.prog)
             {

@@ -1,4 +1,6 @@
 #include "OllamaGenerator.h"
+#include "Tweaks.h"
+#include "Arrange.h"
 #include "Mood.h"
 #include "Rhythm.h"
 
@@ -79,7 +81,8 @@ namespace
                                + U ("%, patrón ") + U (patterns[juce::jlimit (0, 2, s.pieces[i].pattern)])
                                + (changes.isNotEmpty() ? "; " + changes : juce::String()) + ")");
                 }
-            d << parts.joinIntoString (", ") << ". Swing: " << info.optionB[cfg.optionB]
+            d << parts.joinIntoString (", ") << ". Swing: "
+              << (s.swing < 0 ? U ("el del género") : LiveTweaks::swingLabels()[s.swing + 1])
               << ". Redobles al final: " << (cfg.toggle ? U ("sí") : juce::String ("no"));
             return d << "\n";
         }
@@ -139,6 +142,7 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
                "el plugin la ajusta después.\n");
     if (s.description.isNotEmpty()) user << U ("Descripción: ") << s.description << "\n";
     if (auto* mood = Mood::find (s.mood)) user << U ("Emoción: ") << mood->name << " (" << mood->hint << U (").\n");
+    if (s.part != Arrange::Groove && s.part != Arrange::Song) user << U ("Parte de la canción: ") << Arrange::help (s.part) << "\n";
     const int grid = validStepsPerBar (s.stepsPerBar);
     user << U ("Rejilla: ") << grid << U (" pasos por compás (") << gridChoiceLabel (grid).fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false)
          << U ("). Tempo: ") << juce::roundToInt (s.bpm) << " BPM. Compases: " << s.bars
@@ -226,7 +230,8 @@ void OllamaGenerator::run()
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
     {
         // Descripción (palabras clave), emoción y "Variar estilo", como en el motor de reglas.
-        const auto resolved = Mood::resolve (settings, rng.nextInt64(), moods[i]);
+        // La parte (intro, drop...) cambia la copia de los ajustes, como en el motor de reglas.
+        const auto resolved = Mood::resolve (Arrange::partSettings (settings, settings.part), rng.nextInt64(), moods[i]);
         const SongSettings& s = resolved.settings;
         post ([this, i] { onStatus (U ("IA local: variación ") + juce::String (i + 1) + " de " + juce::String (settings.variations)
                                     + (i == 0 ? U (" (la primera vez tarda más mientras carga el modelo)...") : "..."), false); });
@@ -281,6 +286,8 @@ void OllamaGenerator::run()
         Variation full;
         full.bars = v.bars; full.swing = v.swing; full.key = v.key; full.chords = v.chords;
         full.name = v.name.isNotEmpty() ? v.name : s.style + " IA " + juce::String (i + 1);
+        full.part = s.part;
+        if (v.name.isEmpty() && s.part != Arrange::Groove) full.name << U (" · ") << Arrange::name (s.part);
         if (resolved.mood.isNotEmpty()) full.name << U (" · ") << resolved.mood;
         full.mood = resolved.mood;
         full.description = (v.description.isNotEmpty() ? v.description + U (" · ") : juce::String()) + v.key + U (" · ") + v.chords;
@@ -309,6 +316,9 @@ void OllamaGenerator::run()
             if (auto* ai = v.find (info.type)) { full.tracks.push_back (*ai); continue; }
             full.tracks.push_back (RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng));
         }
+
+        // Forma de la parte (entradas y salidas), también sobre lo que escribió la IA.
+        for (auto& t : full.tracks) Arrange::shapeTrack (t, s, s.part, full.bars);
 
         // Las pistas fijadas mandan: lo demás no choca con ellas.
         if (lockedSource)

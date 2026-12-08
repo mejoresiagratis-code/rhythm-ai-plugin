@@ -127,6 +127,12 @@ Progression parse (const juce::String& text, int bars)
         c.symbol = tok;
         p.push_back (c);
     }
+    // Con más de 8 compases, los acordes escritos duran lo mismo que en 8: se repiten.
+    if (bars > 8 && ! p.empty())
+    {
+        const auto copy = p;
+        for (int i = 1; i < bars / 8; ++i) p.insert (p.end(), copy.begin(), copy.end());
+    }
     distribute (p, bars);
     return p;
 }
@@ -146,7 +152,13 @@ Progression fromDegrees (const Key& key, std::vector<int> degrees, int bars)
                            : (sc.minorHarmony ? std::vector<int> { 0, 2, 3, 5, 7, 8, 10 } : std::vector<int> { 0, 2, 4, 5, 7, 9, 11 });
     if (degrees.empty()) degrees = { 0 };
     if (bars == 1 && degrees.size() > 2) degrees.resize (2);
-    if (bars >= 8) { auto copy = degrees; degrees.insert (degrees.end(), copy.begin(), copy.end()); }
+    // 8 compases: la progresión dos veces. 16 y 32: se repite para mantener el mismo ritmo armónico que en 8.
+    if (bars >= 8)
+    {
+        const auto copy = degrees;
+        const int times = juce::jmax (2, (bars / 8) * 2);
+        for (int i = 1; i < times; ++i) degrees.insert (degrees.end(), copy.begin(), copy.end());
+    }
 
     Progression p;
     for (auto d : degrees)

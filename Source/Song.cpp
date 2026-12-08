@@ -91,6 +91,7 @@ juce::var Variation::toVar() const
     o->setProperty ("acordes", chords);
     if (seed != 0) { o->setProperty ("semilla", juce::String (seed)); o->setProperty ("indice", index); }
     if (mood.isNotEmpty()) o->setProperty ("emocion", mood);
+    if (part != 0) o->setProperty ("parte", part);
     auto* pistas = new juce::DynamicObject();
     for (auto& t : tracks)
     {
@@ -119,13 +120,14 @@ Variation Variation::fromVar (const juce::var& v)
     Variation r;
     r.name = v["nombre"].toString();
     r.description = v["descripcion"].toString();
-    r.bars = juce::jlimit (1, 64, (int) v.getProperty ("compases", 2));
+    r.bars = juce::jlimit (1, 128, (int) v.getProperty ("compases", 2));   // tema entero: hasta 96
     r.swing = (float) (double) v.getProperty ("swing", 0.0);
     r.key = v["tonalidad"].toString();
     r.chords = v["acordes"].toString();
     r.seed = v["semilla"].toString().getLargeIntValue();
     r.index = (int) v.getProperty ("indice", 0);
     r.mood = v["emocion"].toString();
+    r.part = juce::jlimit (0, 6, (int) v.getProperty ("parte", 0));
     if (auto* pistas = v["pistas"].getDynamicObject())
         for (auto& prop : pistas->getProperties())
         {

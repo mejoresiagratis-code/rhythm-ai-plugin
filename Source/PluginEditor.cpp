@@ -2599,7 +2599,13 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.26 · 8 dic 2026\n"
+    return U ("v1.0.27 · 8 dic 2026\n"
+              "• Familia Hardcore en el desplegable de género (ahora agrupado por familias): Hardcore (170), Gabber 90s (180), Hardstyle (150), Uptempo hardcore (200) y Newstyle de la Masía (180).\n"
+              "• Hardstyle: bajo Reverse bass (corchea y semicorchea entre kicks, en la raíz de cada acorde) y kick afinado. Uptempo: kicks extra a contratiempo y bajo a contratiempo.\n"
+              "• Newstyle: el synth hace de Pito (muy agudo, cromático, con el galope de la makina y una caída al final de cada compás). También como Rol \"Pito (newstyle)\" en cualquier género.\n"
+              "• El hoover del gabber ya no es solo un acorde largo: a veces lleva el ritmo 3+3+2 o 3+3+3+3+2+2.\n"
+              "• Al elegir un género solo se ven y se encienden sus pistas; las demás, en \"Mostrar las N que no usa\" al final de la lista.\n\n"
+              "v1.0.26 · 8 dic 2026\n"
               "• Tu melodía acepta proyectos de FL (.flp): arrastra el .flp o elígelo en Cargar, escoge el pattern y el canal, y salen sus 8 variaciones con el tempo del proyecto.\n"
               "• Solo se leen el tempo, los canales y las notas: un plugin no puede crear canales, efectos ni automatizaciones en FL.\n"
               "• Claude también puede leerlo (leer_flp) y usarlo en Tu melodía.\n\n"

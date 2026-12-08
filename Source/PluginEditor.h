@@ -514,6 +514,27 @@ private:
 
 // Lo que el plugin entiende de la descripción: etiquetas (clic en × para quitar una), sugerencias mientras
 // escribes (clic para completar la palabra) y quién la interpreta (palabras clave, IA local, Claude).
+// Parte de la canción: botones seguidos (Intro, Build-up, Drop, Break, Groove, Outro, Tema entero).
+class PartSelector : public juce::Component, public juce::TooltipClient
+{
+public:
+    PartSelector();
+    int getPart() const { return part; }
+    void setPart (int p);                          // sin avisar
+    std::function<void (int part)> onChange;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    juce::String getTooltip() override;
+    int idealWidth() const;
+
+private:
+    int segmentAt (juce::Point<int>) const;
+    std::vector<juce::Rectangle<int>> segments() const;
+    int part = 0, hover = -1;
+};
+
 class DescriptionChips : public juce::Component, public juce::TooltipClient
 {
 public:
@@ -610,8 +631,9 @@ private:
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     // Estilo: emoción (propias del género, "Al azar" o según género), variar estilo y energía.
-    juce::Label moodL, varyL, energyL;
+    juce::Label moodL, varyL, energyL, partL;
     juce::ComboBox moodBox, varyBox, energyBox;
+    PartSelector partSelector;
     juce::TextButton ideasButton { "Ideas" };
     DescriptionChips descChips { proc };
     void fillMoodBox (const juce::String& style, const juce::String& current);

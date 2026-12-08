@@ -3,6 +3,7 @@
 #include "Melody.h"
 #include "Rhythm.h"
 #include "Tweaks.h"
+#include "Arrange.h"
 #include <optional>
 
 // ============================================================================= Ajustes
@@ -120,6 +121,7 @@ juce::var SongSettings::toVar() const
     o->setProperty ("pasosPorCompas", stepsPerBar);
     o->setProperty ("tempo", bpm);
     o->setProperty ("compases", bars);
+    o->setProperty ("parte", part);
     o->setProperty ("tonica", key.root);
     o->setProperty ("escala", key.scale);
     o->setProperty ("acordes", chordsText);
@@ -169,6 +171,7 @@ void SongSettings::fromVar (const juce::var& v)
     stepsPerBar = validStepsPerBar ((int) v.getProperty ("pasosPorCompas", kCoarseStepsPerBar));
     bpm = v.getProperty ("tempo", bpm);
     bars = v.getProperty ("compases", bars);
+    part = juce::jlimit (0, 6, (int) v.getProperty ("parte", 0));
     key.root = juce::jlimit (0, 11, (int) v.getProperty ("tonica", key.root));
     key.scale = juce::jlimit (0, (int) Theory::scales().size() - 1, (int) v.getProperty ("escala", key.scale));
     chordsText = v.getProperty ("acordes", "").toString();
@@ -1492,17 +1495,43 @@ Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progr
     return t;
 }
 
-Variation generateVariation (const SongSettings& userSettings, int index, juce::Random& rng, const Variation* locked, const juce::String& moodOverride)
+namespace
+{
+    // Una ventana de una pista que se repite cada srcBars compases: compases [fromBar, fromBar + bars), desde 0.
+    Track windowOf (const Track& src, int srcBars, int fromBar, int bars)
+    {
+        Track t = src;
+        t.notes.clear();
+        const int period = juce::jmax (1, srcBars) * kStepsPerBar;
+        const int from = fromBar * kStepsPerBar, to = from + bars * kStepsPerBar;
+        for (int base = (from / period) * period; base < to; base += period)
+            for (auto n : src.notes)
+            {
+                if (n.step < 0 || n.step >= period) continue;
+                n.step += base;
+                if (n.step < from || n.step >= to) continue;
+                n.step -= from;
+                n.length = juce::jmax (1, juce::jmin (n.length, to - from - n.step));
+                t.notes.push_back (n);
+            }
+        return t;
+    }
+}
+
+// Una variación (o una sección del tema entero) con su semilla y su parte.
+static Variation buildVariation (const SongSettings& userSettings, int index, juce::int64 seed, const Variation* locked,
+                                 const juce::String& moodOverride, int part)
 {
     Variation v;
     v.bars = userSettings.bars;
     v.key = userSettings.key.toString();
-    // Cada variación tiene su semilla y cada pista su propio generador aleatorio: así una pista
-    // se puede rehacer sola (regenerateTrack) sin que cambien las demás.
-    do v.seed = rng.nextInt64(); while (v.seed == 0);
+    v.seed = seed;
     v.index = index;
-    // Descripción, emoción, energía y "Variar estilo", sorteados con la semilla de la variación.
-    const auto resolved = Mood::resolve (userSettings, v.seed, moodOverride);
+    v.part = part;
+    // La parte (intro, drop...) cambia la copia de los ajustes; luego descripción, emoción, energía y
+    // "Variar estilo", sorteados con la semilla de la variación.
+    const auto partUser = Arrange::partSettings (userSettings, part);
+    const auto resolved = Mood::resolve (partUser, v.seed, moodOverride);
     const SongSettings& s = resolved.settings;
     v.mood = resolved.mood;
     v.swing = swingFor (s);
@@ -1510,8 +1539,10 @@ Variation generateVariation (const SongSettings& userSettings, int index, juce::
     auto prog = Mood::progression (s, resolved.mood, vr);
     v.chords = Theory::toText (prog);
     v.name = userSettings.style + " " + juce::String (index + 1);
+    if (part != Arrange::Groove) v.name << U (" · ") << Arrange::name (part);
     if (resolved.mood.isNotEmpty()) v.name << U (" · ") << resolved.mood;
     v.description = v.key + U (" · ") + v.chords + U (" · reglas");
+    if (part != Arrange::Groove) v.description << U (" · ") << Arrange::name (part);
     if (auto r = recipeName (index % kNumRecipes); r.isNotEmpty()) v.description << U (" · ") << r;
     if (! resolved.picks.isEmpty()) v.description << U (" · ") << resolved.picks.joinIntoString (", ");
 
@@ -1523,6 +1554,7 @@ Variation generateVariation (const SongSettings& userSettings, int index, juce::
             if (auto* keep = locked->find (info.type)) { v.tracks.push_back (*keep); continue; }
         juce::Random tr (trackSeed (v.seed, info.type));
         auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), tr, index);
+        Arrange::shapeTrack (t, s, part, s.bars);
         if (info.type == Instrument::Drums) applyLockedPieces (t, s, locked);
         v.tracks.push_back (std::move (t));
     }
@@ -1540,6 +1572,84 @@ Variation generateVariation (const SongSettings& userSettings, int index, juce::
         }
     }
     return v;
+}
+
+Variation generateVariation (const SongSettings& userSettings, int index, juce::Random& rng, const Variation* locked, const juce::String& moodOverride)
+{
+    if (userSettings.part == Arrange::Song) return generateSong (userSettings, index, rng, locked, moodOverride);
+    // Cada variación tiene su semilla y cada pista su propio generador aleatorio: así una pista
+    // se puede rehacer sola (regenerateTrack) sin que cambien las demás.
+    juce::int64 seed = 0;
+    do seed = rng.nextInt64(); while (seed == 0);
+    return buildVariation (userSettings, index, seed, locked, moodOverride, juce::jlimit (0, (int) Arrange::kNumParts - 1, userSettings.part));
+}
+
+Variation generateSong (const SongSettings& user, int index, juce::Random& rng, const Variation* locked, const juce::String& moodOverride, juce::int64 seed)
+{
+    if (seed == 0) do seed = rng.nextInt64(); while (seed == 0);
+    const auto plan = Arrange::songPlan (user.bars);
+    const int total = Arrange::songBars (user.bars);
+
+    Variation song;
+    song.seed = seed;
+    song.index = index;
+    song.part = Arrange::Song;
+    song.bars = total;
+
+    juce::StringArray sections;
+    int offset = 0, drops = 0;
+    for (auto& sec : plan)
+    {
+        SongSettings ss = user;
+        ss.bars = sec.bars;
+        ss.part = sec.part;
+        // Las pistas fijadas siguen su curso a lo largo del tema (se repiten si son más cortas).
+        std::optional<Variation> secLocked;
+        if (locked != nullptr)
+        {
+            secLocked = Variation();
+            secLocked->bars = sec.bars;
+            for (auto& t : locked->tracks) secLocked->tracks.push_back (windowOf (t, locked->bars, offset, sec.bars));
+        }
+        // Mismas semillas: misma tonalidad, acordes, emoción y motivos; el segundo drop con otra receta.
+        const int idx = (sec.part == Arrange::Drop && drops++ > 0) ? index + 4 : index;
+        auto part = buildVariation (ss, idx, seed, secLocked ? &*secLocked : nullptr, moodOverride, sec.part);
+
+        if (song.tracks.empty() && sections.isEmpty())
+        {
+            song.key = part.key;
+            song.swing = part.swing;
+            song.mood = part.mood;
+        }
+        if (sec.part == Arrange::Drop) song.chords = part.chords;
+        for (auto& t : part.tracks)
+        {
+            auto* dst = song.find (t.type);
+            if (dst == nullptr)
+            {
+                Track fresh = t;
+                fresh.notes.clear();
+                auto pos = std::find_if (song.tracks.begin(), song.tracks.end(), [&t] (const Track& x) { return (int) x.type > (int) t.type; });
+                dst = &*song.tracks.insert (pos, std::move (fresh));
+            }
+            for (auto n : t.notes)
+            {
+                if (n.step >= sec.bars * kStepsPerBar) continue;
+                n.step += offset * kStepsPerBar;
+                dst->notes.push_back (n);
+            }
+        }
+        sections.add (Arrange::name (sec.part) + " " + juce::String (sec.bars));
+        offset += sec.bars;
+    }
+    for (auto& t : song.tracks)
+        std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+
+    song.name = user.style + U (" Tema ") + juce::String (index + 1);
+    if (song.mood.isNotEmpty()) song.name << U (" · ") << song.mood;
+    song.description = song.key + U (" · ") + song.chords + U (" · reglas · ") + juce::String (total) + U (" compases: ")
+                     + sections.joinIntoString (", ");
+    return song;
 }
 
 std::vector<const Track*> lockedMelodic (const SongSettings& s, const Variation& v)
@@ -1636,43 +1746,69 @@ int avoidClashes (Track& t, const std::vector<const Track*>& fixed, const Theory
 
 bool regenerateTrack (Variation& v, const SongSettings& userSettings, Instrument type, int piece)
 {
-    if (v.seed == 0 || v.bars != userSettings.bars) return false;
+    if (v.seed == 0) return false;
     auto* old = v.find (type);
-    if (! isEnabled (userSettings, type))
+    auto removeTrack = [&v, type]
     {
         v.tracks.erase (std::remove_if (v.tracks.begin(), v.tracks.end(), [type] (const Track& t) { return t.type == type; }), v.tracks.end());
+    };
+    auto place = [&v, &old, type] (Track t)
+    {
+        if (old != nullptr) *old = std::move (t);
+        else
+        {
+            // Pista nueva: en su sitio según el orden de los instrumentos.
+            auto pos = std::find_if (v.tracks.begin(), v.tracks.end(), [type] (const Track& x) { return (int) x.type > (int) type; });
+            v.tracks.insert (pos, std::move (t));
+        }
+    };
+    auto mergePiece = [&old, piece] (const SongSettings& s, Track& t)
+    {
+        // Solo cambia esa pieza: las demás conservan sus golpes.
+        const int note = DrumMap::all()[(size_t) piece].note;
+        std::vector<Note> merged;
+        for (auto& n : old->notes) if (n.pitch != note) merged.push_back (n);
+        if (s.pieces[(size_t) piece].enabled) for (auto& n : t.notes) if (n.pitch == note) merged.push_back (n);
+        t.notes = std::move (merged);
+        std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+    };
+    const juce::String mood = userSettings.mood == Mood::randomName() ? v.mood : juce::String();
+
+    if (v.part == Arrange::Song)
+    {
+        // Tema entero: se rehace con la misma semilla (las demás pistas, como están, hacen de fijadas) y se toma la pista.
+        if (v.bars != Arrange::songBars (userSettings.bars)) return false;
+        if (! isEnabled (userSettings, type)) { removeTrack(); return true; }
+        juce::Random unused;
+        const auto fresh = generateSong (userSettings, v.index, unused, &v, mood, v.seed);
+        const auto* ft = fresh.find (type);
+        if (ft == nullptr) { removeTrack(); return true; }
+        Track t = *ft;
+        if (type == Instrument::Drums && old != nullptr && piece >= 0) mergePiece (userSettings, t);
+        place (std::move (t));
+        if (type == Instrument::Drums) v.swing = fresh.swing;
         return true;
     }
+
+    if (v.bars != userSettings.bars) return false;
+    const auto partUser = Arrange::partSettings (userSettings, v.part);
+    if (! isEnabled (partUser, type)) { removeTrack(); return true; }
     // Misma emoción y mismos sorteos que cuando se generó (con "Al azar", la que le tocó).
-    const auto resolved = Mood::resolve (userSettings, v.seed, userSettings.mood == Mood::randomName() ? v.mood : juce::String());
+    const auto resolved = Mood::resolve (partUser, v.seed, mood);
     const SongSettings& s = resolved.settings;
     juce::Random vr (v.seed);
     const auto prog = Mood::progression (s, resolved.mood, vr);
     juce::Random tr (trackSeed (v.seed, type));
     auto t = generateTrack (type, s, prog, type == Instrument::Drums ? nullptr : v.find (Instrument::Drums), tr, v.index);
+    Arrange::shapeTrack (t, s, v.part, s.bars);
     if (type == Instrument::Drums && old != nullptr)
     {
-        if (piece >= 0)
-        {
-            // Solo cambia esa pieza: las demás conservan sus golpes.
-            const int note = DrumMap::all()[(size_t) piece].note;
-            std::vector<Note> merged;
-            for (auto& n : old->notes) if (n.pitch != note) merged.push_back (n);
-            if (s.pieces[(size_t) piece].enabled) for (auto& n : t.notes) if (n.pitch == note) merged.push_back (n);
-            t.notes = std::move (merged);
-            std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
-        }
+        if (piece >= 0) mergePiece (s, t);
         else applyLockedPieces (t, s, &v);
     }
     if (type != Instrument::Drums && ! s.instruments[(size_t) type].locked)
         avoidClashes (t, lockedMelodic (s, v), prog, s);
-    if (old != nullptr) *old = std::move (t);
-    else
-    {
-        // Pista nueva: en su sitio según el orden de los instrumentos.
-        auto pos = std::find_if (v.tracks.begin(), v.tracks.end(), [type] (const Track& x) { return (int) x.type > (int) type; });
-        v.tracks.insert (pos, std::move (t));
-    }
+    place (std::move (t));
     if (type == Instrument::Drums) v.swing = swingFor (s);
     return true;
 }

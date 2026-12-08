@@ -182,9 +182,12 @@ void RhythmAIProcessor::generate (bool useAI)
         return status;
     };
 
-    if (! useAI)
+    // Tema entero: lo arma el motor de reglas (la IA local escribe loops cortos).
+    const bool song = settings.part == Arrange::Song;
+    if (! useAI || song)
     {
-        juce::String st = U ("Generado con el motor de reglas.");
+        juce::String st = song ? U ("Tema entero generado con el motor de reglas: ") + Arrange::help (Arrange::Song).fromFirstOccurrenceOf (": ", false, false)
+                               : U ("Generado con el motor de reglas.");
         if (hasDescription) st << " " << (understood.isNotEmpty() ? understood + "." : U ("De la descripción no reconocí palabras clave."));
         generateWithRules (locked, withNotes (st));
         if (hasDescription && sendDescriptionToClaude() && claudeAvailable()) { askClaude (understood); sendChangeMessage(); }

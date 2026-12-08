@@ -1,6 +1,7 @@
 #include "McpFormat.h"
 #include "Rhythm.h"
 #include "Mood.h"
+#include "Arrange.h"
 #include <algorithm>
 
 namespace McpFormat
@@ -106,8 +107,14 @@ juce::StringArray applySettings (SongSettings& s, const juce::var& v, juce::Stri
     if (v.hasProperty ("compases"))
     {
         const int b = (int) v["compases"];
-        if (b == 1 || b == 2 || b == 4 || b == 8) { s.bars = b; changed.add (juce::String (b) + U (" compases")); }
-        else errors.add (U ("compases debe ser 1, 2, 4 u 8 para generar (para variaciones propias usa hasta 64)"));
+        if (b == 1 || b == 2 || b == 4 || b == 8 || b == 16 || b == 32) { s.bars = b; changed.add (juce::String (b) + U (" compases")); }
+        else errors.add (U ("compases debe ser 1, 2, 4, 8, 16 o 32 para generar (para variaciones propias usa hasta 64)"));
+    }
+    if (v.hasProperty ("parte"))
+    {
+        const int p = Arrange::fromName (v["parte"].toString());
+        if (p >= 0) { s.part = p; changed.add (U ("parte: ") + Arrange::name (p)); }
+        else errors.add (U ("parte: Intro, Build-up, Drop, Break, Groove, Outro o Tema entero"));
     }
     if (v.hasProperty ("tonica"))
     {
@@ -291,6 +298,7 @@ juce::var settingsToVar (const SongSettings& s)
     o->setProperty ("genero", s.style);
     o->setProperty ("bpm", s.bpm);
     o->setProperty ("compases", s.bars);
+    o->setProperty ("parte", Arrange::name (s.part));
     o->setProperty ("tonica", Theory::rootNames()[s.key.root]);
     o->setProperty ("escala", Theory::scales()[(size_t) s.key.scale].name);
     o->setProperty ("acordes", s.chordsText);
@@ -360,6 +368,9 @@ juce::var vocabulary()
     o->setProperty ("emociones", moods);
     o->setProperty ("variar_estilo", Mood::varyNames());
     o->setProperty ("energia", Mood::energyNames());
+    juce::StringArray parts;
+    for (int p : Arrange::menuOrder()) parts.add (Arrange::name (p));
+    o->setProperty ("partes", parts);
     juce::StringArray grids;
     for (int n : kGridChoices) grids.add (gridChoiceLabel (n));
     o->setProperty ("pasos_por_compas", grids);

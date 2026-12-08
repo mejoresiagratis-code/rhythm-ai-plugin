@@ -2340,7 +2340,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     styleLabel (moodL, U ("Emoción"));
     styleLabel (varyL, U ("Variar estilo"));
     styleLabel (energyL, U ("Energía"));
-    for (auto* l : { &moodL, &varyL, &energyL })
+    styleLabel (partL, "Parte");
+    for (auto* l : { &moodL, &varyL, &energyL, &partL })
     {
         l->setFont (juce::FontOptions (12.0f));
         l->setJustificationType (juce::Justification::centredRight);
@@ -2361,7 +2362,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     }
     styleBox.setEditableText (true);
     styleBox.setTooltip (U ("Elige el género o escribe el tuyo. Guía a todos los instrumentos (los que estén en \"Según género\") y a la IA."));
-    barsBox.addItemList ({ "1", "2", "4", "8" }, 1);
+    barsBox.addItemList ({ "1", "2", "4", "8", "16", "32" }, 1);
     rootBox.addItemList (Theory::rootNames(), 1);
     scaleBox.addItemList (Theory::scaleNames(), 1);
     countBox.addItemList ({ "1", "2", "3", "4", "5", "6", "8" }, 1);
@@ -2415,7 +2416,17 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         cb->setColour (juce::ComboBox::backgroundColourId, Palette::cell);
         addAndMakeVisible (cb);
     }
-    for (auto* l : { &moodL, &varyL, &energyL }) addAndMakeVisible (l);
+    for (auto* l : { &moodL, &varyL, &partL }) addAndMakeVisible (l);
+    // Energía: la deciden la parte y la emoción (y la descripción o Claude, si la piden). Ya no hay selector.
+    energyBox.setVisible (false);
+    energyL.setVisible (false);
+    addAndMakeVisible (partSelector);
+    partSelector.onChange = [this] (int part)
+    {
+        proc.settings.part = part;
+        proc.statusText = Arrange::help (part) + U (" Pulsa Generar.");
+        status.setText (proc.statusText, juce::dontSendNotification);
+    };
     addAndMakeVisible (descChips);
     ideasButton.setColour (juce::TextButton::buttonColourId, Palette::cell);
     ideasButton.onClick = [this] { showIdeasMenu(); };
@@ -2578,7 +2589,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     // --- Ayuda: tooltips cortos + explicación con ejemplo en la barra del pie ---
     setHelp (styleBox, U ("Género de la canción"), U ("Guía a todas las pistas que estén en \"Según género\" y propone tempo y escala. Puedes escribir el tuyo, p. ej. \"hardgroove\"."));
     setHelp (bpmSlider, U ("Tempo (50 a 300 BPM)"), U ("Si FL está sonando se toma su tempo. Ej.: 128 house, 140 techno, 180 gabber."));
-    setHelp (barsBox, U ("Largo de cada variación"), U ("Compases que genera el motor de reglas. Ej.: 1 para un loop, 4 u 8 para una frase con final."));
+    setHelp (barsBox, U ("Largo de cada variación"), U ("Compases que genera el motor de reglas: de 1 a 32. Ej.: 1 para un loop, 8 o 16 para una frase como en un tema. Con Tema entero, lo que dura cada sección (de 4 a 16)."));
     setHelp (rootBox, U ("Nota principal"), U ("Tónica de la tonalidad. Ej.: La + Menor = La menor."));
     setHelp (scaleBox, U ("Escala"), U ("Las notas melódicas se ajustan a esta escala. Ej.: Frigia para un sonido oscuro y oriental."));
     setHelp (countBox, U ("Cuántas variaciones crear"), U ("Cada una sale con un ritmo distinto; elige la que más te guste en las tarjetas."));
@@ -2589,7 +2600,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
              U ("Cada género tiene las suyas (Gabber: Agresivo, Oscuro, Rave 90s...). Cambia los acordes automáticos, el movimiento del bajo, el contorno del lead, la fuerza y la densidad. \"Al azar\" pone una distinta en cada variación."));
     setHelp (varyBox, U ("Sortear el estilo entre lo que encaja en el género"),
              U ("Un poco: movimiento del bajo, estilo del lead, ritmo de acordes, patrón del pluck y rol del synth. Mucho: también contorno, frase, agrupaciones y extras de Más. Lo que eliges a mano en una pista no se toca."));
-    setHelp (energyBox, U ("Energía"), U ("Más o menos notas y fuerza en todas las pistas (no en las fijadas). Según emoción = la que trae la emoción elegida."));
+    setHelpOnly (partSelector, U ("Parte de la canción: Intro, Build-up, Drop, Break, Groove (el loop para repetir), Outro o Tema entero (todas seguidas). "
+                                  "Decide qué pistas suenan, la energía y los redobles; nunca enciende pistas que no elegiste. Lo que fijas o eliges a mano se respeta."));
     setHelp (ideasButton, U ("Ideas para la descripción"), U ("Ejemplos y todas las palabras que entiende el plugin, por grupos. Al elegir una se añade a la descripción."));
     setHelpOnly (descChips, U ("Lo que he entendido de la descripción. Clic en una etiqueta para quitarla; las grises no se aplican porque ya lo elegiste a mano en la pista. Mientras escribes, clic en una sugerencia la completa."));
     setHelp (generateButton, U ("Crear las variaciones"), U ("Usa los ajustes de arriba y las pistas activas. Las pistas con Fijar se conservan."));
@@ -2787,7 +2799,8 @@ void RhythmAIEditor::readGlobals()
     s.variations = countBox.getText().getIntValue();
     s.mood = moodBox.getSelectedId() <= 1 ? juce::String() : moodBox.getSelectedId() == 2 ? Mood::randomName() : moodBox.getText();
     s.vary = juce::jmax (0, varyBox.getSelectedItemIndex());
-    s.energy = juce::jmax (0, energyBox.getSelectedItemIndex());
+    s.part = partSelector.getPart();
+    s.energy = 0;   // sin selector: la energía la ponen la parte y la emoción (la descripción la puede pedir)
 
     if (s.chordsText.isNotEmpty() && Theory::parse (s.chordsText, s.bars).empty())
     {
@@ -2810,6 +2823,7 @@ void RhythmAIEditor::loadGlobals()
     fillMoodBox (s.style, s.mood);
     varyBox.setSelectedItemIndex (juce::jlimit (0, 2, s.vary), juce::dontSendNotification);
     energyBox.setSelectedItemIndex (juce::jlimit (0, 4, s.energy), juce::dontSendNotification);
+    partSelector.setPart (s.part);
     descChips.update (s.description, engineBox.getSelectedId() == 1);
     trackList.refresh();
     pruneEyes();
@@ -3231,7 +3245,15 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.42 · 8 dic 2026\n"
+    return U ("Rediseño · dic 2026\n"
+              "• Parte de la canción (al lado de Emoción): Intro, Build-up, Drop, Break, Groove, Outro o Tema entero. Decide qué pistas suenan, la energía y los redobles; nunca enciende pistas que no elegiste y respeta lo fijado y lo que eliges a mano. Sustituye al selector de Energía.\n"
+              "• Tema entero: intro, build-up, drop, break, build-up, drop y outro seguidos, con la misma tonalidad, acordes y emoción, en un solo .mid por pista (24, 48 o 96 compases según Compases).\n"
+              "• Compases: ahora también 16 y 32. Los acordes automáticos mantienen el mismo ritmo que en 8.\n"
+              "• Groove (el loop para repetir) ya no acaba siempre en redoble: los redobles los pone el Build-up.\n"
+              "• Swing: el de la barra del kit pasa a \"Según género\" por defecto (techno, house y hardcore rectos; antes sumaba un 8 %).\n"
+              "• Pad: la nota pedal suena (una octava por debajo de los acordes).\n"
+              "• Densidad: se nota en todas las pistas (kick y caja a negras, pad, bajo que sigue al kick, crash, open hat y synth gabber).\n\n"
+              "v1.0.42 · 8 dic 2026\n"
               "• Audio a MIDI: botón \"Desde audio...\" en Tu melodía, o arrastra un audio (wav, mp3, flac, ogg, m4a...) a la ventana fuera de una pista. Te pregunta si es un instrumento o batería.\n"
               "• Instrumento (lead, screech, bajo, pad, acordes): Basic Pitch de Spotify, dentro del plugin y sin internet. Las notas entran en Tu melodía con sus variaciones.\n"
               "• Batería: detecta cada golpe y lo separa en kick, snare/clap y hats. Crea la variación con la parte que más golpes tiene y los bucles de 1, 2 y 4 compases que más se repiten.\n"
@@ -3639,7 +3661,7 @@ void RhythmAIEditor::resized()
     globalsArea = r.removeFromTop (98).reduced (20, 0);
     {
         auto g = globalsArea.reduced (14, 9);
-        // Segunda fila: emoción, variar estilo, energía, ideas y lo entendido de la descripción.
+        // Segunda fila: parte, emoción, variar estilo, ideas y lo entendido de la descripción.
         auto row2 = g.removeFromBottom (30);
         g.removeFromBottom (6);
         auto place = [&row2] (juce::Label& l, juce::Component& c, int labelW, int boxW)
@@ -3648,9 +3670,10 @@ void RhythmAIEditor::resized()
             c.setBounds (row2.removeFromLeft (boxW).reduced (0, 1));
             row2.removeFromLeft (12);
         };
+        // Parte primero (como en una canción), luego emoción y variar estilo.
+        place (partL, partSelector, 40, juce::jmin (partSelector.idealWidth() + 20, juce::jmax (300, row2.getWidth() - 40 - 520)));
         place (moodL, moodBox, 58, 150);
         place (varyL, varyBox, 86, 100);
-        place (energyL, energyBox, 58, 128);
         ideasButton.setBounds (row2.removeFromLeft (64).reduced (0, 1));
         row2.removeFromLeft (10);
         descChips.setBounds (row2);
@@ -4361,4 +4384,114 @@ juce::String DescriptionChips::getTooltip()
 {
     const int i = chipAt (getMouseXYRelative().toFloat());
     return i >= 0 ? chips[(size_t) i].tip : juce::String();
+}
+
+// ============================================================================= Parte de la canción
+
+PartSelector::PartSelector()
+{
+    setRepaintsOnMouseActivity (true);
+}
+
+void PartSelector::setPart (int p)
+{
+    p = juce::jlimit (0, (int) Arrange::kNumParts - 1, p);
+    if (p != part) { part = p; repaint(); }
+}
+
+std::vector<juce::Rectangle<int>> PartSelector::segments() const
+{
+    // Cada botón tan ancho como su nombre; si sobra sitio, se reparte.
+    const auto& order = Arrange::menuOrder();
+    juce::Font f (juce::FontOptions (12.0f));
+    std::vector<int> widths;
+    int sum = 0;
+    for (int p : order)
+    {
+        const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (f, Arrange::name (p))) + 18;
+        widths.push_back (w);
+        sum += w;
+    }
+    const float scale = sum > 0 ? (float) getWidth() / (float) sum : 1.0f;
+    std::vector<juce::Rectangle<int>> r;
+    float x = 0.0f;
+    for (size_t i = 0; i < widths.size(); ++i)
+    {
+        const float w = (float) widths[i] * scale;
+        r.push_back (juce::Rectangle<int> (juce::roundToInt (x), 0, juce::roundToInt (x + w) - juce::roundToInt (x), getHeight()));
+        x += w;
+    }
+    return r;
+}
+
+int PartSelector::idealWidth() const
+{
+    juce::Font f (juce::FontOptions (12.0f));
+    int sum = 0;
+    for (int p : Arrange::menuOrder()) sum += juce::roundToInt (juce::GlyphArrangement::getStringWidth (f, Arrange::name (p))) + 18;
+    return sum;
+}
+
+int PartSelector::segmentAt (juce::Point<int> pt) const
+{
+    const auto r = segments();
+    for (size_t i = 0; i < r.size(); ++i) if (r[i].contains (pt)) return (int) i;
+    return -1;
+}
+
+void PartSelector::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    g.setColour (Palette::cell);
+    g.fillRoundedRectangle (bounds, 6.0f);
+    const auto& order = Arrange::menuOrder();
+    const auto r = segments();
+    g.setFont (juce::FontOptions (12.0f));
+    for (size_t i = 0; i < r.size(); ++i)
+    {
+        const bool on = order[i] == part;
+        auto box = r[i].toFloat().reduced (2.0f);
+        if (on)
+        {
+            g.setColour (Palette::accent);
+            g.fillRoundedRectangle (box, 5.0f);
+        }
+        else if ((int) i == hover)
+        {
+            g.setColour (Palette::line);
+            g.fillRoundedRectangle (box, 5.0f);
+        }
+        // "Tema entero" se separa un poco: no es una parte, es el tema completo.
+        if (order[i] == Arrange::Song && i > 0 && ! on)
+        {
+            g.setColour (Palette::line);
+            g.drawVerticalLine (r[i].getX(), 6.0f, (float) getHeight() - 6.0f);
+        }
+        g.setColour (on ? Palette::bg : Palette::text);
+        g.drawText (Arrange::name (order[i]), r[i], juce::Justification::centred, false);
+    }
+}
+
+void PartSelector::mouseDown (const juce::MouseEvent& e)
+{
+    const int i = segmentAt (e.getPosition());
+    if (i < 0) return;
+    const int p = Arrange::menuOrder()[(size_t) i];
+    if (p == part) return;
+    part = p;
+    repaint();
+    if (onChange) onChange (part);
+}
+
+void PartSelector::mouseMove (const juce::MouseEvent& e)
+{
+    const int i = segmentAt (e.getPosition());
+    if (i != hover) { hover = i; repaint(); }
+}
+
+juce::String PartSelector::getTooltip()
+{
+    const int i = hover >= 0 ? hover : -1;
+    if (i < 0) return U ("Parte de la canción que se genera. Lo que eliges a mano y las pistas fijadas se respetan.");
+    return Arrange::help (Arrange::menuOrder()[(size_t) i]);
 }

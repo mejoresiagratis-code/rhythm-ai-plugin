@@ -19,7 +19,7 @@
 namespace Description
 {
     enum class Kind { Mood, Tempo, Key, Scale, Bars, TrackOn, TrackOff, Density, Octave, Swing, Energy,
-                      OptionA, OptionB, Rhythm, Extra };
+                      OptionA, OptionB, Rhythm, Extra, Part };
 
     struct Target { int instrument; int piece; };   // piece >= 0 = pieza de percusión (instrument = 0)
 
@@ -35,7 +35,7 @@ namespace Description
         double number = 0.0;       // tempo, compases, desplazamiento de densidad...
         juce::String text;         // nombre de la emoción
         bool global() const { return kind == Kind::Tempo || kind == Kind::Key || kind == Kind::Scale || kind == Kind::Bars
-                                     || kind == Kind::TrackOn || kind == Kind::TrackOff; }
+                                     || kind == Kind::TrackOn || kind == Kind::TrackOff || kind == Kind::Part; }
     };
 
     std::vector<Intent> parse (const juce::String& text);

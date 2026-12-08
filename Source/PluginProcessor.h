@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Song.h"
 #include "Generator.h"
+#include "Arrange.h"
 #include "OllamaGenerator.h"
 #include "DrumSynth.h"
 #include "ToneSynth.h"

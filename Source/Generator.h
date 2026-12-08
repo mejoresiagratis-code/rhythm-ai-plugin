@@ -19,6 +19,8 @@ struct SongSettings
     int gridCell() const { return kStepsPerBar / validStepsPerBar (stepsPerBar); }   // en pasos finos
     double bpm = 90.0;
     int bars = 2;
+    // Parte de la canción (Arrange::Part): 0 = Groove (el loop de siempre), Intro, Build-up, Drop, Break, Outro, Tema entero.
+    int part = 0;
     Theory::Key key;                        // La menor por defecto
     juce::String chordsText;                // vacío = automático
     int variations = 4;
@@ -101,6 +103,10 @@ namespace RuleGenerator
     // Rehace solo una pista (o una pieza de percusión) de una variación del motor de reglas, con la misma
     // semilla: el resto queda igual. Si la pista está apagada, la quita. false si la variación no es de reglas.
     bool regenerateTrack (Variation&, const SongSettings&, Instrument, int piece = -1);
+    // Tema entero: intro, build-up, drop, break, build-up, drop y outro con la misma semilla (misma tonalidad,
+    // acordes y emoción), una detrás de otra. seed = 0: la sortea rng.
+    Variation generateSong (const SongSettings&, int index, juce::Random&, const Variation* locked,
+                            const juce::String& moodOverride = {}, juce::int64 seed = 0);
 
     bool isEnabled (const SongSettings&, Instrument);
     // Los elementos de percusión fijados conservan sus notas de la variación anterior.

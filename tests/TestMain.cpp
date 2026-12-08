@@ -15,6 +15,7 @@
 #include "../Source/FlpReader.h"
 #include "../Source/Mood.h"
 #include "../Source/Description.h"
+#include "../Source/Arrange.h"
 #include "../Source/AudioToMidi.h"
 
 static int failures = 0;
@@ -1530,6 +1531,175 @@ int main (int argc, char** argv)
                 CHECK (found, juce::String (style) + U (": la nota pedal del pad no suena") + (layer ? U (" (con capa abajo)") : juce::String()));
                 checkVariation (v, s, U ("pad con pedal"));
             }
+        }
+    }
+
+
+    // 23. Partes de la canción, tema entero y 16/32 compases.
+    {
+        auto full = [] (const char* style, int bars)
+        {
+            SongSettings s; s.style = style; s.bars = bars;
+            for (auto& c : s.instruments) c.enabled = true;
+            for (auto& pc : s.pieces) pc.enabled = true;
+            return s;
+        };
+        auto hasPitch = [] (const Track* t, int pitch) { if (t == nullptr) return false; for (auto& n : t->notes) if (n.pitch == pitch) return true; return false; };
+        const int riser = DrumMap::noteFor ("riser"), cymbal = DrumMap::noteFor ("cymbal");
+        for (auto style : { "Techno", "Gabber 90s", "Trap", "House" })
+            for (int part = 0; part < Arrange::Song; ++part)
+            {
+                auto s = full (style, 4);
+                s.part = part;
+                juce::Random r (11);
+                auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+                const auto ctx = juce::String (style) + " " + Arrange::name (part);
+                const auto ps = Arrange::partSettings (s, part);
+                checkVariation (v, ps, ctx);
+                CHECK (v.part == part, ctx << U (": la variación no guarda su parte"));
+                if (part == Arrange::Intro)
+                    for (auto t : { Instrument::Lead, Instrument::Pluck, Instrument::Synth })
+                        CHECK (v.find (t) == nullptr, ctx << U (": suena ") << infoFor (t).id);
+                if (part == Arrange::Intro)
+                    if (auto* b = v.find (Instrument::Bass))
+                        for (auto& n : b->notes) CHECK (n.step >= v.totalSteps() / 2, ctx << U (": el bajo entra antes de la mitad"));
+                if (part == Arrange::Break)
+                {
+                    CHECK (v.find (Instrument::Bass) == nullptr, ctx << U (": suena el bajo"));
+                    if (auto* d = v.find (Instrument::Drums)) for (auto& n : d->notes) CHECK (n.pitch == cymbal, ctx << U (": suena batería ") << n.pitch);
+                }
+                if (part == Arrange::Drop)
+                {
+                    CHECK (! hasPitch (v.find (Instrument::Drums), riser), ctx << U (": riser en el drop"));
+                    CHECK (v.find (Instrument::Pad) == nullptr, ctx << U (": pad en el drop"));
+                }
+                if (part == Arrange::Build)
+                {
+                    CHECK (hasPitch (v.find (Instrument::Drums), riser), ctx << U (": build-up sin riser"));
+                    if (auto* d = v.find (Instrument::Drums))
+                        for (auto& n : d->notes)
+                            if (n.step >= v.totalSteps() - kStepsPerBeat)
+                                CHECK (n.pitch == DrumMap::noteFor ("snare") || n.pitch == DrumMap::noteFor ("clap") || n.pitch == riser || n.pitch == DrumMap::noteFor ("tom"),
+                                       ctx << U (": en el último tiempo suena ") << n.pitch);
+                    // El redoble de la caja está en "Según género": el build-up lo pone en los 2 últimos compases.
+                    CHECK (RhythmOptions::effectiveExtra (ps, Instrument::Drums, DrumMap::indexForNote (DrumMap::noteFor ("snare")), 2) == 3, ctx << U (": sin redoble de caja"));
+                }
+                if (part == Arrange::Groove || part == Arrange::Drop)
+                    CHECK (RhythmOptions::effectiveExtra (ps, Instrument::Drums, DrumMap::indexForNote (DrumMap::noteFor ("snare")), 2) == 1, ctx << U (": redoble de caja en un loop"));
+                // Rehacer una pista con los mismos ajustes da lo mismo (cambios al momento).
+                auto copy = v;
+                for (auto t : { Instrument::Drums, Instrument::Bass, Instrument::Chords })
+                    if (copy.find (t) != nullptr)
+                    {
+                        CHECK (RuleGenerator::regenerateTrack (copy, s, t), ctx << U (": no se puede rehacer ") << infoFor (t).id);
+                        CHECK (copy.find (t)->notes.size() == v.find (t)->notes.size(), ctx << U (": rehacer cambia ") << infoFor (t).id);
+                    }
+            }
+
+        // Lo elegido a mano manda: energía, redoble y pistas fijadas.
+        {
+            auto s = full ("Techno", 4);
+            s.energy = 2; s.instruments[(size_t) Instrument::Lead].locked = true;
+            s.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor ("snare"))].extra[2] = 3;
+            const auto ps = Arrange::partSettings (s, Arrange::Intro);
+            CHECK (ps.energy == 2, U ("la parte pisa la energía elegida"));
+            CHECK (ps.instruments[(size_t) Instrument::Lead].enabled, U ("la intro apaga el lead fijado"));
+            CHECK (ps.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor ("snare"))].extra[2] == 3, U ("la parte pisa el redoble elegido"));
+            // Break con solo batería: no se queda en silencio.
+            SongSettings k; k.bars = 2;
+            for (auto& c : k.instruments) c.enabled = false;
+            for (auto& pc : k.pieces) pc.enabled = false;
+            k.pieces[0].enabled = true; k.part = Arrange::Break;
+            juce::Random r (5);
+            CHECK (! RuleGenerator::generateVariation (k, 0, r, nullptr).tracks.empty(), U ("break con solo kick sale vacío"));
+        }
+
+        // Tema entero: 6 secciones de la unidad, misma progresión, intro sin lead, rehacer una pista igual.
+        for (int bars : { 2, 8, 16 })
+          for (auto style : { "Techno", "Boom Bap" })
+        {
+            auto s = full (style, bars);
+            if (juce::String (style) == "Boom Bap") applyGenreTracks (s);
+            s.part = Arrange::Song;
+            juce::Random r (21);
+            auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            const int unit = Arrange::songUnit (bars);
+            CHECK (v.bars == unit * 6 && v.bars == Arrange::songBars (bars), U ("tema entero: ") << v.bars << U (" compases con ") << bars);
+            CHECK (v.part == Arrange::Song && v.seed != 0, U ("tema entero sin semilla"));
+            SongSettings check = s; check.bars = v.bars;
+            for (auto& t : v.tracks)
+                for (auto& n : t.notes)
+                {
+                    CHECK (n.step >= 0 && n.step + n.length <= v.totalSteps(), U ("tema entero: nota fuera"));
+                    if (t.type == Instrument::Lead) CHECK (n.step >= unit * kStepsPerBar, U ("tema entero: lead en la intro"));
+                }
+            auto* lead = v.find (Instrument::Lead);
+            CHECK (lead != nullptr && ! lead->notes.empty(), U ("tema entero sin lead"));
+            // Kick en el drop (sección 3), nada de batería en el break salvo el crash.
+            const int breakFrom = (unit + unit / 2 + unit) * kStepsPerBar, breakTo = breakFrom + unit * kStepsPerBar;
+            bool kickDrop = false;
+            for (auto& n : v.find (Instrument::Drums)->notes)
+            {
+                if (n.step >= breakFrom && n.step < breakTo) CHECK (n.pitch == cymbal, U ("tema entero: batería en el break ") << n.pitch);
+                if (n.pitch == DrumMap::noteFor ("kick") && n.step >= (unit + unit / 2) * kStepsPerBar && n.step < breakFrom) kickDrop = true;
+            }
+            CHECK (kickDrop, U ("tema entero: sin kick en el drop"));
+            auto copy = v;
+            CHECK (RuleGenerator::regenerateTrack (copy, s, Instrument::Bass), U ("tema entero: no se rehace el bajo"));
+            CHECK (copy.find (Instrument::Bass)->notes.size() == v.find (Instrument::Bass)->notes.size(), U ("tema entero: rehacer el bajo lo cambia"));
+            s.instruments[(size_t) Instrument::Bass].density = 0.95f;
+            CHECK (RuleGenerator::regenerateTrack (copy, s, Instrument::Bass), U ("tema entero: densidad"));
+            const auto json = Variation::fromVar (v.toVar());
+            CHECK (json.part == Arrange::Song && json.bars == v.bars, U ("tema entero: no se guarda"));
+        }
+        // Tema entero con una pista fijada: sigue igual a lo largo del tema.
+        {
+            auto s = full ("House", 4);
+            juce::Random r (8);
+            auto loop = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            s.instruments[(size_t) Instrument::Chords].locked = true;
+            s.part = Arrange::Song;
+            auto song = RuleGenerator::generateVariation (s, 0, r, &loop);
+            const auto& src = loop.find (Instrument::Chords)->notes;
+            const auto& got = song.find (Instrument::Chords)->notes;
+            CHECK (got.size() == src.size() * (size_t) (song.bars / loop.bars), U ("tema entero: la pista fijada no se repite entera (") << (int) got.size() << ")");
+        }
+
+        // 16 y 32 compases: notas hasta el final y acordes con el mismo ritmo que en 8.
+        for (int bars : { 16, 32 })
+        {
+            auto s = full ("Techno", bars);
+            juce::Random r (4);
+            auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            checkVariation (v, s, juce::String (bars) + U (" compases"));
+            int last = 0;
+            for (auto& n : v.find (Instrument::Bass)->notes) last = juce::jmax (last, n.step);
+            CHECK (last >= (bars - 1) * kStepsPerBar, juce::String (bars) + U (" compases: el bajo acaba antes"));
+            juce::Random pr (1);
+            const auto p8 = Theory::fromDegrees (s.key, { 0, 5, 2, 6 }, 8), pb = Theory::fromDegrees (s.key, { 0, 5, 2, 6 }, bars);
+            CHECK (pb.size() == p8.size() * (size_t) (bars / 8) && pb.front().length == p8.front().length, juce::String (bars) + U (" compases: acordes con otro ritmo"));
+            const auto t8 = Theory::parse ("Am F C G", 8), tb = Theory::parse ("Am F C G", bars);
+            CHECK (tb.front().length == t8.front().length, juce::String (bars) + U (" compases: acordes escritos con otro ritmo"));
+        }
+        CHECK (Theory::fromDegrees (Theory::Key(), { 0, 5, 2, 6 }, 8).size() == 8, U ("8 compases: cambian los acordes de siempre"));
+
+        // MCP y descripción.
+        {
+            SongSettings s;
+            juce::StringArray errs;
+            McpFormat::applySettings (s, juce::JSON::parse (R"({"parte":"Build-up","compases":16})"), errs);
+            CHECK (errs.isEmpty() && s.part == Arrange::Build && s.bars == 16, U ("MCP: parte o compases 16 ") + errs.joinIntoString ("; "));
+            McpFormat::applySettings (s, juce::JSON::parse (R"({"parte":"tema entero","compases":32})"), errs);
+            CHECK (s.part == Arrange::Song && s.bars == 32, U ("MCP: tema entero"));
+            McpFormat::applySettings (s, juce::JSON::parse (R"({"parte":"estribillo"})"), errs);
+            CHECK (errs.size() == 1, U ("MCP: parte desconocida sin error"));
+            CHECK (McpFormat::settingsToVar (s)["parte"].toString() == "Tema entero", U ("MCP: estado sin parte"));
+            SongSettings d; d.description = U ("intro oscura, 16 compases");
+            Description::applyGlobals (d);
+            CHECK (d.part == Arrange::Intro && d.bars == 16, U ("descripción: intro y 16 compases"));
+            SongSettings j; j.part = Arrange::Outro;
+            SongSettings k; k.fromVar (j.toVar());
+            CHECK (k.part == Arrange::Outro, U ("la parte no se guarda en el proyecto"));
         }
     }
 

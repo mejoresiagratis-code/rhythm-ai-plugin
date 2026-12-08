@@ -10,7 +10,6 @@ RhythmAIProcessor::RhythmAIProcessor()
     o.folderName = "RhythmAI";
     o.osxLibrarySubFolder = "Application Support";
     userSettings = std::make_unique<juce::PropertiesFile> (o);
-    for (auto& info : allInstruments()) midiChannelFor[(size_t) info.type] = info.midiChannel;
     for (auto& r : sampleRoot) r = 60;
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
@@ -149,12 +148,6 @@ int RhythmAIProcessor::getLiveSwing() const
     return juce::isPositiveAndBelow (selected, (int) variations.size()) ? variations[(size_t) selected].liveSwing : -1;
 }
 
-juce::StringArray RhythmAIProcessor::midiOutModeNames()
-{
-    juce::StringArray names { "MIDI: apagado", U ("MIDI: pista elegida"), "MIDI: por instrumento" };
-    for (auto& info : allInstruments()) names.add ("MIDI: " + info.label);
-    return names;
-}
 
 void RhythmAIProcessor::select (int index)
 {
@@ -575,6 +568,7 @@ bool RhythmAIProcessor::loadSample (int slot, const juce::File& file)
     }
     samples[(size_t) slot] = std::move (s);
     publishSamples();
+    if (soundSource[(size_t) slot].load() != SoundFl) soundSource[(size_t) slot] = SoundSample;
     const auto who = slot < kNumInstruments ? infoFor (static_cast<Instrument> (slot)).label
                                             : DrumMap::all()[(size_t) (slot - kNumInstruments)].label;
     statusText = who + U (": se escucha con ") + file.getFileName()
@@ -588,6 +582,49 @@ void RhythmAIProcessor::clearSample (int slot)
     if (! juce::isPositiveAndBelow (slot, Samples::kNumSlots)) return;
     samples[(size_t) slot] = nullptr;
     publishSamples();
+    if (soundSource[(size_t) slot].load() == SoundSample) soundSource[(size_t) slot] = SoundInternal;
+    sendChangeMessage();
+}
+
+int RhythmAIProcessor::flSlot() const
+{
+    for (int i = 0; i < Samples::kNumSlots; ++i)
+        if (soundSource[(size_t) i].load() == SoundFl) return i;
+    return -1;
+}
+
+juce::String RhythmAIProcessor::slotLabel (int slot) const
+{
+    if (slot == Samples::slotForInstrument (Instrument::Drums)) return U ("Percusión (kit)");
+    return slot < kNumInstruments ? infoFor (static_cast<Instrument> (slot)).label
+                                  : DrumMap::all()[(size_t) juce::jlimit (0, DrumMap::kNumPieces - 1, slot - kNumInstruments)].label;
+}
+
+juce::String RhythmAIProcessor::soundLabel (int slot) const
+{
+    switch (getSoundSource (slot))
+    {
+        case SoundSample: if (auto sm = sampleIn (slot)) return sm->name; return U ("Interno");
+        case SoundFl:     return U ("Canal de FL");
+        default:          return U ("Interno");
+    }
+}
+
+void RhythmAIProcessor::setSoundSource (int slot, int source)
+{
+    if (! juce::isPositiveAndBelow (slot, Samples::kNumSlots)) return;
+    if (source == SoundFl)
+    {
+        // FL da un solo puerto MIDI de salida por plugin: la pista que tenía "Canal de FL" vuelve a su sonido.
+        for (int i = 0; i < Samples::kNumSlots; ++i)
+            if (i != slot && soundSource[(size_t) i].load() == SoundFl)
+            {
+                soundSource[(size_t) i] = samples[(size_t) i] != nullptr ? (int) SoundSample : (int) SoundInternal;
+                statusText = slotLabel (i) + U (" vuelve a sonar dentro: solo una pista puede ir a un canal de FL a la vez.");
+            }
+        // El kit completo y sus piezas no pueden ir a la vez a FL y dentro de forma lógica: el kit manda.
+    }
+    soundSource[(size_t) slot] = juce::jlimit (0, (int) SoundVst, source);
     sendChangeMessage();
 }
 
@@ -864,20 +901,38 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         if (sl.isLocked()) smp = activeSamples;
     }
 
-    // A qué instrumento va la salida MIDI: -1 = ninguno, -2 = todos (cada uno en su canal).
-    const int mode = midiOutMode.load();
-    const int midiTarget = mode == MidiOff ? -1
-                         : mode == MidiAll ? -2
-                         : mode == MidiVisible ? viewedInstrument.load()
-                         : mode - MidiFirstInstrument;
-    // Pestaña de una pieza (Kick, Snare...): solo esa pieza sale por MIDI, en su nota (C5 por defecto).
-    const int vp = viewedPiece.load();
-    const int midiPiece = (mode == MidiVisible && midiTarget == (int) Instrument::Drums && juce::isPositiveAndBelow (vp, DrumMap::kNumPieces)) ? vp : -1;
+    // La pista con "Sonido: Canal de FL" sale por MIDI (canal 1) y deja de sonar dentro. Solo puede haber una:
+    // FL da un único puerto de salida MIDI por plugin. Una pieza sola sale en su nota (C5 por defecto);
+    // el kit completo, con las notas de cada pieza y sin el riser.
+    const int fl = flSlot();
+    const int midiTarget = fl < 0 ? -1 : (fl < kNumInstruments ? fl : (int) Instrument::Drums);
+    const int midiPiece = fl >= kNumInstruments ? fl - kNumInstruments : -1;
     const int midiPieceNote = midiPiece >= 0 ? DrumMap::all()[(size_t) midiPiece].note : -1;
-    if (midiTarget * 16 + midiPiece != lastMidiTarget)
+    if (fl != lastMidiTarget)
     {
         for (int ch = 1; ch <= 16; ++ch) midi.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
-        lastMidiTarget = midiTarget * 16 + midiPiece;
+        lastMidiTarget = fl;
+    }
+
+    // Notas de prueba ("Probar" en Canal de FL): cuatro notas, una cada 0,3 s.
+    if (const int req = testRequest.exchange (-1); req >= 0) { testSlot = req; testPos = 0; }
+    if (testSlot >= 0)
+    {
+        const auto spacing = (juce::int64) (sampleRate * 0.3), len = (juce::int64) (sampleRate * 0.22);
+        for (int k = 0; k < 4; ++k)
+        {
+            int note = 60 + (k == 1 ? 4 : k == 2 ? 7 : k == 3 ? 12 : 0);   // C5 E5 G5 C6 (nombres de FL)
+            if (testSlot == Samples::slotForInstrument (Instrument::Drums)) note = k == 0 ? 36 : k == 1 ? 38 : k == 2 ? 42 : 46;
+            else if (testSlot >= kNumInstruments) note = 60;
+            for (int edge = 0; edge < 2; ++edge)
+            {
+                const juce::int64 at = k * spacing + (edge == 0 ? 0 : len) - testPos;
+                if (at >= 0 && at < numSamples)
+                    midi.addEvent (edge == 0 ? juce::MidiMessage::noteOn (1, note, (juce::uint8) 110) : juce::MidiMessage::noteOff (1, note), (int) at);
+            }
+        }
+        testPos += numSamples;
+        if (testPos > 4 * spacing) testSlot = -1;
     }
 
     const double samplesPerBeat = sampleRate * 60.0 / juce::jmax (20.0, bpm);
@@ -928,15 +983,12 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             samplePlayer.render (buffer, cursor, e.sample - cursor);
             cursor = e.sample;
         }
-        // Un solo instrumento sale por el canal MIDI 1 (lo que esperan Serum, Sylenth1...) y deja de sonar dentro;
-        // con "todos", cada uno va a su canal.
-        const int ownChannel = midiChannelFor[(size_t) e.type].load();
-        const bool toMidi = ! e.external && ((midiTarget == -2 && ownChannel > 0)
-                                             || (midiTarget == (int) e.type && (midiPieceNote < 0 ? ! (e.type == Instrument::Drums && e.note == DrumMap::kRiserNote)   // kit: sin el riser (FX)
-                                                                                     : e.note == midiPieceNote)));
+        const bool toMidi = ! e.external && midiTarget == (int) e.type
+                            && (midiPieceNote < 0 ? ! (e.type == Instrument::Drums && e.note == DrumMap::kRiserNote)   // kit: sin el riser (FX)
+                                                  : e.note == midiPieceNote);
         if (toMidi)
         {
-            const int ch = midiTarget == -2 ? juce::jlimit (1, 16, ownChannel) : 1;
+            const int ch = 1;
             int note = e.note;
             if (e.type == Instrument::Drums && pb != nullptr)
                 note = juce::jlimit (0, 127, (midiPiece >= 0 ? pb->aloneOut[(size_t) midiPiece] : pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)]) + e.tune);
@@ -949,7 +1001,8 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             // Con un sample tuyo en ese instrumento o pieza, suena el sample; si no, el sonido interno.
             const int piece = e.type == Instrument::Drums ? DrumMap::indexForNote (e.note) : -1;
             const int slot = e.type == Instrument::Drums ? (piece >= 0 ? Samples::slotForPiece (piece) : -1) : Samples::slotForInstrument (e.type);
-            const std::shared_ptr<const SampleSlot>* sample = (smp != nullptr && slot >= 0 && (*smp)[(size_t) slot] != nullptr) ? &(*smp)[(size_t) slot] : nullptr;
+            const bool wantsSample = slot >= 0 && soundSource[(size_t) slot].load() == SoundSample;
+            const std::shared_ptr<const SampleSlot>* sample = (wantsSample && smp != nullptr && (*smp)[(size_t) slot] != nullptr) ? &(*smp)[(size_t) slot] : nullptr;
             if (sample != nullptr)
             {
                 if (e.type == Instrument::Drums) { if (e.on) samplePlayer.noteOn (*sample, slot, e.note, e.velocity / 127.0f, e.tune, true); }
@@ -981,10 +1034,9 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("seleccion", selected);
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
-    root->setProperty ("salida_midi", midiOutMode.load());
-    juce::Array<juce::var> chans;
-    for (auto& c : midiChannelFor) chans.add (c.load());
-    root->setProperty ("canales_midi", chans);
+    juce::Array<juce::var> sources;
+    for (auto& c : soundSource) sources.add (c.load());
+    root->setProperty ("sonidos", sources);
     if (! melody.empty()) root->setProperty ("melodia", melody.toVar());
     juce::Array<juce::var> sampleList;
     for (int i = 0; i < Samples::kNumSlots; ++i)
@@ -1014,10 +1066,6 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     settings.fromVar (root["ajustes"]);
     previewSound = (bool) root.getProperty ("sonido", true);
     followHost = (bool) root.getProperty ("seguir_play_fl", false);
-    if (auto* chans = root["canales_midi"].getArray())
-        for (int i = 0; i < juce::jmin (kNumInstruments, chans->size()); ++i)
-            midiChannelFor[(size_t) i] = juce::jlimit (0, 16, (int) (*chans)[i]);
-    midiOutMode = juce::jlimit (0, MidiFirstInstrument + kNumInstruments - 1, (int) root.getProperty ("salida_midi", (int) MidiVisible));
 
     juce::StringArray missing;
     for (auto& sm : samples) sm = nullptr;
@@ -1033,6 +1081,11 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
             else missing.add (f.getFileName());
         }
     publishSamples();
+    // Sonido de cada pista. En sesiones antiguas: sample si había uno cargado, si no el interno.
+    for (int i = 0; i < Samples::kNumSlots; ++i) soundSource[(size_t) i] = samples[(size_t) i] != nullptr ? (int) SoundSample : (int) SoundInternal;
+    if (auto* list = root["sonidos"].getArray())
+        for (int i = 0; i < juce::jmin (Samples::kNumSlots, list->size()); ++i)
+            soundSource[(size_t) i] = juce::jlimit (0, (int) SoundVst, (int) (*list)[i]);
     melody = Melody::Source::fromVar (root["melodia"]);
     melodyOptions.as = static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, (int) root.getProperty ("melodia_es", (int) Instrument::Lead)));
     if (melodyOptions.as == Instrument::Drums) melodyOptions.as = Instrument::Lead;
@@ -1061,8 +1114,7 @@ void RhythmAIProcessor::resetAll()
     publishSamples();
     previewSound = true;
     followHost = false;
-    midiOutMode = MidiVisible;
-    for (auto& info : allInstruments()) midiChannelFor[(size_t) info.type] = info.midiChannel;
+    for (auto& src : soundSource) src = SoundInternal;
     soloInstrument = -1;
     soloPiece = -1;
     undoStack.clear();

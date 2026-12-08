@@ -117,15 +117,18 @@ public:
     juce::String getOllamaHost() const;
     void setOllamaHost (const juce::String&);
 
+    // --- Sonido de cada pista al escuchar (una por instrumento y una por pieza de percusión; índice = slot de Samples) ---
+    enum SoundSource { SoundInternal = 0, SoundSample = 1, SoundFl = 2, SoundVst = 3 };
+    int getSoundSource (int slot) const { return juce::isPositiveAndBelow (slot, Samples::kNumSlots) ? soundSource[(size_t) slot].load() : 0; }
+    void setSoundSource (int slot, int source);     // "Canal de FL" solo puede tenerlo una pista: las demás vuelven a su sonido
+    int flSlot() const;                             // la pista que sale por MIDI a FL (-1 = ninguna)
+    juce::String slotLabel (int slot) const;        // "Bajo", "Kick", "Percusión"
+    juce::String soundLabel (int slot) const;       // texto corto del sonido: "Interno", "bass.wav", "Canal de FL"
+    void sendTestNotes (int slot) { testRequest = slot; }   // 4 notas por MIDI para comprobar la conexión con FL
+
     // --- Compartido con el hilo de audio ---
     std::atomic<bool> previewSound { true };
-    // Salida MIDI (para que suene con otro canal de FL, p. ej. Serum 2).
-    enum MidiOutMode { MidiOff = 0, MidiVisible = 1, MidiAll = 2, MidiFirstInstrument = 3 };   // 3 + índice = un instrumento
-    std::atomic<int> midiOutMode { MidiVisible };
     std::atomic<int> viewedInstrument { 0 };
-    static juce::StringArray midiOutModeNames();
-    // Canal MIDI de cada instrumento en el modo "por instrumento" (0 = no sale; 1..16).
-    std::array<std::atomic<int>, kNumInstruments> midiChannelFor;
     std::atomic<bool> internalPlay { false };
     std::atomic<bool> followHost { false };   // sonar también con el play de FL (por defecto no)
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
@@ -160,6 +163,10 @@ private:
     juce::SpinLock activeLock;
     std::shared_ptr<const Playback> active;
     int lastMidiTarget = -100;
+    std::array<std::atomic<int>, Samples::kNumSlots> soundSource {};
+    std::atomic<int> testRequest { -1 };
+    int testSlot = -1;
+    juce::int64 testPos = 0;
 
     SampleSet samples;                                       // hilo de mensajes
     std::shared_ptr<const SampleSet> activeSamples;          // copia para el hilo de audio (con activeLock)

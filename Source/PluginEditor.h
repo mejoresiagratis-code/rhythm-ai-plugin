@@ -97,19 +97,37 @@ private:
 };
 
 // Botón del sample de un instrumento o pieza: muestra el audio que se usa para escuchar.
+// Botón "Sonido" de cada pista: con qué se escucha (interno, tu sample o un canal de FL por MIDI).
 class SampleButton : public juce::TextButton
 {
 public:
-    SampleButton (RhythmAIProcessor&, int slot, bool melodic);
+    SampleButton (RhythmAIProcessor&, int slot, bool melodic, bool kit = false);
     void refresh();
     void loadFile (const juce::File&);
     void showMenu();
 
 private:
+    void chooseFile();
     RhythmAIProcessor& proc;
     int slot;
-    bool melodic;
+    bool melodic, kit;
     std::unique_ptr<juce::FileChooser> chooser;
+};
+
+// Pasos para escuchar una pista con un canal de FL (p. ej. tu Serum en el canal "bass"), con nota de prueba.
+class FlRoutePanel : public juce::Component
+{
+public:
+    FlRoutePanel (RhythmAIProcessor&, int slot);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static void launch (juce::Component& from, RhythmAIProcessor&, int slot);
+
+private:
+    RhythmAIProcessor& proc;
+    int slot;
+    juce::Label title, steps, result;
+    juce::TextButton test { "Probar" }, heard { U ("Lo oigo") }, notHeard { U ("No suena") };
 };
 
 // Las filas aceptan audios arrastrados (browser de FL, Explorador) para escuchar con ellos.
@@ -189,6 +207,8 @@ private:
     juce::Label swingL, hint;
     juce::ComboBox swingBox;
     juce::ToggleButton fillsToggle;
+    juce::Label soundL;
+    SampleButton sound;
 };
 
 // Barra de la pista elegida: solo sus opciones (como el panel de pista de Scaler o InstaComposer).
@@ -438,7 +458,6 @@ private:
     void refreshLiveButtons();
     void showSettings();
     void saveAll();
-    void showMidiChannels();
 
     RhythmAIProcessor& proc;
     juce::SharedResourcePointer<ModernLook> look;
@@ -452,9 +471,6 @@ private:
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
                      playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton, newButton { "Nuevo" };
 
-    juce::ToggleButton soundToggle { "Sonido interno" };
-    juce::ComboBox midiBox;
-    juce::TextButton channelsButton { "Canales" };
     juce::Label densityL, swingL;
     juce::OwnedArray<juce::TextButton> densityButtons;
     juce::ComboBox swingLiveBox;

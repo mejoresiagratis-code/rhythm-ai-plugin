@@ -371,7 +371,7 @@ juce::String MoreOptionsPanel::buttonText (const RhythmAIProcessor& proc, Instru
 
 // ============================================================================= Samples
 
-SampleButton::SampleButton (RhythmAIProcessor& p, int s, bool m) : proc (p), slot (s), melodic (m)
+SampleButton::SampleButton (RhythmAIProcessor& p, int s, bool m, bool k) : proc (p), slot (s), melodic (m), kit (k)
 {
     onClick = [this] { showMenu(); };
     refresh();
@@ -379,12 +379,20 @@ SampleButton::SampleButton (RhythmAIProcessor& p, int s, bool m) : proc (p), slo
 
 void SampleButton::refresh()
 {
+    const int src = proc.getSoundSource (slot);
     auto sm = proc.sampleIn (slot);
-    setButtonText (sm != nullptr ? sm->name : juce::String ("Sample"));
-    setColour (juce::TextButton::buttonColourId, sm != nullptr ? Palette::accent.withAlpha (0.45f) : Palette::cell);
-    setColour (juce::TextButton::textColourOffId, sm != nullptr ? Palette::text : Palette::dim);
-    setTooltip (sm != nullptr ? U ("Se escucha con ") + sm->path + (melodic ? U ("\nNota raíz: ") + juce::MidiMessage::getMidiNoteName (proc.getSampleRoot (slot), true, true, 5) : juce::String())
-                              : U ("Arrastra aquí un audio (del browser de FL o del Explorador) para escuchar con tu sonido, o haz clic para buscarlo."));
+    const bool custom = src != RhythmAIProcessor::SoundInternal;
+    setButtonText (src == RhythmAIProcessor::SoundFl ? U ("Canal de FL")
+                 : src == RhythmAIProcessor::SoundSample && sm != nullptr ? sm->name
+                 : juce::String ("Interno"));
+    setColour (juce::TextButton::buttonColourId, custom ? Palette::accent.withAlpha (0.45f) : Palette::cell);
+    setColour (juce::TextButton::textColourOffId, custom ? Palette::text : Palette::dim);
+    juce::String tip = U ("Con qué suena al pulsar Escuchar");
+    if (src == RhythmAIProcessor::SoundSample && sm != nullptr)
+        tip = U ("Se escucha con ") + sm->path + (melodic ? U ("\nNota raíz: ") + juce::MidiMessage::getMidiNoteName (proc.getSampleRoot (slot), true, true, 5) : juce::String());
+    else if (src == RhythmAIProcessor::SoundFl)
+        tip = U ("Sale por MIDI a un canal de FL (canal MIDI 1) y no suena dentro. Clic > Canal de FL para ver los pasos o probar.");
+    setTooltip (tip);
 }
 
 void SampleButton::loadFile (const juce::File& f)
@@ -393,36 +401,135 @@ void SampleButton::loadFile (const juce::File& f)
     refresh();
 }
 
+void SampleButton::chooseFile()
+{
+    chooser = std::make_unique<juce::FileChooser> (U ("Elige un audio"), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [safe = juce::Component::SafePointer<SampleButton> (this)] (const juce::FileChooser& fc)
+        {
+            if (safe != nullptr && fc.getResult().existsAsFile()) safe->loadFile (fc.getResult());
+        });
+}
+
 void SampleButton::showMenu()
 {
     juce::PopupMenu m;
-    m.addItem (1, U ("Cargar sample..."));
-    const bool has = proc.sampleIn (slot) != nullptr;
-    m.addItem (2, U ("Quitar (vuelve el sonido interno)"), has);
-    if (melodic)
+    const int src = proc.getSoundSource (slot);
+    auto sm = proc.sampleIn (slot);
+    m.addSectionHeader (U ("Sonido de ") + proc.slotLabel (slot));
+    m.addItem (10, kit ? U ("Dentro del plugin (cada pieza con su sonido o sample)") : U ("Interno (sonido del plugin)"), true, src == RhythmAIProcessor::SoundInternal);
+    if (! kit)
     {
-        juce::PopupMenu roots;
-        for (int n = 24; n <= 96; ++n)
-            roots.addItem (1000 + n, juce::MidiMessage::getMidiNoteName (n, true, true, 5) + (n == 60 ? U (" (por defecto)") : juce::String()),
-                           true, proc.getSampleRoot (slot) == n);
-        m.addSubMenu (U ("Nota raíz (la nota en la que suena tal cual)"), roots);
+        if (sm != nullptr) m.addItem (11, U ("Sample: ") + sm->name, true, src == RhythmAIProcessor::SoundSample);
+        m.addItem (1, sm != nullptr ? U ("Cambiar sample...") : U ("Cargar sample... (o arrastra un audio aquí)"));
+        if (sm != nullptr) m.addItem (2, U ("Quitar sample"));
+        if (melodic && sm != nullptr)
+        {
+            juce::PopupMenu roots;
+            for (int n = 24; n <= 96; ++n)
+                roots.addItem (1000 + n, juce::MidiMessage::getMidiNoteName (n, true, true, 5) + (n == 60 ? U (" (por defecto)") : juce::String()),
+                               true, proc.getSampleRoot (slot) == n);
+            m.addSubMenu (U ("Nota raíz del sample (la nota en la que suena tal cual)"), roots);
+        }
     }
+    m.addSeparator();
+    m.addItem (12, U ("Canal de FL (tu Serum, Sylenth1...) ..."), true, src == RhythmAIProcessor::SoundFl);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<SampleButton> (this)] (int r)
     {
         if (safe == nullptr || r == 0) return;
         auto* b = safe.getComponent();
-        if (r == 1)
+        if (r == 1) b->chooseFile();
+        else if (r == 2) b->proc.clearSample (b->slot);
+        else if (r == 10) b->proc.setSoundSource (b->slot, RhythmAIProcessor::SoundInternal);
+        else if (r == 11) b->proc.setSoundSource (b->slot, RhythmAIProcessor::SoundSample);
+        else if (r == 12)
         {
-            b->chooser = std::make_unique<juce::FileChooser> (U ("Elige un audio"), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
-            b->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                [safe] (const juce::FileChooser& fc)
-                {
-                    if (safe != nullptr && fc.getResult().existsAsFile()) safe->loadFile (fc.getResult());
-                });
+            b->proc.setSoundSource (b->slot, RhythmAIProcessor::SoundFl);
+            FlRoutePanel::launch (*b, b->proc, b->slot);
         }
-        else if (r == 2) { b->proc.clearSample (b->slot); b->refresh(); }
-        else if (r >= 1000) { b->proc.setSampleRoot (b->slot, r - 1000); b->refresh(); }
+        else if (r >= 1000) b->proc.setSampleRoot (b->slot, r - 1000);
+        b->refresh();
     });
+}
+
+// ----------------------------------------------------------------------------- Canal de FL
+
+FlRoutePanel::FlRoutePanel (RhythmAIProcessor& p, int s) : proc (p), slot (s)
+{
+    title.setText (proc.slotLabel (slot) + U (" suena en un canal de FL"), juce::dontSendNotification);
+    title.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    title.setColour (juce::Label::textColourId, Palette::text);
+    const bool drums = slot == Samples::slotForInstrument (Instrument::Drums);
+    const bool piece = slot >= kNumInstruments;
+    steps.setText (U ("Se hace una vez por proyecto:\n\n"
+                      "1. En la ventana de Rhythm AI dentro de FL: icono del engranaje de arriba a la izquierda (ajustes del plugin). "
+                      "En la sección MIDI, pon Output port en un número libre, por ejemplo 6.\n\n"
+                      "2. En el canal que debe sonar (p. ej. \"bass\" con Serum): abre su ventana, el mismo engranaje, sección MIDI, "
+                      "e Input port en el mismo número.\n\n"
+                      "3. Pulsa Probar: suenan cuatro notas")
+                   + (drums ? U (" (kick, snare, hat y open hat en notas GM)") : piece ? U (" en C5") : U (" (C5, E5, G5, C6)"))
+                   + U (" en ese canal.\n\n"
+                        "Solo una pista puede ir a FL a la vez: FL da un único puerto de salida MIDI por plugin. "
+                        "Para oír varias pistas con tus sintes a la vez, usa el sonido VST3 dentro del plugin."),
+                   juce::dontSendNotification);
+    steps.setColour (juce::Label::textColourId, Palette::dim);
+    steps.setFont (juce::FontOptions (13.0f));
+    steps.setJustificationType (juce::Justification::topLeft);
+    result.setColour (juce::Label::textColourId, Palette::accent);
+    result.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    if (proc.getUserFlag ("flProbado")) result.setText (U ("Ya lo probaste antes en este PC. Si cambiaste de proyecto, revisa los puertos."), juce::dontSendNotification);
+    test.onClick = [this]
+    {
+        proc.sendTestNotes (slot);
+        result.setText (U ("Enviadas 4 notas. ¿Las has oído en tu canal?"), juce::dontSendNotification);
+        heard.setVisible (true);
+        notHeard.setVisible (true);
+    };
+    heard.onClick = [this]
+    {
+        proc.setUserFlag ("flProbado", true);
+        result.setText (U ("Conectado. Pulsa Escuchar y esta pista sonará en tu canal de FL."), juce::dontSendNotification);
+        heard.setVisible (false);
+        notHeard.setVisible (false);
+    };
+    notHeard.onClick = [this]
+    {
+        result.setText (U ("Revisa que los dos números de puerto coincidan y que el canal no esté silenciado. "
+                           "En la app independiente (fuera de FL) no hay puertos: no sonará."), juce::dontSendNotification);
+        heard.setVisible (false);
+        notHeard.setVisible (false);
+    };
+    for (auto* c : std::initializer_list<juce::Component*> { &title, &steps, &result, &test }) addAndMakeVisible (c);
+    addChildComponent (heard);
+    addChildComponent (notHeard);
+    setSize (460, 350);
+}
+
+void FlRoutePanel::paint (juce::Graphics& g) { g.fillAll (Palette::panel); }
+
+void FlRoutePanel::resized()
+{
+    auto r = getLocalBounds().reduced (14);
+    title.setBounds (r.removeFromTop (26));
+    r.removeFromTop (6);
+    auto buttons = r.removeFromBottom (32);
+    test.setBounds (buttons.removeFromLeft (100));
+    buttons.removeFromLeft (8);
+    heard.setBounds (buttons.removeFromLeft (100));
+    buttons.removeFromLeft (8);
+    notHeard.setBounds (buttons.removeFromLeft (100));
+    r.removeFromBottom (6);
+    result.setBounds (r.removeFromBottom (40));
+    steps.setBounds (r);
+}
+
+void FlRoutePanel::launch (juce::Component& from, RhythmAIProcessor& proc, int slot)
+{
+    auto content = std::make_unique<FlRoutePanel> (proc, slot);
+    if (auto* editor = from.findParentComponentOfClass<juce::AudioProcessorEditor>())
+        juce::CallOutBox::launchAsynchronously (std::move (content), editor->getLocalArea (&from, from.getLocalBounds()), editor);
+    else
+        juce::CallOutBox::launchAsynchronously (std::move (content), from.getScreenBounds(), nullptr);
 }
 
 bool SampleDropTarget::isInterestedInFileDrag (const juce::StringArray& files)
@@ -490,7 +597,7 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
     styleLabel (octaveL, "Octava");
     styleLabel (optionAL, info.optionAName);
     styleLabel (optionBL, info.optionBName);
-    styleLabel (sampleL, "Sample para escuchar");
+    styleLabel (sampleL, "Sonido");
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); }); };
@@ -510,8 +617,8 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
         setHelp (optionB, info.optionBName, info.optionBName + U (": \"Según género\" hace lo típico del género elegido."));
         setHelp (toggle, info.toggleName);
     }
-    setHelp (sample, U ("Audio con el que escuchas esta pista"),
-             U ("Pulsa o arrastra aquí un WAV/MP3 desde el browser de FL. Solo cambia cómo suena dentro del plugin; el .mid es el mismo."));
+    setHelp (sample, U ("Con qué suena esta pista"),
+             U ("Interno, tu sample (arrastra aquí un audio del browser de FL) o un canal de FL por MIDI, p. ej. tu Serum en el canal \"bass\". El .mid es el mismo."));
     setHelp (lock, U ("Conservar al regenerar"), U ("Ej.: te gusta este bajo: pulsa Fijar y Generar; cambia todo menos el bajo."));
     setHelpOnly (more, U ("Ritmo fino (tresillos, galope, 3+3+2, clave, redobles, acentos) y opciones propias del instrumento. Se aplican al Generar."));
 
@@ -590,15 +697,15 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), samp
     styleLabel (densityL, "Densidad");
     styleLabel (patternL, U ("Patrón"));
     styleLabel (noteL, "Nota en FL");
-    styleLabel (sampleL, "Sample para escuchar");
+    styleLabel (sampleL, "Sonido");
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
     more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); }); };
     setHelp (density, U ("Cuántos golpes da"), U ("Ej.: hats al 80 % para semicorcheas seguidas; kick al 30 % para un patrón roto."));
     setHelp (pattern, U ("Estilo del patrón"), U ("Según género = lo típico del género; Simple = lo básico; Complejo = más síncopas y variaciones."));
     setHelpOnly (note, U ("Nota del .mid. Auto: C5 si arrastras esta pieza sola (suena el sample tal cual en FL)."));
-    setHelp (sample, U ("Audio con el que escuchas esta pieza"),
-             U ("Pulsa o arrastra aquí un WAV desde el browser de FL. Solo cambia cómo suena dentro del plugin."));
+    setHelp (sample, U ("Con qué suena esta pieza"),
+             U ("Interno, tu sample (arrastra aquí un WAV del browser de FL) o un canal de FL por MIDI en C5. El .mid es el mismo."));
     setHelp (lock, U ("Conservar al regenerar"), U ("Ej.: te gusta este kick: pulsa Fijar y Generar; cambia el resto."));
     setHelpOnly (more, U ("Ritmo fino (tresillos, galope, redobles, acentos) y opciones propias de esta pieza. Se aplican al Generar."));
 
@@ -685,8 +792,12 @@ void PieceStrip::resized()
 
 // ============================================================================= KitStrip
 
-KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p)
+KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p), sound (p, Samples::slotForInstrument (Instrument::Drums), false, true)
 {
+    styleLabel (soundL, "Sonido del kit");
+    setHelp (sound, U ("Con qué suena el kit"), U ("Dentro del plugin (cada pieza con su sonido o sample) o en un canal de FL, p. ej. tu FPC, por MIDI."));
+    addAndMakeVisible (soundL);
+    addAndMakeVisible (sound);
     styleLabel (swingL, "Swing del kit");
     swingBox.addItemList (infoFor (Instrument::Drums).optionB, 1);
     swingBox.onChange = [this] { proc.settings.instruments[(size_t) Instrument::Drums].optionB = juce::jmax (0, swingBox.getSelectedItemIndex()); };
@@ -706,6 +817,7 @@ void KitStrip::refresh()
     auto& d = proc.settings.instruments[(size_t) Instrument::Drums];
     swingBox.setSelectedItemIndex (d.optionB, juce::dontSendNotification);
     fillsToggle.setToggleState (d.toggle, juce::dontSendNotification);
+    sound.refresh();
 }
 
 void KitStrip::resized()
@@ -714,6 +826,7 @@ void KitStrip::resized()
     placeField (r, swingL, swingBox, 150, 16);
     fillsToggle.setBounds (r.removeFromLeft (230).withTrimmedTop (16).withHeight (28));
     r.removeFromLeft (16);
+    placeField (r, soundL, sound, 170, 16);
     hint.setBounds (r.withTrimmedTop (16).withHeight (28));
 }
 
@@ -911,15 +1024,16 @@ void TrackList::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
         auto textArea = b.withTrimmedLeft (22).withTrimmedRight (r.hasSwitch ? 44 : 8);
         // Audio propio cargado: etiqueta pequeña con su nombre.
-        if (const int slot = slotFor (r); slot >= 0)
-            if (auto sm = proc.sampleIn (slot))
+        if (const int slot = r.type == Instrument::Drums && r.piece < 0 ? Samples::slotForInstrument (Instrument::Drums) : slotFor (r); slot >= 0)
+            if (proc.getSoundSource (slot) != RhythmAIProcessor::SoundInternal)
             {
                 auto tag = textArea.removeFromRight (juce::jmin (70, textArea.getWidth() / 2)).reduced (2, 7);
                 g.setColour (Palette::line);
                 g.drawRoundedRectangle (tag.toFloat(), 4.0f, 1.0f);
                 g.setColour (Palette::dim);
                 g.setFont (juce::FontOptions (10.0f));
-                g.drawText (juce::File (sm->path).getFileNameWithoutExtension(), tag.reduced (4, 0), juce::Justification::centred, true);
+                g.drawText (proc.getSoundSource (slot) == RhythmAIProcessor::SoundFl ? U ("FL") : juce::File (proc.soundLabel (slot)).getFileNameWithoutExtension(),
+                            tag.reduced (4, 0), juce::Justification::centred, true);
                 g.setColour (on ? Palette::text : Palette::dim);
                 g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
             }
@@ -1809,7 +1923,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     for (auto* c : std::initializer_list<juce::Component*> {
              &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &descL, &styleBox, &barsBox, &rootBox,
              &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
-             &settingsButton, &saveAllButton, &playButton, &soloButton, &soundToggle, &midiBox, &channelsButton, &densityL, &swingL,
+             &settingsButton, &saveAllButton, &playButton, &soloButton, &densityL, &swingL,
              &view, &dragArea, &newButton })
         addAndMakeVisible (c);
 
@@ -1837,8 +1951,6 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
                 proc.resetAll();
                 loadGlobals();
                 selectTrack (Instrument::Drums, -1);
-                soundToggle.setToggleState (proc.previewSound, juce::dontSendNotification);
-                midiBox.setSelectedItemIndex (proc.midiOutMode.load(), juce::dontSendNotification);
                 playButton.setToggleState (false, juce::dontSendNotification);
                 refresh();
             }));
@@ -1876,18 +1988,6 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         proc.soloInstrument = soloButton.getToggleState() ? (int) view.getInstrument() : -1;
         proc.soloPiece = view.getPiece();
     };
-
-    soundToggle.setToggleState (proc.previewSound, juce::dontSendNotification);
-    soundToggle.onClick = [this] { proc.previewSound = soundToggle.getToggleState(); };
-
-    midiBox.addItemList (RhythmAIProcessor::midiOutModeNames(), 1);
-    midiBox.setSelectedItemIndex (proc.midiOutMode.load(), juce::dontSendNotification);
-    midiBox.onChange = [this] { proc.midiOutMode = juce::jmax (0, midiBox.getSelectedItemIndex()); };
-    channelsButton.setTooltip (U ("Elige por qué canal MIDI sale cada instrumento en el modo \"por instrumento\"."));
-    channelsButton.onClick = [this] { showMidiChannels(); };
-    midiBox.setTooltip (U ("Para escuchar con otro canal de FL (Serum 2, Sylenth1...): elige aquí el instrumento; sale por el canal MIDI 1 "
-                           "y deja de sonar dentro. En FL: engranaje de Rhythm AI > Output port = 1; en el otro canal, Input port = 1. "
-                           "\"Por instrumento\" envía cada uno por su canal MIDI (botón Canales)."));
 
     // Ajustes en vivo: cambian la variación elegida al momento, sin regenerar.
     styleLabel (densityL, "Densidad");
@@ -1931,8 +2031,6 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
     setHelpOnly (claudeButton, U ("Conecta con Claude Desktop para pedirle builds, drops o variaciones escritas en el chat."));
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
-    setHelp (soundToggle, U ("Sonido del plugin"), U ("Apágalo si escuchas con tus propios sintes por la salida MIDI."));
-    setHelpOnly (midiBox, U ("Para escuchar con Serum u otro canal: elige la pista; sale por el canal MIDI 1 (Output port del plugin = Input port del otro canal)."));
     setHelpOnly (saveAllButton, U ("Guarda un .mid por pista (y uno por pieza de percusión) en la carpeta que elijas."));
     setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
     setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
@@ -2231,7 +2329,11 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.20 · 8 dic 2026\n"
+    return U ("v1.0.21 · 8 dic 2026\n"
+              "• Botón Sonido en cada pista y en el kit: Interno, tu sample o Canal de FL. Sustituye a \"Sonido interno\", al desplegable MIDI y a Canales.\n"
+              "• Canal de FL: pasos con los números de puerto y botón Probar (4 notas) para comprobar que tu Serum, Sylenth1 o FPC lo recibe. Solo una pista a la vez (límite de FL).\n"
+              "• Por defecto todo suena dentro: ya nada sale por MIDI sin que lo elijas.\n\n"
+              "v1.0.20 · 8 dic 2026\n"
               "• Rejilla con zoom como el piano roll de FL: Ctrl + rueda acerca o aleja en el tiempo, Ctrl + Mayús + rueda cambia el alto de las filas, y aparecen barras de desplazamiento.\n"
               "• Rueda = desplazar (Mayús + rueda en horizontal). La fuerza de una nota pasa a Alt + rueda, como en FL.\n"
               "• Regla de compases arriba; doble clic en ella o botón Ajustar = ver todo. Al acercar se ven las fusas.\n"
@@ -2439,33 +2541,6 @@ void SettingsPanel::resized()
     }
 }
 
-void RhythmAIEditor::showMidiChannels()
-{
-    auto* w = new juce::AlertWindow (U ("Canal MIDI de cada instrumento"),
-        U ("En FL, pon el mismo Output port en Rhythm AI y el mismo Input port en cada plugin que deba sonar.\n"
-           "Después, en cada plugin, elige que escuche solo su canal MIDI (si el plugin lo permite)."),
-        juce::MessageBoxIconType::NoIcon, this);
-    juce::StringArray options { "No sale" };
-    for (int ch = 1; ch <= 16; ++ch) options.add ("Canal " + juce::String (ch));
-    for (auto& info : allInstruments())
-    {
-        w->addComboBox (info.id, options, info.label);
-        if (auto* box = w->getComboBoxComponent (info.id))
-            box->setSelectedItemIndex (proc.midiChannelFor[(size_t) info.type].load(), juce::dontSendNotification);
-    }
-    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
-    {
-        if (result != 1) return;
-        for (auto& info : allInstruments())
-            if (auto* box = w->getComboBoxComponent (info.id))
-                proc.midiChannelFor[(size_t) info.type] = juce::jmax (0, box->getSelectedItemIndex());
-        proc.midiOutMode = RhythmAIProcessor::MidiAll;
-        midiBox.setSelectedItemIndex (RhythmAIProcessor::MidiAll, juce::dontSendNotification);
-    }), true);
-}
-
 void RhythmAIEditor::saveAll()
 {
     if (proc.getSelected() == nullptr) return;
@@ -2577,12 +2652,6 @@ void RhythmAIEditor::resized()
     main.removeFromBottom (10);
     playButton.setBounds (footer.removeFromLeft (118).reduced (0, 4));
     footer.removeFromLeft (14);
-    soundToggle.setBounds (footer.removeFromLeft (140));
-    footer.removeFromLeft (6);
-    midiBox.setBounds (footer.removeFromLeft (180).reduced (0, 8));
-    footer.removeFromLeft (6);
-    channelsButton.setBounds (footer.removeFromLeft (80).reduced (0, 8));
-    footer.removeFromLeft (6);
     saveAllButton.setBounds (footer.removeFromLeft (112).reduced (0, 8));
     footer.removeFromLeft (14);
     dragArea.setBounds (footer.removeFromRight (juce::jmin (260, juce::jmax (160, footer.getWidth()))));

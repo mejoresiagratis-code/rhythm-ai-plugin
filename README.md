@@ -112,12 +112,16 @@ Herramientas:
 - **variaciones_de_melodia:** un .mid del PC o notas dictadas → variaciones de "Tu melodía" (build 8 o 16).
 - **elegir_variacion** y **guardar_midis**.
 
-### Escuchar con tus samples
-Arrastra un audio (WAV, AIFF, FLAC, OGG o MP3) desde el **browser de FL** o el **Explorador de Windows** sobre cualquier instrumento o pieza de percusión (o pulsa su botón **Sample** > *Cargar sample...*). Desde ese momento, **Escuchar** usa ese audio en vez del sonido interno:
-- **Percusión:** cada golpe dispara el sample entero (con el afinado del kick si lo hay).
-- **Melódicos:** el sample se afina a cada nota y suena mientras dura. La **nota raíz** (por defecto C5, la nota en la que suena tal cual) se cambia con clic en el botón del sample.
+### Sonido de cada pista (botón Sonido)
+Cada pista tiene un botón **Sonido** en su barra (y el kit, **Sonido del kit**). Elige con qué suena al pulsar **Escuchar**:
+- **Interno:** los sintes y la batería del plugin (por defecto).
+- **Sample:** arrastra un audio (WAV, AIFF, FLAC, OGG o MP3) desde el **browser de FL** o el **Explorador** sobre la pista o pieza, o *Cargar sample...* en el menú. En percusión cada golpe dispara el sample entero; en melódicos se afina a cada nota (la **nota raíz**, C5 por defecto, se cambia en el menú). Se guarda la ruta con el proyecto.
+- **Canal de FL:** la pista sale por MIDI (canal 1) a un canal de FL, por ejemplo tu Serum en el canal "bass", y deja de sonar dentro. El menú abre los pasos y un botón **Probar** que envía 4 notas para comprobarlo:
+  1. En la ventana de Rhythm AI en FL: engranaje de arriba a la izquierda, sección **MIDI**, **Output port** = un número libre (p. ej. 6).
+  2. En el canal que debe sonar: su ventana, mismo engranaje, **MIDI > Input port** = el mismo número.
+  3. **Probar** y, si lo oyes, **Lo oigo**.
 
-El botón muestra el nombre del audio; *Quitar* vuelve al sonido interno. Los samples se recuerdan con el proyecto de FL (se guarda la ruta: si mueves el archivo, el plugin avisa). Solo afecta a la escucha dentro del plugin; lo que arrastras a FL sigue siendo MIDI.
+Solo **una pista** puede ir a un canal de FL a la vez: FL da un único puerto de salida MIDI por plugin, y un sinte como Serum toca todo lo que le llega por su puerto. El kit completo sale con las notas de cada pieza (sin el riser); una pieza sola, en su nota (C5 por defecto). Un canal de sample de FL (Sampler) no tiene puerto MIDI: usa FPC o DirectWave. Lo que arrastras a FL sigue siendo el mismo .mid.
 
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
@@ -125,20 +129,6 @@ Encima de la rejilla, sin volver a generar:
 - **Swing en vivo:** Original, Recto, 8 %, 16 %, 25 %, 33 % o 50 % para toda la variación.
 
 Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve a lo generado. Cada variación recuerda sus ajustes.
-
-### Escuchar con otro canal de FL (Serum 2, Sylenth1...)
-El desplegable **MIDI** (abajo) elige qué sale por la salida MIDI del plugin:
-- **pista elegida** (por defecto) o un instrumento concreto: sale por el canal MIDI 1 y deja de sonar con el sonido interno del plugin.
-- **por instrumento:** cada instrumento sale por el canal MIDI que le asignes con el botón **Canales** (por defecto percusión 10, bajo 1, acordes 2, pad 3, lead 4, pluck 5, synth 6; "No sale" lo deja en el sonido interno). Así el bajo puede ir a Serum 2, el lead a Sylenth1, etc.
-
-En FL Studio:
-1. En Rhythm AI, pulsa el engranaje de la ventana del plugin y en **MIDI > Output port** pon un número, por ejemplo 1.
-2. En el canal con Serum 2 (u otro plugin), engranaje > **MIDI > Input port** con el mismo número.
-3. Pulsa **Escuchar** en Rhythm AI.
-
-Para varios plugins a la vez (modo "por instrumento"), todos usan el mismo Input port, y cada plugin debe escuchar solo su canal MIDI. Si un plugin escucha todos los canales (omni) y no deja elegir, tocará todo: en ese caso usa "pista elegida" o un instrumento concreto.
-
-Funciona con plugins (VST/VST3, y los de FL que tienen Input port). Un canal de sample de FL (Sampler/Audio clip) no tiene puerto MIDI: para eso carga el sample en un plugin como DirectWave o FPC, o mete los dos en Patcher y conecta la salida MIDI de Rhythm AI al otro plugin.
 
 ## Estructura del código
 

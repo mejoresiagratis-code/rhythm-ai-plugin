@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
@@ -261,27 +262,55 @@ private:
     RhythmAIProcessor& proc;
 };
 
-// Vista de la pista elegida: rejilla de batería o mini piano roll.
-class TrackView : public juce::Component
+// Vista de la pista elegida: rejilla de batería o mini piano roll, con zoom y desplazamiento como el piano roll de FL.
+// "Todas" apila todas las pistas en el mismo tiempo para ver el arreglo (clic en una = abrirla).
+class TrackView : public juce::Component, private juce::ScrollBar::Listener
 {
 public:
-    explicit TrackView (RhythmAIProcessor& p) : proc (p) {}
-    void setInstrument (Instrument t, int piece = -1) { type = t; pieceIndex = t == Instrument::Drums ? piece : -1; repaint(); }
+    explicit TrackView (RhythmAIProcessor& p);
+    void setInstrument (Instrument t, int piece = -1);
     Instrument getInstrument() const { return type; }
     int getPiece() const { return pieceIndex; }      // pestaña de una pieza de percusión (-1 = todas)
+    bool isAllMode() const { return allMode; }
+    void setAllMode (bool);
+    std::function<void (Instrument, int)> onOpenTrack;   // clic en una pista en la vista Todas
 
     void paint (juce::Graphics&) override;
+    void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;   // mover, alargar o estirar una nota
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;   // cursor según lo que hay debajo
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;   // velocity
+    void mouseDoubleClick (const juce::MouseEvent&) override;   // en la regla: ver todo
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    // Zoom (1 = todo el loop / todas las filas a la vista).
+    void zoomBy (double factorX, double factorY, juce::Point<int> anchor);
+    void fit();
 
 private:
     enum class Drag { none, lengthen, resize, move };
     struct Hit { bool found = false; Note note; int row = -1; juce::Rectangle<float> rect; };
+    struct Geo { juce::Rectangle<int> area; double colW = 1; float rowH = 1; float x0 = 0, y0 = 0; };
+    struct Lane { Instrument type; int piece; juce::String label; float y = 0, h = 0; };
+    struct Zoom { double x = 1, y = 1, scrollX = 0, scrollY = 0; };
+
+    Geo geometry (int cols, int nrows) const;
+    std::vector<Lane> lanes (const Variation&, const Geo&) const;
+    void paintAll (juce::Graphics&, const Variation&);
+    void paintRuler (juce::Graphics&, const Geo&, int cols);
     Hit noteAt (juce::Point<int>) const;
     double fineStepAt (int x) const;
+    int rowAt (int y, int nrows) const;
+    int currentCols() const;
+    int currentRows() const;
+    void clampScroll();
+    void syncScrollBars();
+    void scrollBarMoved (juce::ScrollBar*, double) override;
+    Zoom& zoom();
+    const Zoom& zoom() const;
+    int zoomKey() const { return allMode ? 999 : (int) type * 100 + pieceIndex + 1; }
+
     Drag drag = Drag::none;
     bool moved = false;
     int newNoteStep = -1, newNotePitch = -1;   // nota que se está editando (posición actual)
@@ -291,11 +320,17 @@ private:
     int wheelStep = -1, wheelPitch = -1;
     juce::uint32 lastWheel = 0;
     std::vector<int> rows (const Variation&, const Track&) const;   // de arriba abajo
-    juce::Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft (labelWidth).reduced (2); }
-    static constexpr int labelWidth = 86;
+    juce::Rectangle<int> gridArea() const;
+    static constexpr int labelWidth = 86, rulerH = 22, barSize = 10;
     RhythmAIProcessor& proc;
     Instrument type = Instrument::Drums;
     int pieceIndex = -1;
+    bool allMode = false;
+    std::map<int, Zoom> zooms;
+    mutable int lastCols = -1;
+    bool syncing = false;
+    juce::ScrollBar hbar { false }, vbar { true };
+    juce::TextButton allButton { "Todas" }, zoomOut { "-" }, zoomIn { "+" }, fitButton { "Ajustar" };
 };
 
 // Zona desde la que se arrastra el .mid del instrumento visible al canal de FL.

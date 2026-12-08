@@ -1066,11 +1066,318 @@ std::vector<int> TrackView::rows (const Variation&, const Track& t) const
     return r;
 }
 
+TrackView::TrackView (RhythmAIProcessor& p) : proc (p)
+{
+    for (auto* sb : { &hbar, &vbar })
+    {
+        sb->setAutoHide (false);
+        sb->addListener (this);
+        addChildComponent (sb);
+    }
+    allButton.setClickingTogglesState (true);
+    allButton.onClick = [this] { setAllMode (allButton.getToggleState()); };
+    zoomOut.onClick = [this] { zoomBy (0.8, 1.0, gridArea().getCentre()); };
+    zoomIn.onClick = [this] { zoomBy (1.25, 1.0, gridArea().getCentre()); };
+    fitButton.onClick = [this] { fit(); };
+    setHelp (allButton, U ("Ver todas las pistas a la vez"), U ("Apila percusión, bajo, acordes, lead... en el mismo tiempo. Clic en una pista para abrirla y editarla."));
+    setHelp (zoomOut, U ("Alejar (Ctrl + rueda)"), U ("Ctrl + rueda acerca o aleja en el tiempo; Ctrl + Mayús + rueda cambia el alto de las filas."));
+    setHelp (zoomIn, U ("Acercar (Ctrl + rueda)"), U ("Ctrl + rueda acerca o aleja en el tiempo; Ctrl + Mayús + rueda cambia el alto de las filas."));
+    setHelp (fitButton, U ("Ver todo el loop"), U ("Quita el zoom. También con doble clic en la regla de compases."));
+    for (auto* b : { &allButton, &zoomOut, &zoomIn, &fitButton }) addAndMakeVisible (b);
+}
+
+void TrackView::setInstrument (Instrument t, int piece)
+{
+    type = t;
+    pieceIndex = t == Instrument::Drums ? piece : -1;
+    allMode = false;
+    allButton.setToggleState (false, juce::dontSendNotification);
+    resized();
+    repaint();
+}
+
+void TrackView::setAllMode (bool on)
+{
+    allMode = on;
+    allButton.setToggleState (on, juce::dontSendNotification);
+    resized();
+    repaint();
+}
+
+TrackView::Zoom& TrackView::zoom() { return zooms[zoomKey()]; }
+const TrackView::Zoom& TrackView::zoom() const
+{
+    static const Zoom none;
+    auto it = zooms.find (zoomKey());
+    return it != zooms.end() ? it->second : none;
+}
+
+juce::Rectangle<int> TrackView::gridArea() const
+{
+    auto r = getLocalBounds().withTrimmedLeft (labelWidth).withTrimmedTop (rulerH);
+    if (zoom().x > 1.001) r.removeFromBottom (barSize + 2);
+    if (zoom().y > 1.001) r.removeFromRight (barSize + 2);
+    return r.reduced (2);
+}
+
+void TrackView::resized()
+{
+    auto top = getLocalBounds().removeFromTop (rulerH).reduced (2, 2);
+    fitButton.setBounds (top.removeFromRight (58));
+    top.removeFromRight (3);
+    zoomIn.setBounds (top.removeFromRight (24));
+    top.removeFromRight (2);
+    zoomOut.setBounds (top.removeFromRight (24));
+    top.removeFromRight (3);
+    allButton.setBounds (top.removeFromRight (56));
+    const bool h = zoom().x > 1.001, v = zoom().y > 1.001;
+    auto area = gridArea();
+    hbar.setVisible (h);
+    vbar.setVisible (v);
+    if (h) hbar.setBounds (area.getX(), getHeight() - barSize - 2, area.getWidth(), barSize);
+    if (v) vbar.setBounds (getWidth() - barSize - 2, area.getY(), barSize, area.getHeight());
+    syncScrollBars();
+}
+
+int TrackView::currentCols() const
+{
+    auto* v = proc.getSelected();
+    return v != nullptr ? juce::jmax (1, v->totalSteps()) : kStepsPerBar;
+}
+
+int TrackView::currentRows() const
+{
+    auto* v = proc.getSelected();
+    if (v == nullptr) return 1;
+    if (allMode) return 1;
+    const Track* t = v->find (type);
+    return t != nullptr ? juce::jmax (1, (int) rows (*v, *t).size()) : 1;
+}
+
+TrackView::Geo TrackView::geometry (int cols, int nrows) const
+{
+    Geo g;
+    g.area = gridArea();
+    const auto& z = zoom();
+    g.colW = g.area.getWidth() * z.x / juce::jmax (1, cols);
+    g.rowH = (float) (g.area.getHeight() * z.y / juce::jmax (1, nrows));
+    g.x0 = (float) (g.area.getX() - z.scrollX);
+    g.y0 = (float) (g.area.getY() - z.scrollY);
+    return g;
+}
+
+void TrackView::clampScroll()
+{
+    auto& z = zoom();
+    auto area = gridArea();
+    z.scrollX = juce::jlimit (0.0, juce::jmax (0.0, area.getWidth() * (z.x - 1.0)), z.scrollX);
+    z.scrollY = juce::jlimit (0.0, juce::jmax (0.0, area.getHeight() * (z.y - 1.0)), z.scrollY);
+}
+
+void TrackView::syncScrollBars()
+{
+    const juce::ScopedValueSetter<bool> guard (syncing, true);
+    auto area = gridArea();
+    const auto& z = zoom();
+    hbar.setRangeLimits (0.0, area.getWidth() * z.x, juce::dontSendNotification);
+    hbar.setCurrentRange (z.scrollX, area.getWidth(), juce::dontSendNotification);
+    vbar.setRangeLimits (0.0, area.getHeight() * z.y, juce::dontSendNotification);
+    vbar.setCurrentRange (z.scrollY, area.getHeight(), juce::dontSendNotification);
+}
+
+void TrackView::scrollBarMoved (juce::ScrollBar* sb, double start)
+{
+    if (syncing) return;
+    if (sb == &hbar) zoom().scrollX = start; else zoom().scrollY = start;
+    clampScroll();
+    repaint();
+}
+
+void TrackView::zoomBy (double fx, double fy, juce::Point<int> anchor)
+{
+    auto& z = zoom();
+    auto before = gridArea();
+    const double ax = anchor.x - before.getX(), ay = anchor.y - before.getY();
+    const double contentX = (z.scrollX + ax) / juce::jmax (1.0, before.getWidth() * z.x);    // 0..1 en el contenido
+    const double contentY = (z.scrollY + ay) / juce::jmax (1.0, before.getHeight() * z.y);
+    z.x = juce::jlimit (1.0, 32.0, z.x * fx);
+    z.y = juce::jlimit (1.0, 8.0, z.y * fy);
+    resized();                                       // las barras aparecen o desaparecen y cambian el área
+    auto after = gridArea();
+    z.scrollX = contentX * after.getWidth() * z.x - ax;
+    z.scrollY = contentY * after.getHeight() * z.y - ay;
+    clampScroll();
+    syncScrollBars();
+    repaint();
+}
+
+void TrackView::fit()
+{
+    zoom() = Zoom();
+    resized();
+    repaint();
+}
+
+int TrackView::rowAt (int y, int nrows) const
+{
+    auto g = geometry (currentCols(), nrows);
+    return (int) std::floor ((y - g.y0) / g.rowH);
+}
+
+void TrackView::paintRuler (juce::Graphics& g, const Geo& geo, int cols)
+{
+    auto ruler = juce::Rectangle<int> (geo.area.getX(), 0, geo.area.getWidth(), rulerH);
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (ruler.withRight (allButton.getX() - 4));
+    g.setFont (juce::FontOptions (11.0f));
+    const double barW = geo.colW * kStepsPerBar;
+    for (int c = 0; c < cols; c += kStepsPerBeat)
+    {
+        const float x = (float) (geo.x0 + c * geo.colW);
+        const bool bar = c % kStepsPerBar == 0;
+        if (! bar && geo.colW * kStepsPerBeat < 26) continue;
+        g.setColour (bar ? Palette::text : Palette::faint);
+        g.drawLine (x, (float) rulerH - (bar ? 8 : 5), x, (float) rulerH - 1, 1.0f);
+        if (bar || barW > 160)
+        {
+            const auto txt = bar ? juce::String (c / kStepsPerBar + 1) : juce::String (c / kStepsPerBar + 1) + "." + juce::String ((c % kStepsPerBar) / kStepsPerBeat + 1);
+            g.drawText (txt, (int) x + 3, 2, 40, rulerH - 6, juce::Justification::centredLeft);
+        }
+    }
+}
+
+std::vector<TrackView::Lane> TrackView::lanes (const Variation& v, const Geo& geo) const
+{
+    std::vector<Lane> out;
+    if (auto* d = v.find (Instrument::Drums))
+    {
+        const bool kit = std::any_of (d->notes.begin(), d->notes.end(), [] (const Note& n) { return n.pitch != DrumMap::kRiserNote; });
+        if (kit) out.push_back ({ Instrument::Drums, -1, U ("Percusión") });
+    }
+    for (auto& info : allInstruments())
+        if (info.type != Instrument::Drums)
+            if (auto* t = v.find (info.type); t != nullptr && ! t->notes.empty())
+                out.push_back ({ info.type, -1, info.label });
+    if (auto* d = v.find (Instrument::Drums))
+        if (std::any_of (d->notes.begin(), d->notes.end(), [] (const Note& n) { return n.pitch == DrumMap::kRiserNote; }))
+            out.push_back ({ Instrument::Drums, DrumMap::indexForNote (DrumMap::kRiserNote), "Riser" });
+
+    // La percusión ocupa el doble que el resto.
+    float weights = 0;
+    for (auto& l : out) weights += (l.type == Instrument::Drums && l.piece < 0) ? 2.0f : 1.0f;
+    const float total = geo.rowH;   // en la vista Todas, rowH es el alto de todo el contenido
+    float y = geo.y0;
+    for (auto& l : out)
+    {
+        l.h = total * ((l.type == Instrument::Drums && l.piece < 0) ? 2.0f : 1.0f) / juce::jmax (1.0f, weights);
+        l.y = y;
+        y += l.h;
+    }
+    return out;
+}
+
+void TrackView::paintAll (juce::Graphics& g, const Variation& v)
+{
+    const int cols = v.totalSteps();
+    auto geo = geometry (cols, 1);
+    auto list = lanes (v, geo);
+    if (list.empty())
+    {
+        g.setColour (Palette::dim);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (U ("No hay pistas en esta variación. Activa alguna a la izquierda y pulsa Generar."), getLocalBounds(), juce::Justification::centred);
+        return;
+    }
+    {
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (geo.area);
+        for (size_t i = 0; i < list.size(); ++i)
+        {
+            auto& l = list[i];
+            g.setColour (i % 2 == 0 ? Palette::cell : Palette::cell.darker (0.15f));
+            g.fillRect (juce::Rectangle<float> ((float) geo.area.getX(), l.y, (float) geo.area.getWidth(), l.h - 1));
+        }
+        for (int c = 0; c <= cols; c += kStepsPerBeat)
+        {
+            const bool bar = c % kStepsPerBar == 0;
+            const float x = (float) (geo.x0 + c * geo.colW);
+            g.setColour (bar ? Palette::dim : Palette::bg.withAlpha (0.6f));
+            g.drawLine (x, (float) geo.area.getY(), x, (float) geo.area.getBottom(), bar ? 1.5f : 1.0f);
+        }
+        for (auto& l : list)
+        {
+            auto* t = v.find (l.type);
+            if (t == nullptr) continue;
+            const auto colour = Palette::colourFor (l.type, l.piece);
+            std::vector<int> pitches;
+            for (auto& n : t->notes)
+            {
+                const bool riser = n.pitch == DrumMap::kRiserNote && l.type == Instrument::Drums;
+                if (l.type == Instrument::Drums && (l.piece >= 0) != riser) continue;
+                if (std::find (pitches.begin(), pitches.end(), n.pitch) == pitches.end()) pitches.push_back (n.pitch);
+            }
+            if (pitches.empty()) continue;
+            std::sort (pitches.begin(), pitches.end());
+            const int lo = pitches.front(), hi = pitches.back();
+            const float inner = l.h - 6;
+            for (auto& n : t->notes)
+            {
+                const bool riser = n.pitch == DrumMap::kRiserNote && l.type == Instrument::Drums;
+                if (l.type == Instrument::Drums && (l.piece >= 0) != riser) continue;
+                float y, h;
+                if (l.type == Instrument::Drums)
+                {
+                    // Percusión: una franja por pieza, en el orden de la nota.
+                    const int idx = (int) std::distance (pitches.begin(), std::find (pitches.begin(), pitches.end(), n.pitch));
+                    h = inner / (float) pitches.size();
+                    y = l.y + 3 + (float) ((int) pitches.size() - 1 - idx) * h;
+                }
+                else
+                {
+                    const float span = (float) juce::jmax (1, hi - lo);
+                    h = juce::jlimit (2.0f, 6.0f, inner / (span + 1));
+                    y = l.y + 3 + (hi - n.pitch) / span * (inner - h);
+                }
+                g.setColour (colour.withAlpha (0.4f + 0.6f * n.velocity / 127.0f));
+                g.fillRect (juce::Rectangle<float> ((float) (geo.x0 + n.step * geo.colW), y, juce::jmax (2.0f, (float) (n.length * geo.colW) - 1), juce::jmax (1.5f, h - 1)));
+            }
+        }
+        const double playhead = proc.playheadStep.load();
+        if (playhead >= 0)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.5f));
+            const float x = (float) (geo.x0 + playhead * geo.colW);
+            g.drawLine (x, (float) geo.area.getY(), x, (float) geo.area.getBottom(), 1.0f);
+        }
+    }
+    // Nombres a la izquierda (siguen al desplazamiento vertical).
+    paintRuler (g, geo, cols);
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (juce::Rectangle<int> (0, geo.area.getY(), labelWidth, geo.area.getHeight()));
+    for (auto& l : list)
+    {
+        const auto colour = Palette::colourFor (l.type, l.piece);
+        g.setColour (colour);
+        g.fillRoundedRectangle (6.0f, l.y + l.h / 2 - 7, 3.0f, 14.0f, 1.5f);
+        g.setColour (Palette::text);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (l.label, 14, (int) l.y, labelWidth - 16, (int) l.h, juce::Justification::centredLeft, true);
+    }
+}
+
 void TrackView::paint (juce::Graphics& g)
 {
     g.setColour (Palette::panel);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
     auto* v = proc.getSelected();
+    if (v != nullptr && v->totalSteps() != lastCols)
+    {
+        // Cambió la duración del loop: se quita el zoom.
+        if (lastCols >= 0) { zooms.clear(); resized(); }
+        lastCols = v->totalSteps();
+    }
+    if (v != nullptr && allMode) { syncScrollBars(); paintAll (g, *v); return; }
+
     const Track* t = v != nullptr ? v->find (type) : nullptr;
     if (t == nullptr)
     {
@@ -1079,88 +1386,109 @@ void TrackView::paint (juce::Graphics& g)
         g.drawText (U ("Esta pista no está en la variación. Actívala a la izquierda y pulsa Generar."), getLocalBounds(), juce::Justification::centred);
         return;
     }
+    syncScrollBars();
 
-    auto area = gridArea();
     auto rowList = rows (*v, *t);
     const int cols = v->totalSteps();
-    const float rowH = area.getHeight() / (float) rowList.size();
-    const float colW = area.getWidth() / (float) cols;
+    const auto geo = geometry (cols, (int) rowList.size());
+    const auto& area = geo.area;
+    const float rowH = geo.rowH;
+    const double colW = geo.colW;
     const auto colour = Palette::colourFor (type, pieceIndex);
     const double playhead = proc.playheadStep.load();
     const bool drums = type == Instrument::Drums;
 
-    for (size_t r = 0; r < rowList.size(); ++r)
     {
-        const int pitch = rowList[r];
-        const float y = area.getY() + r * rowH;
-        const bool black = juce::MidiMessage::isMidiNoteBlack (pitch);
-
-        g.setColour (drums || ! black ? Palette::cell : Palette::cell.darker (0.25f));
-        g.fillRect (juce::Rectangle<float> ((float) area.getX(), y, (float) area.getWidth(), rowH - 1));
-
-
-        if (drums || rowH >= 9 || pitch % 12 == 0)
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area);
+        for (size_t r = 0; r < rowList.size(); ++r)
         {
-            g.setColour (Palette::text);
-            g.setFont (juce::FontOptions (juce::jlimit (9.0f, 12.0f, rowH - 2)));
-            auto label = drums ? DrumMap::labelForNote (pitch) : juce::MidiMessage::getMidiNoteName (pitch, true, true, 5);   // como FL: C5 = 60
-            g.drawText (label, 4, (int) y, labelWidth - 8, (int) rowH, juce::Justification::centredLeft);
+            const int pitch = rowList[r];
+            const float y = geo.y0 + r * rowH;
+            if (y > area.getBottom() || y + rowH < area.getY()) continue;
+            const bool black = juce::MidiMessage::isMidiNoteBlack (pitch);
+            g.setColour (drums || ! black ? Palette::cell : Palette::cell.darker (0.25f));
+            g.fillRect (juce::Rectangle<float> ((float) area.getX(), y, (float) area.getWidth(), rowH - 1));
+        }
+
+        // Líneas de tiempo y compás; al acercar aparecen las fusas.
+        const int step = colW * kSixteenth > 36 ? kSixteenth / 2 : kSixteenth;
+        const int first = juce::jmax (0, (int) ((area.getX() - geo.x0) / colW) / step * step);
+        for (int c = first; c <= cols; c += step)
+        {
+            const float x = (float) (geo.x0 + c * colW);
+            if (x > area.getRight() + 1) break;
+            const bool bar = c % kStepsPerBar == 0, beat = c % kStepsPerBeat == 0, six = c % kSixteenth == 0;
+            g.setColour (bar ? Palette::dim : beat ? Palette::bg.withAlpha (0.7f) : six ? Palette::bg.withAlpha (0.25f) : Palette::bg.withAlpha (0.12f));
+            g.drawLine (x, (float) area.getY(), x, (float) area.getBottom(), bar ? 1.5f : 1.0f);
+        }
+
+        if (playhead >= 0)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.12f));
+            g.fillRect (juce::Rectangle<float> ((float) (geo.x0 + std::floor (playhead / kSixteenth) * kSixteenth * colW), (float) area.getY(), (float) (colW * kSixteenth), (float) area.getHeight()));
+        }
+
+        const auto shown = t->withoutOverlaps();
+        for (auto& n : shown.notes)
+        {
+            auto it = std::find (rowList.begin(), rowList.end(), n.pitch);
+            if (it == rowList.end()) continue;
+            const float y = geo.y0 + (float) std::distance (rowList.begin(), it) * rowH;
+            juce::Rectangle<float> rect ((float) (geo.x0 + n.step * colW + 1), y + 1, juce::jmax (3.0f, (float) (n.length * colW - 2)), rowH - 3);
+            if (! rect.intersects (area.toFloat())) continue;
+            g.setColour (colour.withAlpha (0.35f + 0.65f * n.velocity / 127.0f));
+            g.fillRoundedRectangle (rect, 2.0f);
         }
     }
 
-    // Líneas de tiempo y compás.
-    for (int c = 0; c <= cols; c += kSixteenth)
+    // Nombres de las filas (siguen al desplazamiento vertical).
     {
-        const bool bar = c % kStepsPerBar == 0, beat = c % kStepsPerBeat == 0;
-        g.setColour (bar ? Palette::dim : beat ? Palette::bg.withAlpha (0.7f) : Palette::bg.withAlpha (0.25f));
-        const float x = area.getX() + c * colW;
-        g.drawLine (x, (float) area.getY(), x, (float) area.getBottom(), bar ? 1.5f : 1.0f);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (juce::Rectangle<int> (0, area.getY(), labelWidth, area.getHeight()));
+        for (size_t r = 0; r < rowList.size(); ++r)
+        {
+            const int pitch = rowList[r];
+            const float y = geo.y0 + r * rowH;
+            if (y > area.getBottom() || y + rowH < area.getY()) continue;
+            if (drums || rowH >= 9 || pitch % 12 == 0)
+            {
+                g.setColour (Palette::text);
+                g.setFont (juce::FontOptions (juce::jlimit (9.0f, 12.0f, rowH - 2)));
+                auto label = drums ? DrumMap::labelForNote (pitch) : juce::MidiMessage::getMidiNoteName (pitch, true, true, 5);   // como FL: C5 = 60
+                // Si la fila solo se ve en parte, el nombre se centra en la parte visible.
+                auto visible = juce::Rectangle<float> (4.0f, y, (float) labelWidth - 8, rowH).getIntersection (area.toFloat().withX (4.0f).withWidth ((float) labelWidth - 8));
+                g.drawText (label, visible.toNearestInt(), juce::Justification::centredLeft);
+            }
+        }
     }
-
-    if (playhead >= 0)
-    {
-        g.setColour (juce::Colours::white.withAlpha (0.12f));
-        g.fillRect (juce::Rectangle<float> (area.getX() + (float) (std::floor (playhead / kSixteenth) * kSixteenth) * colW, (float) area.getY(), colW * kSixteenth, (float) area.getHeight()));
-    }
-
-    const auto shown = t->withoutOverlaps();
-    for (auto& n : shown.notes)
-    {
-        auto it = std::find (rowList.begin(), rowList.end(), n.pitch);
-        if (it == rowList.end()) continue;
-        const float y = area.getY() + (float) std::distance (rowList.begin(), it) * rowH;
-        juce::Rectangle<float> rect (area.getX() + n.step * colW + 1, y + 1, juce::jmax (3.0f, n.length * colW - 2), rowH - 3);
-        g.setColour (colour.withAlpha (0.35f + 0.65f * n.velocity / 127.0f));
-        g.fillRoundedRectangle (rect, 2.0f);
-    }
+    paintRuler (g, geo, cols);
 }
 
 double TrackView::fineStepAt (int x) const
 {
-    auto* v = proc.getSelected();
-    if (v == nullptr) return 0;
-    auto area = gridArea();
-    return (x - area.getX()) / (area.getWidth() / (double) v->totalSteps());
+    auto g = geometry (currentCols(), currentRows());
+    return (x - g.x0) / g.colW;
 }
 
 TrackView::Hit TrackView::noteAt (juce::Point<int> pos) const
 {
     Hit h;
+    if (allMode) return h;
     auto* v = proc.getSelected();
     const Track* t = v != nullptr ? v->find (type) : nullptr;
-    auto area = gridArea();
-    if (t == nullptr || ! area.contains (pos)) return h;
+    if (t == nullptr) return h;
     auto rowList = rows (*v, *t);
-    const float rowH = area.getHeight() / (float) rowList.size();
-    const float colW = area.getWidth() / (float) v->totalSteps();
-    const int row = (int) ((pos.y - area.getY()) / rowH);
+    const auto geo = geometry (v->totalSteps(), (int) rowList.size());
+    if (! geo.area.contains (pos)) return h;
+    const int row = (int) std::floor ((pos.y - geo.y0) / geo.rowH);
     if (! juce::isPositiveAndBelow (row, (int) rowList.size())) return h;
     h.row = row;
     const auto shown = t->withoutOverlaps();
     for (auto& n : shown.notes)
     {
         if (n.pitch != rowList[(size_t) row]) continue;
-        juce::Rectangle<float> rect (area.getX() + n.step * colW + 1, area.getY() + row * rowH + 1, juce::jmax (3.0f, n.length * colW - 2), rowH - 3);
+        juce::Rectangle<float> rect ((float) (geo.x0 + n.step * geo.colW + 1), geo.y0 + row * geo.rowH + 1, juce::jmax (3.0f, (float) (n.length * geo.colW - 2)), geo.rowH - 3);
         if (rect.expanded (2.0f, 0.0f).contains (pos.toFloat()))
         {
             h.found = true;
@@ -1173,11 +1501,21 @@ TrackView::Hit TrackView::noteAt (juce::Point<int> pos) const
 
 void TrackView::mouseMove (const juce::MouseEvent& e)
 {
+    if (allMode)
+    {
+        setMouseCursor (gridArea().contains (e.getPosition()) || e.x < labelWidth ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        return;
+    }
     auto h = noteAt (e.getPosition());
     const bool stretchable = type != Instrument::Drums || h.note.pitch == DrumMap::kRiserNote;
     if (! h.found) setMouseCursor (juce::MouseCursor::NormalCursor);
     else if (stretchable && e.x >= h.rect.getRight() - 6) setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     else setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+}
+
+void TrackView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (e.y < rulerH) fit();
 }
 
 void TrackView::mouseDown (const juce::MouseEvent& e)
@@ -1186,12 +1524,27 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
     moved = false;
     newNoteStep = -1;
     auto* v = proc.getSelected();
-    const Track* t = v != nullptr ? v->find (type) : nullptr;
-    if (t == nullptr) return;
+    if (v == nullptr) return;
 
-    auto area = gridArea();
-    if (! area.contains (e.getPosition())) return;
+    if (allMode)
+    {
+        // Clic en una pista: se abre para editarla.
+        auto geo = geometry (v->totalSteps(), 1);
+        if (e.y < geo.area.getY() || e.y > geo.area.getBottom()) return;
+        for (auto& l : lanes (*v, geo))
+            if (e.y >= l.y && e.y < l.y + l.h)
+            {
+                if (onOpenTrack) onOpenTrack (l.type, l.piece);
+                return;
+            }
+        return;
+    }
+
+    const Track* t = v->find (type);
+    if (t == nullptr) return;
     auto rowList = rows (*v, *t);
+    const auto geo = geometry (v->totalSteps(), (int) rowList.size());
+    if (! geo.area.contains (e.getPosition())) return;
     downPos = e.getPosition();
     downFine = fineStepAt (e.x);
 
@@ -1216,9 +1569,9 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
-    const int row = (int) ((e.y - area.getY()) / (area.getHeight() / (float) rowList.size()));
-    const int col = (int) downFine / kSixteenth * kSixteenth;   // a semicorcheas
-    if (! juce::isPositiveAndBelow (row, (int) rowList.size())) return;
+    const int row = (int) std::floor ((e.y - geo.y0) / geo.rowH);
+    const int col = juce::jmax (0, (int) downFine / kSixteenth * kSixteenth);   // a semicorcheas
+    if (! juce::isPositiveAndBelow (row, (int) rowList.size()) || col >= v->totalSteps()) return;
 
     // Casilla vacía: añade una nota (clic derecho = suave). Arrastrando hacia la derecha se alarga.
     const int pitch = rowList[(size_t) row];
@@ -1234,11 +1587,10 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
 
 void TrackView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (drag == Drag::none || newNoteStep < 0) return;
+    if (allMode || drag == Drag::none || newNoteStep < 0) return;
     auto* v = proc.getSelected();
     const Track* t = v != nullptr ? v->find (type) : nullptr;
     if (t == nullptr) return;
-    auto area = gridArea();
     const double fine = fineStepAt (e.x);
 
     if (drag == Drag::lengthen)
@@ -1264,8 +1616,7 @@ void TrackView::mouseDrag (const juce::MouseEvent& e)
         const double delta = fine - downFine;
         const int shift = e.mods.isAltDown() ? (int) std::round (delta) : (int) std::round (delta / kSixteenth) * kSixteenth;
         auto rowList = rows (*v, *t);
-        const float rowH = area.getHeight() / (float) rowList.size();
-        const int row = juce::jlimit (0, (int) rowList.size() - 1, (int) ((e.y - area.getY()) / rowH));
+        const int row = juce::jlimit (0, (int) rowList.size() - 1, rowAt (e.y, (int) rowList.size()));
         const int targetStep = juce::jlimit (0, v->totalSteps() - 1, origStep + shift);
         const int targetPitch = rowList[(size_t) row];
         if ((targetStep != newNoteStep || targetPitch != newNotePitch)
@@ -1294,20 +1645,45 @@ void TrackView::mouseUp (const juce::MouseEvent&)
 
 void TrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    auto h = noteAt (e.getPosition());
-    if (! h.found || std::abs (w.deltaY) < 1.0e-6f)
+    const float dy = std::abs (w.deltaY) > std::abs (w.deltaX) ? w.deltaY : 0.0f;
+    const float dx = w.deltaX;
+    if (std::abs (dy) < 1.0e-6f && std::abs (dx) < 1.0e-6f) return;
+
+    // Ctrl + rueda: zoom en el tiempo, centrado en el ratón (Ctrl + Mayús: alto de las filas).
+    if (e.mods.isCommandDown() || e.mods.isCtrlDown())
     {
-        Component::mouseWheelMove (e, w);
+        const double f = dy > 0 ? 1.25 : 0.8;
+        if (e.mods.isShiftDown()) zoomBy (1.0, f, e.getPosition());
+        else zoomBy (f, 1.0, e.getPosition());
         return;
     }
-    // Rueda sobre una nota: más o menos fuerte. Varios giros seguidos cuentan como una sola edición para Deshacer.
-    const auto now = juce::Time::getMillisecondCounter();
-    if (h.note.step != wheelStep || h.note.pitch != wheelPitch || now - lastWheel > 1000)
-        proc.beginEdit();
-    lastWheel = now;
-    wheelStep = h.note.step;
-    wheelPitch = h.note.pitch;
-    proc.setNoteVelocity (type, h.note.step, h.note.pitch, h.note.velocity + (w.deltaY > 0 ? 8 : -8));
+
+    // Alt + rueda sobre una nota: más o menos fuerte (como en FL). Giros seguidos cuentan como una sola edición.
+    if (e.mods.isAltDown() && ! allMode)
+    {
+        auto h = noteAt (e.getPosition());
+        if (! h.found || std::abs (dy) < 1.0e-6f) return;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (h.note.step != wheelStep || h.note.pitch != wheelPitch || now - lastWheel > 1000)
+            proc.beginEdit();
+        lastWheel = now;
+        wheelStep = h.note.step;
+        wheelPitch = h.note.pitch;
+        proc.setNoteVelocity (type, h.note.step, h.note.pitch, h.note.velocity + (dy > 0 ? 8 : -8));
+        repaint();
+        return;
+    }
+
+    // Rueda: desplazar (Mayús o rueda lateral = en horizontal). Sin zoom no hay nada que desplazar.
+    auto& z = zoom();
+    const bool horizontal = e.mods.isShiftDown() || (std::abs (dx) > 1.0e-6f && std::abs (dy) < 1.0e-6f);
+    const double amount = (horizontal ? (std::abs (dx) > 1.0e-6f ? dx : dy) : dy) * 240.0;
+    if (horizontal && z.x > 1.001) z.scrollX -= amount;
+    else if (! horizontal && z.y > 1.001) z.scrollY -= amount;
+    else if (! horizontal && z.x > 1.001) z.scrollX -= amount;   // solo zoom horizontal: la rueda avanza en el tiempo
+    else { Component::mouseWheelMove (e, w); return; }
+    clampScroll();
+    syncScrollBars();
     repaint();
 }
 
@@ -1401,6 +1777,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     trackViewport.setScrollBarsShown (true, false);
     addAndMakeVisible (trackViewport);
     trackList.onSelect = [this] (Instrument t, int piece) { selectTrack (t, piece); };
+    view.onOpenTrack = [this] (Instrument t, int piece) { selectTrack (t, piece); };
     trackList.onChange = [this] { inspector.refresh(); dragArea.repaint(); };
     inspector.onChange = [this] { trackList.repaint(); };
     addAndMakeVisible (inspector);
@@ -1563,7 +1940,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     for (auto* b : densityButtons)
         setHelpOnly (*b, U ("Quita o añade notas a la pista elegida al momento, sin regenerar. Original = como se generó."));
     setHelpOnly (cards, U ("Pulsa una tarjeta para escuchar y editar esa variación. Las barras enseñan dónde caen las notas."));
-    setHelpOnly (view, U ("Clic = poner o quitar nota. Arrastra una nota para moverla, su borde para alargarla, rueda = más o menos fuerte."));
+    setHelpOnly (view, U ("Clic = poner o quitar nota. Arrastra una nota para moverla o su borde para alargarla. Alt + rueda = más o menos fuerte. Ctrl + rueda = zoom; rueda = desplazar."));
     setHelpOnly (dragArea, U ("Arrástralo a un canal del Channel Rack de FL: las notas se abren en su piano roll."));
 
     helpBar.setColour (juce::Label::textColourId, Palette::dim);
@@ -1624,7 +2001,7 @@ void RhythmAIEditor::showGuide()
     auto cardsArea = cardsViewport.getBounds().getUnion (inspector.getBounds());
     steps.push_back ({ globalsArea, U ("Elige y genera"), U ("Elige género, tempo, tono y acordes (o descríbelo con tus palabras) y pulsa Generar.") });
     steps.push_back ({ sidebarArea.withTrimmedLeft (10).withTrimmedRight (10), U ("Tus pistas"), U ("Activa con el interruptor las pistas que quieras. Pulsa una para ver sus opciones.") });
-    steps.push_back ({ cardsArea.getUnion (view.getBounds()), U ("Escoge y edita"), U ("Elige la variación que más te guste y retoca notas: clic, arrastrar o rueda.") });
+    steps.push_back ({ cardsArea.getUnion (view.getBounds()), U ("Escoge y edita"), U ("Elige la variación que más te guste y retoca notas: clic, arrastrar o Alt + rueda. Ctrl + rueda hace zoom.") });
     steps.push_back ({ playButton.getBounds().getUnion (dragArea.getBounds()).expanded (0, 4), U ("Escucha y arrastra"), U ("Pulsa Escuchar (o espacio) y arrastra el bloque de la derecha a un canal de FL.") });
     // MSVC: el SafePointer se crea fuera de las lambdas (dentro, "this" sería la lambda).
     juce::Component::SafePointer<RhythmAIEditor> safe (this);
@@ -1854,7 +2231,12 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.19 · 8 dic 2026\n"
+    return U ("v1.0.20 · 8 dic 2026\n"
+              "• Rejilla con zoom como el piano roll de FL: Ctrl + rueda acerca o aleja en el tiempo, Ctrl + Mayús + rueda cambia el alto de las filas, y aparecen barras de desplazamiento.\n"
+              "• Rueda = desplazar (Mayús + rueda en horizontal). La fuerza de una nota pasa a Alt + rueda, como en FL.\n"
+              "• Regla de compases arriba; doble clic en ella o botón Ajustar = ver todo. Al acercar se ven las fusas.\n"
+              "• Botón Todas: todas las pistas a la vez (percusión, bajo, acordes, lead...). Clic en una para abrirla.\n\n"
+              "v1.0.19 · 8 dic 2026\n"
               "• Las variaciones ya no salen iguales: cada tarjeta aplica una idea distinta (relleno al final de frase, síncopas, corte, pregunta y respuesta, fantasmas, redoble). La 1 es el patrón base.\n"
               "• La tarjeta dice qué idea lleva. Sirve también con una sola pieza (p. ej. solo el kick en gabber).\n\n"
               "v1.0.18 · 8 dic 2026\n"

@@ -59,7 +59,9 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 
 ### Editar a mano
 - **Casilla vacía:** clic añade una nota (clic derecho = nota suave); en los melódicos y el riser, arrastra a la derecha al crearla para alargarla.
-- **Nota ya puesta:** clic sin mover la borra; **arrástrala** para moverla (por semicorcheas, conserva tresillos; arriba/abajo cambia de nota, o de pieza en Kit completo); **arrastra su borde derecho** para cambiar la duración; **rueda del ratón** encima = más o menos fuerte (velocity). Con Alt pulsado se mueve o estira a paso fino.
+- **Zoom y desplazamiento:** Ctrl + rueda acerca o aleja en el tiempo (centrado en el ratón), Ctrl + Mayús + rueda cambia el alto de las filas, la rueda desplaza (Mayús + rueda en horizontal) y salen barras de desplazamiento. Botones − / + / **Ajustar** arriba a la derecha; doble clic en la regla de compases = ver todo.
+- **Todas:** el botón Todas de la rejilla apila todas las pistas (percusión, bajo, acordes, lead...) en el mismo tiempo. Clic en una pista para abrirla.
+- **Nota ya puesta:** clic sin mover la borra; **arrástrala** para moverla (por semicorcheas, conserva tresillos; arriba/abajo cambia de nota, o de pieza en Kit completo); **arrastra su borde derecho** para cambiar la duración; **Alt + rueda** encima = más o menos fuerte (velocity), como en FL. Con Alt pulsado se mueve o estira a paso fino.
 - **Deshacer** (o Ctrl+Z) quita la última edición. Las notas se nombran como en FL (C5 = 60). Editar a mano fija la densidad en vivo que tuvieras puesta.
 
 ### Guardar todo

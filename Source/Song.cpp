@@ -176,7 +176,7 @@ Track Track::playable (int totalSteps) const
 {
     Track t = withoutOverlaps();
     if (type == Instrument::Drums) return t;
-    const bool mono = isMonophonic (type);
+    const bool mono = isMono();
     for (size_t i = 0; i < t.notes.size(); ++i)
     {
         auto& n = t.notes[i];

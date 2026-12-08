@@ -67,7 +67,8 @@ public:
     void settingsChanged() { publishSelected(); }   // p. ej. nota de salida de la percusión
     // Cambió un ajuste de una pista (o pieza): se rehace solo esa pista en las variaciones, al momento
     // (con un respiro de 150 ms por si se está arrastrando un control). piece >= 0 = pieza de percusión.
-    void trackSettingsChanged (Instrument, int piece = -1);
+    // switchOnly: solo se encendió o apagó la pista; la escucha sigue (lo demás no cambia y nada se queda colgado).
+    void trackSettingsChanged (Instrument, int piece = -1, bool switchOnly = false);
     bool liveTrackChanges() const { return ! getUserFlag ("sinCambiosAlMomento"); }
     int regenerateTracksNow();                      // devuelve cuántas variaciones cambió
     // Edición manual: si hay nota de esa altura en la casilla [step, step + cell) se borra; si no, se añade.
@@ -173,6 +174,14 @@ public:
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
     std::atomic<int>  soloPiece { -1 };          // con la percusión en solo: -1 = todas las piezas
     std::atomic<int>  viewedPiece { -1 };        // pestaña de una pieza de percusión (-1 = todas)
+    // Mute por pista o pieza (varias a la vez), solo para la escucha: no cambia lo que se genera ni lo que se guarda.
+    bool isMuted (Instrument, int piece) const;
+    void setMuted (Instrument, int piece, bool muted);
+    int  mutedCount() const;
+    // Una voz (como "Mono" en el canal de FL: cada nota corta la anterior) o notas que se solapan.
+    // Afecta a lo que suena y a los .mid que se guardan o arrastran.
+    bool isMono (Instrument) const;
+    void setMono (Instrument, bool mono);
     std::atomic<double> playheadStep { -1.0 };
     std::atomic<double> hostBpm { 0.0 };
 
@@ -186,10 +195,19 @@ private:
     std::array<bool, kNumInstruments> pendingTracks {};
     std::array<bool, DrumMap::kNumPieces> pendingPieces {};
     juce::uint32 pendingSince = 0;
+    bool pendingSwitchOnly = true;
     juce::var stateForMcp (bool withSelectedNotes) const;
     void finishRecording();
     void publishSelected();
     std::atomic<bool> flushVoices { false };
+    std::atomic<juce::uint64> muteMask { 0 };    // bits como enabledMask: 0-6 instrumentos, 16+ piezas
+    static int muteBit (Instrument t, int piece) { return t == Instrument::Drums && piece >= 0 ? 16 + piece : (int) t; }
+    std::array<int, kNumInstruments> voiceMode {};   // Track::voices de cada instrumento (0 = según instrumento)
+    void applyVoices (Variation&) const;
+    // Notas que están sonando (por instrumento y nota): si su pista deja de sonar (apagada, mute, solo
+    // de otra o editada), se cortan al momento y ninguna se queda colgada.
+    std::array<std::array<juce::uint8, 128>, kNumInstruments> held {};
+    std::array<juce::uint64, kNumInstruments> heardHash {};
     juce::uint64 publishedMask = 0;
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
@@ -207,6 +225,7 @@ private:
         Variation v;
         std::array<int, 128> drumOut {};   // nota interna de percusión → nota de salida (C5 si va sola)
         std::array<int, DrumMap::kNumPieces> aloneOut {};   // nota de cada pieza cuando sale sola (pestaña de la pieza)
+        std::array<juce::uint64, kNumInstruments> hash {};   // huella de las notas de cada pista (0 = no está)
     };
     juce::SpinLock activeLock;
     std::shared_ptr<const Playback> active;

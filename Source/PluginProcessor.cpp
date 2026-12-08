@@ -306,12 +306,53 @@ bool RhythmAIProcessor::undo()
     return true;
 }
 
+bool RhythmAIProcessor::isMuted (Instrument t, int piece) const
+{
+    return (muteMask.load() >> muteBit (t, piece)) & 1;
+}
+
+void RhythmAIProcessor::setMuted (Instrument t, int piece, bool muted)
+{
+    const auto bit = (juce::uint64) 1 << muteBit (t, piece);
+    auto m = muteMask.load();
+    muteMask = muted ? (m | bit) : (m & ~bit);
+    sendChangeMessage();
+}
+
+int RhythmAIProcessor::mutedCount() const
+{
+    int n = 0;
+    for (auto m = muteMask.load(); m != 0; m &= m - 1) ++n;
+    return n;
+}
+
+bool RhythmAIProcessor::isMono (Instrument t) const
+{
+    Track probe;
+    probe.type = t;
+    probe.voices = voiceMode[(size_t) t];
+    return probe.isMono();
+}
+
+void RhythmAIProcessor::setMono (Instrument t, bool mono)
+{
+    if (t == Instrument::Drums) return;
+    voiceMode[(size_t) t] = mono == Track::isMonophonic (t) ? 0 : (mono ? 1 : 2);
+    publishSelected();   // suena y se guarda ya con el cambio
+}
+
+void RhythmAIProcessor::applyVoices (Variation& v) const
+{
+    for (auto& t : v.tracks) t.voices = voiceMode[(size_t) t.type];
+}
+
 void RhythmAIProcessor::publishSelected()
 {
     std::shared_ptr<const Playback> copy;
     if (juce::isPositiveAndBelow (selected, (int) variations.size()))
     {
         selectedView = LiveTweaks::apply (variations[(size_t) selected]);
+        applyVoices (selectedView);
         auto pb = std::make_shared<Playback>();
         pb->v = selectedView;
         // Solo suenan las pistas y piezas activadas, y cada nota dura exactamente lo que dura (sin solapes).
@@ -329,6 +370,11 @@ void RhythmAIProcessor::publishSelected()
                                    return juce::isPositiveAndBelow (p, DrumMap::kNumPieces) && ! settings.pieces[(size_t) p].enabled;
                                }), t.notes.end());
             t = t.playable (pb->v.totalSteps());
+            juce::uint64 h = 1469598103934665603ull;
+            for (auto& n : t.notes)
+                for (int x : { n.step, n.length, n.pitch, n.tune })
+                    h = (h ^ (juce::uint64) (juce::uint32) x) * 1099511628211ull;
+            pb->hash[(size_t) t.type] = h | 1;
         }
         for (int n = 0; n < 128; ++n) pb->drumOut[(size_t) n] = n;
         for (int i = 0; i < DrumMap::kNumPieces; ++i) pb->aloneOut[(size_t) i] = settings.outputNoteFor (i, true);
@@ -604,9 +650,10 @@ void RhythmAIProcessor::timerCallback()
     if (enabledMask() != publishedMask) publishSelected();   // se encendió o apagó una pista: suena al momento como está
 }
 
-void RhythmAIProcessor::trackSettingsChanged (Instrument type, int piece)
+void RhythmAIProcessor::trackSettingsChanged (Instrument type, int piece, bool switchOnly)
 {
     if (! liveTrackChanges() || variations.empty()) return;
+    pendingSwitchOnly = pendingSwitchOnly && switchOnly;
     if (type == Instrument::Drums && juce::isPositiveAndBelow (piece, DrumMap::kNumPieces)) pendingPieces[(size_t) piece] = true;
     else pendingTracks[(size_t) type] = true;
     pendingSince = juce::jmax ((juce::uint32) 1, juce::Time::getMillisecondCounter());
@@ -619,8 +666,18 @@ int RhythmAIProcessor::regenerateTracksNow()
     auto pieces = pendingPieces;
     pendingTracks = {};
     pendingPieces = {};
+    const bool switchOnly = pendingSwitchOnly;
+    pendingSwitchOnly = true;
     if (variations.empty()) return 0;
-    beginEdit();   // Deshacer vuelve a la pista de antes
+    // Deshacer vuelve a la pista de antes. Encender o apagar una pista no para la escucha: el resto sigue
+    // sonando igual y lo que suena de la pista apagada se corta al momento. Cambiar sus ajustes sí la para.
+    if (switchOnly && juce::isPositiveAndBelow (selected, (int) variations.size()))
+    {
+        undoStack.push_back (variations[(size_t) selected]);
+        if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+    }
+    else
+        beginEdit();
     int changed = 0, skipped = 0;
     juce::StringArray names;
     for (auto& v : variations)
@@ -1037,17 +1094,21 @@ void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double pp
     const double loopLen = v.lengthInBeats();
     const double stepLen = 4.0 / kStepsPerBar;
     const int solo = soloInstrument.load();
+    const auto mutes = muteMask.load();
     auto toSample = [&] (double ppq) { return juce::jlimit (0, numSamples - 1, (int) ((ppq - ppqStart) * samplesPerBeat)); };
 
     for (double loopStart = std::floor (ppqStart / loopLen) * loopLen - loopLen; loopStart < ppqEnd; loopStart += loopLen)
         for (auto& t : v.tracks)
         {
             if (solo >= 0 && (int) t.type != solo) continue;
+            if ((mutes >> (int) t.type) & 1) continue;
             const int soloNote = (solo == (int) Instrument::Drums && juce::isPositiveAndBelow (soloPiece.load(), DrumMap::kNumPieces))
                                      ? DrumMap::all()[(size_t) soloPiece.load()].note : -1;
             for (auto& n : t.notes)
             {
                 if (soloNote >= 0 && n.pitch != soloNote) continue;
+                if (t.type == Instrument::Drums && (mutes >> 16) != 0)
+                    if (const int p = DrumMap::indexForNote (n.pitch); p >= 0 && ((mutes >> (16 + p)) & 1)) continue;
                 const double on = loopStart + n.step * stepLen + (isSwungStep (n.step) ? v.swing * kSixteenth * stepLen : 0.0);
                 // El final lleva el swing de su propio paso, como la nota siguiente: nunca se pisan.
                 const int endStep = n.step + juce::jmax (1, n.length);
@@ -1183,6 +1244,34 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         toneSynth.reset();
         samplePlayer.reset();
         hosted.allNotesOff();
+        for (auto& row : held) row.fill (0);
+    }
+    else if (pb != nullptr)
+    {
+        // Una nota que suena y cuya pista deja de oírse (apagada, en mute, solo de otra) o cambia sus notas
+        // ya no recibiría su final: se corta aquí, al principio del bloque, por la misma salida por la que sonó.
+        const int solo = soloInstrument.load();
+        const int soloP = soloPiece.load();
+        const auto mutes = muteMask.load();
+        for (int ti = 0; ti < kNumInstruments; ++ti)
+        {
+            const auto h = pb->hash[(size_t) ti];
+            const bool changed = h != heardHash[(size_t) ti];
+            heardHash[(size_t) ti] = h;
+            const bool trackGone = h == 0 || changed || ((mutes >> ti) & 1) || (solo >= 0 && solo != ti);
+            for (int note = 0; note < 128; ++note)
+            {
+                if (held[(size_t) ti][(size_t) note] == 0) continue;
+                bool cut = trackGone;
+                if (! cut && ti == (int) Instrument::Drums)
+                {
+                    const int p = DrumMap::indexForNote (note);
+                    cut = (p >= 0 && ((mutes >> (16 + p)) & 1))
+                          || (solo == ti && juce::isPositiveAndBelow (soloP, DrumMap::kNumPieces) && DrumMap::all()[(size_t) soloP].note != note);
+                }
+                if (cut) events.push_back ({ 0, false, static_cast<Instrument> (ti), note, 0, false, 0 });
+            }
+        }
     }
     wasPlaying = playing;
     internalPpq = (internalPlay && ! hostPlaying) ? ppqEnd : 0.0;
@@ -1201,6 +1290,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             samplePlayer.render (buffer, cursor, e.sample - cursor);
             cursor = e.sample;
         }
+        if (! e.external) held[(size_t) e.type][(size_t) juce::jlimit (0, 127, e.note)] = e.on ? 1 : 0;
         const bool toMidi = ! e.external && midiTarget == (int) e.type
                             && (midiPieceNote < 0 ? ! (e.type == Instrument::Drums && e.note == DrumMap::kRiserNote)   // kit: sin el riser (FX)
                                                   : e.note == midiPieceNote);
@@ -1326,6 +1416,10 @@ juce::var RhythmAIProcessor::soundsToVar() const
             sampleList.add (juce::var (o));
         }
     root->setProperty ("samples", sampleList);
+    root->setProperty ("mute", (juce::int64) muteMask.load());
+    juce::Array<juce::var> voices;
+    for (auto vm : voiceMode) voices.add (vm);
+    root->setProperty ("voces", voices);
     return juce::var (root);
 }
 
@@ -1354,6 +1448,11 @@ void RhythmAIProcessor::soundsFromVar (const juce::var& root, juce::StringArray&
     for (int i = 0; i < Samples::kNumSlots; ++i)
         if (soundSource[(size_t) i].load() == SoundVst && ! hosted.has (i)) soundSource[(size_t) i] = SoundInternal;
     for (auto& m : vstMissing) missing.add (m);
+    muteMask = (juce::uint64) (juce::int64) root.getProperty ("mute", 0);
+    voiceMode.fill (0);
+    if (auto* list = root["voces"].getArray())
+        for (int i = 0; i < juce::jmin (kNumInstruments, list->size()); ++i)
+            voiceMode[(size_t) i] = juce::jlimit (0, 2, (int) (*list)[i]);
 }
 
 void RhythmAIProcessor::resetAll()
@@ -1371,6 +1470,8 @@ void RhythmAIProcessor::resetAll()
     hosted.unloadAll();
     soloInstrument = -1;
     soloPiece = -1;
+    muteMask = 0;
+    voiceMode.fill (0);
     undoStack.clear();
     variations.clear();
     selected = -1;

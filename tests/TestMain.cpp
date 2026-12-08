@@ -896,6 +896,23 @@ int main (int argc, char** argv)
         CHECK (checkedTracks > 100 && overlaps == 0, U ("notas que se pisan: ") << overlaps << U (" en ") << checkedTracks << U (" pistas"));
     }
 
+    // 15b. Una voz o notas que se solapan (como Mono en FL), elegible por pista.
+    {
+        Track t;
+        t.type = Instrument::Lead;
+        t.notes = { Note { 0, 48, 60, 100 }, Note { 24, 24, 64, 100 } };
+        const auto mono = t.playable (96);
+        t.voices = 2;
+        const auto poly = t.playable (96);
+        Track pad;
+        pad.type = Instrument::Pad;
+        pad.notes = t.notes;
+        pad.voices = 1;
+        const auto padMono = pad.playable (96);
+        CHECK (mono.notes[0].length == 24 && poly.notes[0].length == 48 && padMono.notes[0].length == 24,
+               U ("Mono corta la nota anterior y sin Mono se solapan (") << mono.notes[0].length << "/" << poly.notes[0].length << "/" << padMono.notes[0].length << ")");
+    }
+
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
     {
         const auto list = McpServer::toolList()["tools"];

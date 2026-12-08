@@ -93,6 +93,7 @@ struct Track
     Instrument type = Instrument::Drums;
     std::vector<Note> notes;
     bool fromAI = false;
+    int voices = 0;   // 0 = según instrumento, 1 = una voz (Mono de FL), 2 = las notas se solapan
 
     // Copia en la que ninguna nota se pisa con la siguiente de la misma altura
     // (p. ej. golpes en tresillo más juntos que una semicorchea).
@@ -103,6 +104,7 @@ struct Track
     // a la vez, como una segunda voz, se respetan). Así cada sonido dura exactamente lo que su nota.
     Track playable (int totalSteps) const;
     static bool isMonophonic (Instrument);
+    bool isMono() const { return voices == 0 ? isMonophonic (type) : voices == 1; }
 };
 
 struct Variation

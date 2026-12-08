@@ -1020,7 +1020,7 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
         {
             if (type == Instrument::Drums) proc.settings.pieces[(size_t) piece].enabled = sw->getToggleState();
             else proc.settings.instruments[(size_t) type].enabled = sw->getToggleState();
-            proc.trackSettingsChanged (type, piece);
+            proc.trackSettingsChanged (type, piece, true);
             repaint();
             if (onChange) onChange();
         };
@@ -1126,6 +1126,11 @@ juce::Rectangle<int> TrackList::eyeBounds (int index) const
     return { getWidth() - 72, rowY (index) + (rowH - 22) / 2, 26, 22 };
 }
 
+juce::Rectangle<int> TrackList::muteBounds (int index) const
+{
+    return { getWidth() - 96, rowY (index) + (rowH - 18) / 2, 20, 18 };
+}
+
 void TrackList::paintEye (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour colour, bool on)
 {
     if (on)
@@ -1227,12 +1232,30 @@ void TrackList::paint (juce::Graphics& g)
         g.fillRoundedRectangle (10.0f, rr.getCentreY() - 8.0f, 3.0f, 16.0f, 1.5f);
         g.setColour (on ? Palette::text : Palette::dim);
         g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
-        auto textArea = b.withTrimmedLeft (22).withTrimmedRight (74);
-        // Ojo: solo en las pistas activas.
+        auto textArea = b.withTrimmedLeft (22).withTrimmedRight (on ? 98 : 74);
+        // Ojo y mute: solo en las pistas activas.
         if (on)
         {
             const bool eyeOn = isEyeOn != nullptr && isEyeOn (r.type, r.piece);
             paintEye (g, eyeBounds (i).toFloat(), eyeOn ? Palette::accent : Palette::dim, eyeOn);
+            const bool muted = proc.isMuted (r.type, r.piece);
+            const auto mb = muteBounds (i).toFloat();
+            if (muted)
+            {
+                g.setColour (juce::Colour (0xffe0a040));
+                g.fillRoundedRectangle (mb, 4.0f);
+            }
+            else
+            {
+                g.setColour (Palette::line);
+                g.drawRoundedRectangle (mb.reduced (0.5f), 4.0f, 1.0f);
+            }
+            g.setColour (muted ? juce::Colours::black : Palette::dim);
+            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+            g.drawText ("M", mb, juce::Justification::centred);
+            g.setColour (Palette::text);
+            g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
+            if (muted) g.setColour (Palette::dim);
         }
         // Audio propio cargado: etiqueta pequeña con su nombre.
         if (const int slot = r.type == Instrument::Drums && r.piece < 0 ? Samples::slotForInstrument (Instrument::Drums) : slotFor (r); slot >= 0)
@@ -1271,6 +1294,12 @@ void TrackList::mouseDown (const juce::MouseEvent& e)
     if (eyeBounds (i).expanded (2).contains (e.getPosition()))
     {
         if (isEnabled (r) && onEye) onEye (r.type, r.piece);
+        repaint();
+        return;
+    }
+    if (isEnabled (r) && muteBounds (i).expanded (2).contains (e.getPosition()))
+    {
+        proc.setMuted (r.type, r.piece, ! proc.isMuted (r.type, r.piece));
         repaint();
         return;
     }
@@ -2356,7 +2385,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     for (auto* c : std::initializer_list<juce::Component*> {
              &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &descL, &styleBox, &barsBox, &rootBox,
              &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
-             &settingsButton, &saveAllButton, &playButton, &soloButton, &densityL, &swingL,
+             &settingsButton, &saveAllButton, &playButton, &soloButton, &muteButton, &monoButton, &densityL, &swingL,
              &dragArea, &newButton })
         addAndMakeVisible (c);
 
@@ -2418,6 +2447,21 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         proc.soloInstrument = soloButton.getToggleState() ? (int) focusedTrack().first : -1;
         proc.soloPiece = focusedTrack().second;
     };
+    muteButton.setClickingTogglesState (true);
+    muteButton.setTooltip (U ("Silencia la pista elegida al escuchar. Puedes tener varias en mute (también con la M de la lista)."));
+    muteButton.onClick = [this]
+    {
+        const auto f = focusedTrack();
+        proc.setMuted (f.first, f.second, muteButton.getToggleState());
+        trackList.repaint();
+    };
+    monoButton.setClickingTogglesState (true);
+    monoButton.setTooltip (U ("Una voz, como Mono en el canal de FL: cada nota corta la anterior. Apagado, las notas se solapan si están pintadas así. Vale para escuchar y para los .mid."));
+    monoButton.onClick = [this]
+    {
+        proc.setMono (focusedTrack().first, monoButton.getToggleState());
+        dragArea.repaint();
+    };
 
     // Ajustes en vivo: cambian la variación elegida al momento, sin regenerar.
     styleLabel (densityL, "Densidad");
@@ -2465,6 +2509,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (saveAllButton, U ("Guarda la variación elegida: pistas separadas, un .mid multipista o las dos cosas. El multipista lleva una pista por instrumento y por pieza, y FL la abre en un canal por pista."));
     setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
     setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
+    setHelpOnly (muteButton, U ("Mute de la pista elegida: deja de sonar al escuchar, sin tocar sus notas. Varias a la vez con la M de cada pista en la lista."));
+    setHelpOnly (monoButton, U ("Mono (una voz): cada nota corta la anterior, como Mono en FL. Apagado: las notas largas se solapan con las siguientes. Cambia lo que suena y los .mid."));
     setHelpOnly (swingLiveBox, U ("Cambia el swing al momento, sin regenerar. Ej.: 16 % para un shuffle suave."));
     for (auto* b : densityButtons)
         setHelpOnly (*b, U ("Quita o añade notas a la pista elegida al momento, sin regenerar. Original = como se generó."));
@@ -2880,6 +2926,10 @@ void RhythmAIEditor::refreshLiveButtons()
     }
     swingLiveBox.setSelectedItemIndex (proc.getLiveSwing() + 1, juce::dontSendNotification);
     swingLiveBox.setEnabled (has);
+    muteButton.setToggleState (proc.isMuted (ft, fp), juce::dontSendNotification);
+    muteButton.setTooltip (U ("Mute de ") + trackName + U (" al escuchar. Varias a la vez con la M de la lista."));
+    monoButton.setVisible (ft != Instrument::Drums);
+    monoButton.setToggleState (ft != Instrument::Drums && proc.isMono (ft), juce::dontSendNotification);
 }
 
 void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -2892,6 +2942,8 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
         refreshPanels();
     }
     soloButton.setToggleState (proc.soloInstrument.load() >= 0, juce::dontSendNotification);
+    refreshLiveButtons();
+    trackList.repaint();
     if (const int v = proc.viewRequestVersion.load(); v != seenViewRequest)
     {
         seenViewRequest = v;       // Claude pidió ver una pista o todas
@@ -3073,7 +3125,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.32 · 8 dic 2026\n"
+    return U ("v1.0.33 · 8 dic 2026\n"
+              "• Ninguna nota se queda colgada: si apagas una pista, la pones en mute, haces solo de otra o cambian sus notas mientras suena, lo que estaba sonando se corta al momento (sonido interno, samples, VST3 y canal de FL).\n"
+              "• Encender o apagar una pista ya no para la escucha: el resto sigue sonando.\n"
+              "• Mute por pista y por pieza, varias a la vez: botón Mute junto a Solo o la M de cada pista en la lista. Solo afecta a lo que oyes, no a las notas ni a los .mid.\n"
+              "• Botón Mono en las pistas melódicas, como Mono en el canal de FL: encendido, cada nota corta la anterior; apagado, las notas pintadas largas se solapan con las siguientes. Por defecto: bajo, lead, pluck y synth en Mono; acordes y pad sin él. Vale para escuchar y para los .mid. Claude también puede (escuchar: mute, quitar_mute, una_voz).\n\n"
+              "v1.0.32 · 8 dic 2026\n"
               "• Escuchar solo hace sonar las pistas y piezas activadas (también en Tu melodía y en lo que manda Claude, que encienden sus pistas al cargarse).\n"
               "• Al editar notas (poner, mover, alargar, borrar, velocity) o deshacer, la escucha se para y se cortan las notas que sonaban. La densidad y el swing en vivo siguen sonando.\n"
               "• Cada sonido dura exactamente lo que su nota: release de 5 ms, las pistas de una voz (bajo, lead, pluck, synth) cortan la nota anterior al empezar la siguiente, nada pasa del final del loop y el swing ya no alarga notas. Igual en los .mid que guardas o arrastras.\n"
@@ -3484,7 +3541,11 @@ void RhythmAIEditor::resized()
     main.removeFromTop (10);
 
     auto tools = main.removeFromTop (32);
-    soloButton.setBounds (tools.removeFromRight (60).reduced (0, 2));
+    soloButton.setBounds (tools.removeFromRight (56).reduced (0, 2));
+    tools.removeFromRight (4);
+    muteButton.setBounds (tools.removeFromRight (56).reduced (0, 2));
+    tools.removeFromRight (4);
+    monoButton.setBounds (tools.removeFromRight (60).reduced (0, 2));
     tools.removeFromRight (6);
     undoButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (12);

@@ -137,7 +137,7 @@ Herramientas:
 - **ajustes_en_vivo:** densidad (-2 a +2) por pista y swing, sin regenerar.
 - **editar_notas:** poner, quitar, mover, cambiar fuerza o duración y vaciar; todo el lote se deshace de una vez.
 - **deshacer_o_nuevo:** Deshacer, o Nuevo (todo en blanco; pide confirmación).
-- **escuchar:** Escuchar/Parar, qué pista se ve (o Todas) y Solo.
+- **escuchar:** Escuchar/Parar, qué pista se ve (o Todas), Solo, Mute (`mute`, `quitar_mute`) y Mono por pista (`una_voz`).
 - **sonido_de_pista:** Interno, sample, Canal de FL (con Probar) o VST3 (cargar, abrir su ventana); lista los VST3 recientes.
 - **presets:** guardar, cargar, listar o borrar presets de configuración (`Documentos\Rhythm AI\Presets\*.rhythmai`: ajustes, pistas y sonidos, con el preset de cada VST3).
 - **leer_flp:** tempo, canales y partes (pattern + canal) con notas de un proyecto .flp.
@@ -167,7 +167,10 @@ Solo **una pista** puede ir a un canal de FL a la vez: FL da un único puerto de
 ### Escuchar: qué suena y cuánto dura
 - Solo suenan las pistas y piezas **activadas**. Al apagar una con su interruptor deja de sonar al momento.
 - Si editas notas o deshaces mientras suena, la escucha **se para** (y se cortan las notas) para que nada se solape. La densidad y el swing en vivo no la paran.
-- Cada sonido dura **exactamente lo que su nota**. En bajo, lead, pluck y synth (una voz) cada nota termina donde empieza la siguiente. Nada pasa del final del loop. Los .mid que guardas o arrastras van igual de limpios.
+- Cada sonido dura **exactamente lo que su nota**. Nada pasa del final del loop. Los .mid que guardas o arrastras van igual de limpios.
+- **Mono** (junto a Solo, en las pistas melódicas): como la opción Mono del canal de FL. Encendido, cada nota termina donde empieza la siguiente (una voz); apagado, las notas pintadas largas se solapan con las siguientes. Por defecto: bajo, lead, pluck y synth en Mono; acordes y pad sin él. Cambia lo que suena y los .mid.
+- **Mute** por pista y por pieza, varias a la vez: botón Mute o la **M** de cada pista en la lista. Solo cambia lo que oyes. **Solo** sigue sirviendo para oír una sola.
+- Ninguna nota se queda colgada: al apagar una pista, ponerla en mute, hacer solo de otra o cambiar sus notas mientras suena, lo que sonaba se corta al momento. Encender o apagar una pista no para la escucha.
 
 ### Originalidad
 Los tests generan miles de frases (todos los géneros, 3 proyectos distintos y todos los melódicos) y las comparan, sin importar el tono, con tus MIDIs de referencia (`RHYTHMAI_PRESETS=carpeta`) y entre proyectos. No se cuentan como copia la misma nota repetida, las octavas ni los cambios a ritmo de acorde.

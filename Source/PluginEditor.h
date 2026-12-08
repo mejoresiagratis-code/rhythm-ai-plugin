@@ -286,6 +286,7 @@ private:
     int rowAt (int y) const;
     int rowY (int index) const;
     juce::Rectangle<int> eyeBounds (int index) const;
+    juce::Rectangle<int> muteBounds (int index) const;   // "M": mute de la pista (solo para escuchar)
     static void paintEye (juce::Graphics&, juce::Rectangle<float>, juce::Colour, bool on);
     int slotFor (const Row&) const;
     bool isEnabled (const Row&) const;
@@ -569,7 +570,7 @@ private:
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, melodyButton, undoButton, newButton { "Nuevo" },
+                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, newButton { "Nuevo" },
                      presetButton { "Presets" };
 
     juce::Label densityL, swingL;

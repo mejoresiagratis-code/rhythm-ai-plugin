@@ -467,7 +467,7 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             const bool onlyLock = changed.size() == 1 && (changed[0] == "bloqueada" || changed[0] == "desbloqueada");
             if (! onlyLock)
             {
-                trackSettingsChanged (ref.type, ref.piece);
+                trackSettingsChanged (ref.type, ref.piece, changed.size() == 1 && cmd.hasProperty ("activa"));
                 if (regenerateTracksNow() > 0 || statusText.contains ("Generar")) done.add (statusText);
             }
         }
@@ -566,9 +566,39 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             }
             else errors.add (U ("pista desconocida en \"solo\": ") + v);
         }
+        for (const char* key : { "mute", "quitar_mute" })
+            if (auto* list = cmd[key].getArray())
+            {
+                const bool on = juce::String (key) == "mute";
+                for (auto& item : *list)
+                {
+                    const auto name = item.toString().trim();
+                    if (! on && (name.equalsIgnoreCase ("todas") || name.equalsIgnoreCase ("todo"))) { muteMask = 0; done.add (U ("Sin mute: suena todo lo activado.")); continue; }
+                    if (const auto t = parseTrack (name); t.ok) { setMuted (t.type, t.piece, on); done.add ((on ? U ("Mute: ") : U ("Sin mute: ")) + name); }
+                    else errors.add (U ("pista desconocida en \"") + key + "\": " + name);
+                }
+            }
+        if (auto* obj = cmd["una_voz"].getDynamicObject())
+            for (auto& p : obj->getProperties())
+            {
+                const auto t = parseTrack (p.name.toString());
+                if (! t.ok || t.type == Instrument::Drums) { errors.add (U ("una_voz: pista melódica desconocida: ") + p.name.toString()); continue; }
+                setMono (t.type, (bool) p.value);
+                done.add (p.name.toString() + ((bool) p.value ? U (": una voz") : U (": las notas se solapan")));
+            }
         sendChangeMessage();
         auto* st = new juce::DynamicObject();
         st->setProperty ("sonando", internalPlay.load());
+        juce::StringArray muted, poly;
+        for (auto& info : allInstruments())
+        {
+            if (isMuted (info.type, -1)) muted.add (info.id);
+            if (info.type != Instrument::Drums && ! isMono (info.type)) poly.add (info.id);
+        }
+        for (int p = 0; p < DrumMap::kNumPieces; ++p)
+            if (isMuted (Instrument::Drums, p)) muted.add (DrumMap::all()[(size_t) p].id);
+        st->setProperty ("mute", muted.joinIntoString (", "));
+        st->setProperty ("notas_que_se_solapan", poly.joinIntoString (", "));
         st->setProperty ("solo", soloInstrument.load() < 0 ? juce::String ("ninguna")
                                  : soloPiece.load() >= 0 ? juce::String (DrumMap::all()[(size_t) soloPiece.load()].id)
                                                          : juce::String (infoFor (static_cast<Instrument> (soloInstrument.load())).id));

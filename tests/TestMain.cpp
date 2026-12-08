@@ -114,6 +114,24 @@ int main (int argc, char** argv)
         s.style = "Boom Bap";
         for (auto& c : s.instruments) c.enabled = true;
         for (auto id : { "clap", "open_hat", "cymbal", "riser" }) s.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor (id))].enabled = true;
+        {
+            // En loops de 2 compases el riser no sale (subiría cada 2 compases).
+            s.bars = 2;
+            auto shortLoop = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+            bool riser = false;
+            if (auto* d = shortLoop.find (Instrument::Drums)) for (auto& n : d->notes) riser |= n.pitch == DrumMap::kRiserNote;
+            CHECK (! riser, "riser en loop corto");
+            // Con la duración elegida en Más sí sale (1 compás al final).
+            const int ri = DrumMap::indexForNote (DrumMap::kRiserNote);
+            s.pieces[(size_t) ri].extra[0] = 2;
+            auto forced = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+            bool riserBar = false;
+            if (auto* d = forced.find (Instrument::Drums))
+                for (auto& n : d->notes) riserBar |= n.pitch == DrumMap::kRiserNote && n.length == kStepsPerBar && n.step + n.length == forced.totalSteps();
+            CHECK (riserBar, "riser forzado en loop corto");
+            s.pieces[(size_t) ri].extra[0] = 0;
+        }
+        s.bars = 4;
         auto v = RuleGenerator::generateVariation (s, 0, rng, nullptr);
         v.name = "Ejemplo reglas";
         for (auto& t : v.tracks)

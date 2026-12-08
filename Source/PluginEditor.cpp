@@ -16,6 +16,12 @@ namespace Palette
         static const juce::uint32 c[] = { 0xffff7a3d, 0xff4aa8ff, 0xffb18cff, 0xff3cc9a7, 0xfff5c542, 0xffff6fa8, 0xff9be15d };
         return juce::Colour (c[(int) t]);
     }
+
+    const juce::Colour fx { 0xff5ad1e6 };   // grupo FX (riser)
+
+    bool isRiserPiece (int piece) { return juce::isPositiveAndBelow (piece, DrumMap::kNumPieces) && DrumMap::all()[(size_t) piece].note == DrumMap::kRiserNote; }
+
+    juce::Colour colourFor (Instrument t, int piece) { return t == Instrument::Drums && isRiserPiece (piece) ? fx : forInstrument (t); }
 }
 
 static void styleLabel (juce::Label& l, const juce::String& text)
@@ -586,8 +592,25 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), samp
     setHelp (lock, U ("Conservar al regenerar"), U ("Ej.: te gusta este kick: pulsa Fijar y Generar; cambia el resto."));
     setHelpOnly (more, U ("Ritmo fino (tresillos, galope, redobles, acentos) y opciones propias de esta pieza. Se aplican al Generar."));
 
-    for (auto* c : std::initializer_list<juce::Component*> { &lock, &more, &sample, &density, &pattern, &note, &densityL, &patternL, &noteL, &sampleL })
-        addAndMakeVisible (c);
+    isRiser = Palette::isRiserPiece (i);
+    if (isRiser)
+    {
+        auto& opts = RhythmOptions::extrasForPiece (i);
+        styleLabel (lengthL, opts.size() > 0 ? opts[0].name : juce::String (U ("Duración")));
+        styleLabel (endL, opts.size() > 1 ? opts[1].name : juce::String ("Termina"));
+        if (opts.size() > 0) lengthBox.addItemList (opts[0].values, 1);
+        if (opts.size() > 1) endBox.addItemList (opts[1].values, 1);
+        setHelp (lengthBox, U ("Cuánto dura la subida"),
+                 U ("\"Según género\": 1 o 2 compases al final de frases de 4 u 8 compases (en loops de 1-2 compases no sale). Elige 1, 2 o 4 compases para forzarlo."));
+        setHelp (endBox, U ("Dónde termina"), U ("Justo antes del 1 (lo normal, llega al drop) o en el último tiempo, para dejar un hueco antes del drop."));
+        lengthBox.onChange = endBox.onChange = [this] { store(); };
+        density.setColour (juce::Slider::thumbColourId, Palette::fx);
+        for (auto* c : std::initializer_list<juce::Component*> { &lengthBox, &endBox, &lengthL, &endL }) addAndMakeVisible (c);
+        for (auto* c : std::initializer_list<juce::Component*> { &lock, &sample, &note, &noteL, &sampleL }) addAndMakeVisible (c);
+    }
+    else
+        for (auto* c : std::initializer_list<juce::Component*> { &lock, &more, &sample, &density, &pattern, &note, &densityL, &patternL, &noteL, &sampleL })
+            addAndMakeVisible (c);
 
     lock.onClick = [this] { store(); };
     density.onValueChange = [this] { store(); };
@@ -604,6 +627,8 @@ void PieceStrip::refresh()
     densityL.setText ("Densidad " + juce::String (juce::roundToInt (c.density * 100.0f)) + " %", juce::dontSendNotification);
     pattern.setSelectedItemIndex (c.pattern, juce::dontSendNotification);
     note.setSelectedId (c.note < 0 ? 1 : c.note + 2, juce::dontSendNotification);
+    lengthBox.setSelectedItemIndex (c.extra[0], juce::dontSendNotification);
+    endBox.setSelectedItemIndex (c.extra[1], juce::dontSendNotification);
     more.setButtonText (MoreOptionsPanel::buttonText (proc, Instrument::Drums, index));
     setAlpha (c.enabled ? 1.0f : 0.45f);
     repaint();
@@ -616,6 +641,11 @@ void PieceStrip::store()
     c.density = (float) density.getValue() / 100.0f;
     c.pattern = juce::jmax (0, pattern.getSelectedItemIndex());
     c.note = note.getSelectedId() <= 1 ? -1 : note.getSelectedId() - 2;
+    if (isRiser)
+    {
+        c.extra[0] = juce::jmax (0, lengthBox.getSelectedItemIndex());
+        c.extra[1] = juce::jmax (0, endBox.getSelectedItemIndex());
+    }
     proc.settingsChanged();
     refresh();
     if (onChange) onChange();
@@ -629,6 +659,14 @@ void PieceStrip::resized()
     more.setBounds (r.removeFromRight (juce::jmin (170, r.getWidth() / 4)).withSizeKeepingCentre (juce::jmin (170, r.getWidth() / 4), 28).withY (r.getY() + 16));
     r.removeFromRight (12);
     const int w = r.getWidth();
+    if (isRiser)
+    {
+        placeField (r, lengthL, lengthBox, juce::jmax (140, w * 26 / 100));
+        placeField (r, endL, endBox, juce::jmax (140, w * 26 / 100));
+        placeField (r, noteL, note, 90);
+        placeField (r, sampleL, sample, juce::jmax (110, r.getWidth()));
+        return;
+    }
     placeField (r, densityL, density, juce::jmax (140, w * 26 / 100));
     placeField (r, patternL, pattern, juce::jmax (120, w * 22 / 100));
     placeField (r, noteL, note, 90);
@@ -716,7 +754,7 @@ void Inspector::paint (juce::Graphics& g)
     g.setColour (Palette::panel);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
     auto t = getLocalBounds().reduced (14, 0).removeFromLeft (titleW - 14);
-    const auto colour = Palette::forInstrument (type);
+    const auto colour = Palette::colourFor (type, piece);
     g.setColour (colour);
     g.fillEllipse ((float) t.getX(), t.getCentreY() - 5.0f, 10.0f, 10.0f);
     const bool enabled = type == Instrument::Drums ? (piece < 0 || proc.settings.pieces[(size_t) piece].enabled)
@@ -747,7 +785,7 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
         rows.push_back (r);
         if (r.header || ! r.hasSwitch) { switches.add (nullptr); return; }
         auto* sw = switches.add (new juce::ToggleButton());
-        sw->setColour (juce::ToggleButton::tickColourId, Palette::forInstrument (r.type));
+        sw->setColour (juce::ToggleButton::tickColourId, Palette::colourFor (r.type, r.piece));
         sw->setTooltip (U ("Activa o apaga esta pista para la próxima generación."));
         const auto type = r.type;
         const int piece = r.piece;
@@ -765,14 +803,21 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
     Row h; h.header = true; h.label = U ("PERCUSIÓN"); addRow (h);
     Row kitRow; kitRow.label = "Kit completo"; kitRow.hasSwitch = false; addRow (kitRow);
     for (int i = 0; i < DrumMap::kNumPieces; ++i)
-    {
-        Row r; r.label = DrumMap::all()[(size_t) i].label; r.piece = i; addRow (r);
-    }
+        if (! Palette::isRiserPiece (i))
+        {
+            Row r; r.label = DrumMap::all()[(size_t) i].label; r.piece = i; addRow (r);
+        }
     Row m; m.header = true; m.label = U ("MELÓDICOS"); addRow (m);
     for (auto& info : allInstruments())
         if (info.type != Instrument::Drums)
         {
             Row r; r.label = info.label; r.type = info.type; addRow (r);
+        }
+    Row fx; fx.header = true; fx.label = "FX"; addRow (fx);
+    for (int i = 0; i < DrumMap::kNumPieces; ++i)
+        if (Palette::isRiserPiece (i))
+        {
+            Row r; r.label = DrumMap::all()[(size_t) i].label; r.piece = i; addRow (r);
         }
     refresh();
 }
@@ -807,7 +852,8 @@ bool TrackList::isEnabled (const Row& r) const
     if (r.type == Instrument::Drums)
     {
         if (r.piece >= 0) return proc.settings.pieces[(size_t) r.piece].enabled;
-        for (auto& pc : proc.settings.pieces) if (pc.enabled) return true;
+        for (int i = 0; i < DrumMap::kNumPieces; ++i)
+            if (proc.settings.pieces[(size_t) i].enabled && ! Palette::isRiserPiece (i)) return true;
         return false;
     }
     return proc.settings.instruments[(size_t) r.type].enabled;
@@ -848,7 +894,7 @@ void TrackList::paint (juce::Graphics& g)
             g.fillRoundedRectangle (rr, 8.0f);
         }
         const bool on = isEnabled (r);
-        const auto colour = Palette::forInstrument (r.type);
+        const auto colour = Palette::colourFor (r.type, r.piece);
         g.setColour (colour.withAlpha (on ? 1.0f : 0.35f));
         g.fillRoundedRectangle (10.0f, rr.getCentreY() - 8.0f, 3.0f, 16.0f, 1.5f);
         g.setColour (on ? Palette::text : Palette::dim);
@@ -993,6 +1039,7 @@ std::vector<int> TrackView::rows (const Variation&, const Track& t) const
         for (size_t i = 0; i < DrumMap::all().size(); ++i)
         {
             auto& p = DrumMap::all()[i];
+            if (p.note == DrumMap::kRiserNote) continue;   // el riser va aparte (grupo FX)
             if (proc.settings.pieces[i].enabled
                 || std::any_of (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == p.note; }))
                 r.push_back (p.note);
@@ -1028,7 +1075,7 @@ void TrackView::paint (juce::Graphics& g)
     const int cols = v->totalSteps();
     const float rowH = area.getHeight() / (float) rowList.size();
     const float colW = area.getWidth() / (float) cols;
-    const auto colour = Palette::forInstrument (type);
+    const auto colour = Palette::colourFor (type, pieceIndex);
     const double playhead = proc.playheadStep.load();
     const bool drums = type == Instrument::Drums;
 
@@ -1258,7 +1305,7 @@ void TrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
 
 void DragToDawArea::paint (juce::Graphics& g)
 {
-    auto colour = Palette::forInstrument (view.getInstrument());
+    auto colour = Palette::colourFor (view.getInstrument(), view.getPiece());
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     const bool empty = proc.getSelected() == nullptr;
     if (empty) colour = Palette::dim;
@@ -1742,7 +1789,7 @@ void RhythmAIEditor::refreshLiveButtons()
     for (int i = 0; i < densityButtons.size(); ++i)
     {
         densityButtons[i]->setToggleState (i == d, juce::dontSendNotification);
-        densityButtons[i]->setEnabled (has);
+        densityButtons[i]->setEnabled (has && ! Palette::isRiserPiece (view.getPiece()));
     }
     swingLiveBox.setSelectedItemIndex (proc.getLiveSwing() + 1, juce::dontSendNotification);
     swingLiveBox.setEnabled (has);
@@ -1797,7 +1844,11 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.16 · 8 dic 2026\n"
+    return U ("v1.0.17 · 8 dic 2026\n"
+              "• Riser en su propio grupo FX, con solo sus opciones (duración y dónde termina), nota en FL, sample y Fijar.\n"
+              "• El riser ya no va dentro del .mid del kit (sonaba como plato chino en FPC): se arrastra aparte.\n"
+              "• En loops de 1-2 compases no sale, salvo que elijas su duración. Su sonido interno dura lo que la nota.\n\n"
+              "v1.0.16 · 8 dic 2026\n"
               "• Ayuda: consejos al pasar el ratón, barra de ayuda abajo con ejemplos y botón \"?\" con una guía en 4 pasos (sale la primera vez).\n"
               "• Ajustes nuevos: versión, novedades, tamaño de la interfaz, consejos sí/no, cuándo suena el plugin, IA local y Acerca de.\n\n"
               "v1.0.14 · 7 dic 2026\n"

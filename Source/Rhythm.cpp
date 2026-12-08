@@ -805,6 +805,7 @@ namespace
         {
             const int bars[] = { 0, 0, 1, 2, 4 };
             const int b = bars[juce::jlimit (0, 4, x (0))];
+            if (notes.empty() && b == 0) return;   // sin duración elegida y sin riser generado (loop corto): nada
             int len = notes.empty() ? kStepsPerBar : notes.front().length;
             if (b > 0) len = juce::jmin (c.total, b * kStepsPerBar);
             int end = c.total;

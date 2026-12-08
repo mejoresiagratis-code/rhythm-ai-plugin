@@ -3,7 +3,7 @@
 void DrumSynth::prepare (double sampleRate) { sr = sampleRate; reset(); }
 void DrumSynth::reset() { for (auto& v : voices) v.active = false; }
 
-void DrumSynth::trigger (int note, float velocity)
+void DrumSynth::trigger (int note, float velocity, float seconds)
 {
     // Hi-hat abierto se corta al sonar el cerrado (grupo de corte).
     if (note == 42)
@@ -19,6 +19,7 @@ void DrumSynth::trigger (int note, float velocity)
     target->active = true;
     target->note = note;
     target->vel = velocity;
+    target->duration = seconds;
 }
 
 float DrumSynth::renderVoice (Voice& v)
@@ -46,7 +47,8 @@ float DrumSynth::renderVoice (Voice& v)
         case 50: length = 0.3f;  out = tone (190.0f + 60.0f * std::exp (-t * 20.0f)) * std::exp (-t * 11.0f); break;
         case 49: length = 1.2f;  out = highpass (noise) * 0.4f * std::exp (-t * 3.0f); break;
         case 51: length = 0.8f;  out = (highpass (noise) * 0.2f + tone (3200.0f) * 0.08f) * std::exp (-t * 5.0f); break;
-        case 52: length = 2.5f; { float sweep = juce::jmin (1.0f, t / 2.0f);   // riser: ruido que sube
+        case 52: length = v.duration > 0.1f ? v.duration : 2.5f;   // riser: ruido que sube hasta el final de la nota
+                 { float sweep = juce::jmin (1.0f, t / length);
                                   v.hpOut = v.hpOut + (0.05f + 0.6f * sweep) * (noise - v.hpOut);
                                   out = (v.hpOut * 0.5f + tone (200.0f + 1800.0f * sweep * sweep) * 0.15f) * sweep; } break;
         case 70: length = 0.07f; out = highpass (noise) * 0.35f * std::sin (juce::jmin (t * 45.0f, 3.14159f)); break;

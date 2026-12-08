@@ -80,6 +80,7 @@ public:
     juce::File exportTrackToTemp (Instrument, int piece = -1) const;
     juce::String dragLabel (Instrument, int piece = -1) const;
     static Track pieceOnly (const Track& drums, int piece);
+    static Track kitOnly (const Track& drums);      // percusión sin el riser (que va en el grupo FX, aparte)
     bool writePercussion (const Variation&, const Track& drums, const juce::File& folder, juce::File& written) const;
     juce::File exportAll (const juce::File& folder) const;
     double getExportBpm() const;
@@ -142,7 +143,7 @@ private:
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
 
-    struct Event { int sample; bool on; Instrument type; int note; int velocity; bool external = false; int tune = 0; };
+    struct Event { int sample; bool on; Instrument type; int note; int velocity; bool external = false; int tune = 0; float seconds = 0.0f; };
     void schedule (const Variation&, double ppqStart, double ppqEnd, double samplesPerBeat, int numSamples, std::vector<Event>&);
 
     std::vector<Variation> variations;     // tal como se generaron (+ ajustes en vivo guardados)

@@ -317,6 +317,13 @@ Track RhythmAIProcessor::pieceOnly (const Track& drums, int piece)
     return t;
 }
 
+Track RhythmAIProcessor::kitOnly (const Track& drums)
+{
+    Track out = drums;
+    out.notes.erase (std::remove_if (out.notes.begin(), out.notes.end(), [] (const Note& n) { return n.pitch == DrumMap::kRiserNote; }), out.notes.end());
+    return out;
+}
+
 bool RhythmAIProcessor::writePercussion (const Variation& v, const Track& drums, const juce::File& folder, juce::File& written) const
 {
     juce::String suffix, label;
@@ -343,7 +350,9 @@ juce::String RhythmAIProcessor::dragLabel (Instrument type, int piece) const
             if (auto* t = v->find (type))
             {
                 juce::String suffix, label;
-                settings.percussionForExport (piece >= 0 ? pieceOnly (*t, piece) : *t, suffix, label);
+                const auto source = piece >= 0 ? pieceOnly (*t, piece) : kitOnly (*t);
+                if (source.notes.empty()) return piece >= 0 ? DrumMap::all()[(size_t) piece].label + juce::String (U (" (vacío)")) : juce::String (U ("Percusión (vacía)"));
+                settings.percussionForExport (source, suffix, label);
                 return label;
             }
     return infoFor (type).label;
@@ -361,7 +370,7 @@ juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type, int piece) con
 
     if (type == Instrument::Drums)
     {
-        const auto source = piece >= 0 ? pieceOnly (*t, piece) : *t;
+        const auto source = piece >= 0 ? pieceOnly (*t, piece) : kitOnly (*t);
         if (source.notes.empty()) return {};
         juce::File file;
         return writePercussion (*v, source, dir, file) ? file : juce::File();
@@ -380,18 +389,20 @@ juce::File RhythmAIProcessor::exportAll (const juce::File& folder) const
     {
         if (t.type == Instrument::Drums)
         {
+            // Kit (sin el riser) en un .mid; además, un .mid por pieza en su nota, para su propio canal de FL.
+            const auto kit = kitOnly (t);
             juce::File combined;
-            writePercussion (*v, t, dir, combined);
-            // Además, un .mid por pieza (kick, snare...) en su nota, para su propio canal de FL.
-            if (combined.getFileNameWithoutExtension().endsWith ("percusion"))
-                for (int p = 0; p < DrumMap::kNumPieces; ++p)
-                {
-                    const auto only = pieceOnly (t, p);
-                    if (only.notes.empty()) continue;
-                    juce::String s2, l2;
-                    auto one = settings.percussionForExport (only, s2, l2);
-                    MidiExport::write (*v, one, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, s2)));
-                }
+            if (! kit.notes.empty()) writePercussion (*v, kit, dir, combined);
+            for (int p = 0; p < DrumMap::kNumPieces; ++p)
+            {
+                const auto only = pieceOnly (t, p);
+                if (only.notes.empty()) continue;
+                const bool riser = DrumMap::all()[(size_t) p].note == DrumMap::kRiserNote;
+                if (! riser && ! combined.getFileNameWithoutExtension().endsWith ("percusion")) continue;   // ya está como único elemento
+                juce::String s2, l2;
+                auto one = settings.percussionForExport (only, s2, l2);
+                MidiExport::write (*v, one, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, s2)));
+            }
             continue;
         }
         MidiExport::write (*v, t, getExportBpm(), dir.getChildFile (MidiExport::fileNameFor (*v, t)));
@@ -791,7 +802,8 @@ void RhythmAIProcessor::schedule (const Variation& v, double ppqStart, double pp
                 if (soloNote >= 0 && n.pitch != soloNote) continue;
                 const double on = loopStart + n.step * stepLen + (isSwungStep (n.step) ? v.swing * kSixteenth * stepLen : 0.0);
                 const double off = on + (t.type == Instrument::Drums && n.pitch != DrumMap::kRiserNote ? kSixteenth * 0.5 : n.length) * stepLen - 0.01;
-                if (on >= ppqStart && on < ppqEnd)  events.push_back ({ toSample (on), true, t.type, n.pitch, n.velocity, false, n.tune });
+                const float seconds = (float) (n.length * stepLen * samplesPerBeat / sampleRate);
+                if (on >= ppqStart && on < ppqEnd)  events.push_back ({ toSample (on), true, t.type, n.pitch, n.velocity, false, n.tune, seconds });
                 if (off >= ppqStart && off < ppqEnd) events.push_back ({ toSample (off), false, t.type, n.pitch, 0, false, n.tune });
             }
         }
@@ -920,7 +932,8 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         // con "todos", cada uno va a su canal.
         const int ownChannel = midiChannelFor[(size_t) e.type].load();
         const bool toMidi = ! e.external && ((midiTarget == -2 && ownChannel > 0)
-                                             || (midiTarget == (int) e.type && (midiPieceNote < 0 || e.note == midiPieceNote)));
+                                             || (midiTarget == (int) e.type && (midiPieceNote < 0 ? ! (e.type == Instrument::Drums && e.note == DrumMap::kRiserNote)   // kit: sin el riser (FX)
+                                                                                     : e.note == midiPieceNote)));
         if (toMidi)
         {
             const int ch = midiTarget == -2 ? juce::jlimit (1, 16, ownChannel) : 1;
@@ -943,7 +956,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
                 else if (e.on) samplePlayer.noteOn (*sample, slot, e.note, e.velocity / 127.0f, e.note - sampleRoot[(size_t) slot].load(), false);
                 else samplePlayer.noteOff (slot, e.note);
             }
-            else if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f); }
+            else if (e.type == Instrument::Drums) { if (e.on) drumSynth.trigger (e.note, e.velocity / 127.0f, e.seconds); }
             else if (e.on) toneSynth.noteOn (e.type, e.note, e.velocity / 127.0f);
             else toneSynth.noteOff (e.type, e.note);
         }

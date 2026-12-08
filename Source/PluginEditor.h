@@ -169,6 +169,10 @@ private:
     juce::Slider density;
     juce::ComboBox pattern, note;
     juce::Label densityL, patternL, noteL, sampleL;
+    // Riser (grupo FX): en lugar de densidad, patrón y Más, sus dos opciones directamente.
+    bool isRiser = false;
+    juce::ComboBox lengthBox, endBox;
+    juce::Label lengthL, endL;
 };
 
 // Opciones de todo el kit de percusión: swing y redobles.

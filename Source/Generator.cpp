@@ -372,7 +372,9 @@ namespace
             if (id == "riser")
             {
                 // Una nota larga que sube hacia el siguiente compás: el último (o los dos últimos si hay 4 o más).
-                const int len = (s.bars >= 4 && cfg.density > 0.4f) ? 32 : 16;
+                // En loops de 1-2 compases no sale (subiría cada poco); se puede forzar con Más > Duración.
+                if (s.bars < 4) continue;
+                const int len = cfg.density > 0.4f ? 32 : 16;
                 t.notes.push_back ({ total - juce::jmin (total, len), juce::jmin (total, len), piece.note, 100 });
                 continue;
             }

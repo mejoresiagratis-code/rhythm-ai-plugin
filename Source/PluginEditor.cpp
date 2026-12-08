@@ -3439,7 +3439,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("Rediseño · dic 2026\n"
+    return U ("v1.0.47 · 8 dic 2026 · Rediseño\n"
               "• Parte de la canción (al lado de Emoción): Intro, Build-up, Drop, Break, Groove, Outro o Tema entero. Decide qué pistas suenan, la energía y los redobles; nunca enciende pistas que no elegiste y respeta lo fijado y lo que eliges a mano. Sustituye al selector de Energía.\n"
               "• Tema entero: intro, build-up, drop, break, build-up, drop y outro seguidos, con la misma tonalidad, acordes y emoción, en un solo .mid por pista (24, 48 o 96 compases según Compases).\n"
               "• Compases: ahora también 16 y 32. Los acordes automáticos mantienen el mismo ritmo que en 8.\n"

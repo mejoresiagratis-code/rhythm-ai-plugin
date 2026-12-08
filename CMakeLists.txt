@@ -19,6 +19,39 @@ else()
     FetchContent_MakeAvailable(juce)
 endif()
 
+# ONNX Runtime (Microsoft, licencia MIT) para Basic Pitch: solo se usan sus cabeceras al compilar;
+# la biblioteca se copia junto al plugin y se carga al convertir audio a MIDI.
+set(ORT_VERSION 1.22.0)
+if(WIN32)
+    set(ORT_PACKAGE onnxruntime-win-x64-${ORT_VERSION}.zip)
+elseif(APPLE)
+    set(ORT_PACKAGE onnxruntime-osx-universal2-${ORT_VERSION}.tgz)
+else()
+    set(ORT_PACKAGE onnxruntime-linux-x64-${ORT_VERSION}.tgz)
+endif()
+include(FetchContent)
+FetchContent_Declare(onnxruntime
+    URL https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/${ORT_PACKAGE}
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(onnxruntime)
+set(ORT_INCLUDE ${onnxruntime_SOURCE_DIR}/include)
+if(WIN32)
+    set(ORT_LIBRARY ${onnxruntime_SOURCE_DIR}/lib/onnxruntime.dll)
+    set(ORT_TARGET_NAME RhythmAI-onnxruntime.dll)
+elseif(APPLE)
+    set(ORT_LIBRARY ${onnxruntime_SOURCE_DIR}/lib/libonnxruntime.dylib)
+    set(ORT_TARGET_NAME libonnxruntime.dylib)
+else()
+    set(ORT_LIBRARY ${onnxruntime_SOURCE_DIR}/lib/libonnxruntime.so)
+    set(ORT_TARGET_NAME libonnxruntime.so)
+endif()
+
+# Modelo de Basic Pitch (Spotify, Apache 2.0) dentro del plugin.
+juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx)
+if(UNIX)
+    set_target_properties(RhythmAIData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
+
 juce_add_plugin(RhythmAI
     COMPANY_NAME "PabloAudio"
     PLUGIN_MANUFACTURER_CODE Pblo
@@ -52,6 +85,8 @@ target_sources(RhythmAI PRIVATE
     Source/ProcessorMcp.cpp
     Source/FlpReader.cpp
     Source/ClaudeBridge.cpp
+    Source/AudioToMidi.cpp
+    Source/AudioDecodeWin.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
@@ -74,20 +109,31 @@ target_compile_definitions(RhythmAI PUBLIC
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_PLUGINHOST_VST3=1)
 
+target_include_directories(RhythmAI PRIVATE ${ORT_INCLUDE})
+
 target_link_libraries(RhythmAI
-    PRIVATE juce::juce_audio_utils juce::juce_audio_processors
+    PRIVATE RhythmAIData ${CMAKE_DL_LIBS} juce::juce_audio_utils juce::juce_audio_processors
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+
+# ONNX Runtime junto al binario del VST3 (dentro de la carpeta .vst3) y del Standalone.
+foreach(format VST3 Standalone)
+    if(TARGET RhythmAI_${format})
+        add_custom_command(TARGET RhythmAI_${format} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_LIBRARY}" "$<TARGET_FILE_DIR:RhythmAI_${format}>/${ORT_TARGET_NAME}")
+    endif()
+endforeach()
 
 # Pruebas sin interfaz (generadores, teoría, parser de la IA). Opcional.
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
+    target_include_directories(RhythmAITests PRIVATE ${ORT_INCLUDE})
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)
         target_compile_options(RhythmAITests PRIVATE /utf-8)
     endif()
-    target_link_libraries(RhythmAITests PRIVATE juce::juce_audio_basics juce::juce_audio_formats juce::juce_events juce::juce_recommended_config_flags)
+    target_link_libraries(RhythmAITests PRIVATE RhythmAIData ${CMAKE_DL_LIBS} juce::juce_audio_basics juce::juce_audio_formats juce::juce_events juce::juce_recommended_config_flags)
     if(UNIX AND NOT APPLE)
         target_link_libraries(RhythmAITests PRIVATE CURL::libcurl)
     endif()

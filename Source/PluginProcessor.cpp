@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <thread>
 
 RhythmAIProcessor::RhythmAIProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
@@ -733,6 +734,188 @@ void RhythmAIProcessor::createMelodyVariations()
     statusText = U ("Variaciones de ") + melody.name + U (" (") + a.key.toString() + U (", ") + Theory::toText (a.chords)
                + U ("). Escúchalas y arrastra cada pista a su canal.");
     publishSelected();
+    sendChangeMessage();
+}
+
+bool RhythmAIProcessor::isAudioFile (const juce::String& path)
+{
+    for (auto* ext : { ".wav", ".aif", ".aiff", ".flac", ".ogg", ".mp3", ".m4a", ".aac", ".wma", ".mp4" })
+        if (path.endsWithIgnoreCase (ext)) return true;
+    return false;
+}
+
+juce::File RhythmAIProcessor::audioToMidiFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Rhythm AI").getChildFile ("Audio a MIDI");
+}
+
+void RhythmAIProcessor::convertAudio (const juce::File& file, bool drums)
+{
+    if (isConvertingAudio()) return;
+    auto job = std::make_shared<AudioJob>();
+    audioJob = job;
+    statusText = (drums ? U ("Pasando la batería de ") : U ("Pasando a MIDI ")) + file.getFileName() + U ("...");
+    sendChangeMessage();
+    const double preferred = settings.bpm;
+    auto alive = aliveFlag;
+    std::thread ([this, alive, job, file, drums, preferred]
+    {
+        AudioToMidi::Conversion c;
+        juce::String error;
+        const bool ok = AudioToMidi::convert (file, drums, preferred, c, error, [job] (double p)
+        {
+            job->progress = p;
+            return ! job->cancel.load();
+        });
+        juce::MessageManager::callAsync ([this, alive, job, ok, error, c = std::move (c), name = file.getFileName()] () mutable
+        {
+            job->running = false;
+            if (! alive->load()) return;
+            if (ok) applyAudioConversion (std::move (c));
+            else
+            {
+                statusText = U ("No se pudo pasar ") + name + U (" a MIDI: ") + error
+                           + (error.contains ("onnxruntime") ? U (". Vuelve a instalar Rhythm AI con su instalador.") : juce::String());
+                sendChangeMessage();
+            }
+        });
+    }).detach();
+}
+
+void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c)
+{
+    // Stems de la misma canción: misma duración → misma rejilla (así la melodía y la batería cuadran entre sí).
+    juce::String note;
+    if (lastAudioSeconds > 0.0 && std::abs (c.seconds - lastAudioSeconds) < 0.05 && lastAudioGrid.bpm > 0.0)
+    {
+        c.grid = lastAudioGrid;
+        note = U (" Misma duración que el audio anterior: uso su tempo y su primer tiempo.");
+    }
+    else if (c.drums || c.grid.confidence > 0.6)
+    {
+        lastAudioGrid = c.grid;
+        lastAudioSeconds = c.seconds;
+    }
+
+    const auto beats = AudioToMidi::toBeats (c);
+    if (beats.empty())
+    {
+        statusText = U ("No se encontraron notas en ") + c.name + U (".");
+        sendChangeMessage();
+        return;
+    }
+    const double bpm = c.grid.bpm;
+    settings.bpm = juce::jlimit (50.0, 300.0, bpm);
+    ++settingsVersion;
+
+    // Los .mid completos, para arrastrarlos a FL.
+    const auto folder = audioToMidiFolder().getChildFile (juce::File::createLegalFileName (c.name));
+    folder.createDirectory();
+    int totalBars = 1;
+    for (auto& n : beats) totalBars = juce::jmax (totalBars, (int) (n.start / 4.0) + 1);
+    if (c.drums)
+    {
+        const std::pair<AudioToMidi::Piece, const char*> pieces[] = { { AudioToMidi::Piece::Kick, "Kick" }, { AudioToMidi::Piece::Snare, "Snare" },
+                                                                       { AudioToMidi::Piece::Hat, "Hat" } };
+        for (auto& pc : pieces)
+        {
+            std::vector<AudioToMidi::BeatNote> only;
+            for (auto& n : beats) if (n.pitch == AudioToMidi::gmNoteFor (pc.first)) only.push_back (n);
+            if (! only.empty())
+                AudioToMidi::writeMidi (only, bpm, folder.getChildFile (c.name + " - " + pc.second + " C5.mid"), pc.second, kSampleRootNote);
+        }
+        AudioToMidi::writeMidi (beats, bpm, folder.getChildFile (c.name + U (" - batería GM.mid")), U ("Batería"));
+    }
+    else
+        AudioToMidi::writeMidi (beats, bpm, folder.getChildFile (c.name + U (" - melodía.mid")), U ("Melodía"));
+
+    // Dentro del plugin caben 32 compases: los que más notas tienen.
+    const int startBar = AudioToMidi::busiestWindow (beats, Melody::kMaxBars);
+    const double from = startBar * 4.0, to = from + Melody::kMaxBars * 4.0;
+    juce::String where = totalBars > Melody::kMaxBars
+        ? U (" Dentro del plugin: compases ") + juce::String (startBar + 1) + "-" + juce::String (juce::jmin (totalBars, startBar + Melody::kMaxBars))
+          + U (" de ") + juce::String (totalBars) + "."
+        : juce::String();
+    const juce::String saved = U (" Los .mid completos están en Documentos > Rhythm AI > Audio a MIDI > ") + folder.getFileName() + ".";
+
+    if (! c.drums)
+    {
+        std::vector<Melody::RecordedNote> notes;
+        for (auto& n : beats)
+            if (n.start >= from && n.start < to) notes.push_back ({ n.start - from, juce::jmin (n.end, to) - from, n.pitch, n.velocity });
+        auto src = Melody::fromRecording (notes, bpm);
+        src.name = c.name;
+        if (src.empty())
+        {
+            statusText = U ("No se encontraron notas en ") + c.name + U (".");
+            sendChangeMessage();
+            return;
+        }
+        melody = std::move (src);
+        createMelodyVariations();
+        statusText = U ("Audio pasado a MIDI: ") + juce::String ((int) c.notes.size()) + U (" notas a ") + juce::String (bpm, 1) + " BPM." + where + note + saved;
+        sendChangeMessage();
+        return;
+    }
+
+    // Batería: la parte con más golpes y los bucles que más se repiten.
+    auto toTrack = [] (const std::vector<AudioToMidi::BeatNote>& notes, double startBeat, int bars)
+    {
+        Track t;
+        t.type = Instrument::Drums;
+        for (auto& n : notes)
+        {
+            const int step = (int) std::round ((n.start - startBeat) * kStepsPerBeat);
+            if (step < 0 || step >= bars * kStepsPerBar) continue;
+            t.notes.push_back ({ step, kSixteenth, n.pitch, n.velocity });
+        }
+        return t;
+    };
+    std::vector<Variation> vs;
+    {
+        Variation v;
+        v.bars = juce::jlimit (1, Melody::kMaxBars, totalBars - startBar);
+        v.name = U ("Batería de ") + c.name;
+        v.description = U ("Pasada desde audio a ") + juce::String (bpm, 1) + " BPM" + (where.isNotEmpty() ? where : juce::String());
+        v.tracks.push_back (toTrack (beats, from, v.bars));
+        vs.push_back (std::move (v));
+    }
+    // Bucles de 1, 2 y 4 compases: el patrón (golpes en semicorcheas) que más veces aparece.
+    for (int len : { 1, 2, 4 })
+    {
+        std::map<juce::String, std::pair<int, int>> count;   // patrón → (veces, primer compás)
+        for (int bar = 0; bar + len <= totalBars; bar += len)
+        {
+            juce::String key;
+            for (auto& n : beats)
+                if (n.start >= bar * 4.0 && n.start < (bar + len) * 4.0)
+                    key << juce::String ((int) std::round ((n.start - bar * 4.0) * 12.0)) << ":" << n.pitch << ",";
+            if (key.isEmpty()) continue;
+            auto& e = count[key];
+            if (e.first++ == 0) e.second = bar;
+        }
+        int best = -1, times = 0;
+        for (auto& kv : count) if (kv.second.first > times) { times = kv.second.first; best = kv.second.second; }
+        if (best < 0 || times < 2) continue;
+        Variation v;
+        v.bars = len;
+        v.name = U ("Bucle de ") + juce::String (len) + (len == 1 ? U (" compás") : U (" compases"));
+        v.description = U ("Se repite ") + juce::String (times) + U (" veces (desde el compás ") + juce::String (best + 1) + ")";
+        v.tracks.push_back (toTrack (beats, best * 4.0, len));
+        bool duplicate = false;
+        for (auto& other : vs)
+            if (other.bars == v.bars && other.tracks.front().notes.size() == v.tracks.front().notes.size()) duplicate = true;
+        if (! duplicate) vs.push_back (std::move (v));
+    }
+    enableTracksIn (vs);
+    variations = std::move (vs);
+    undoStack.clear();
+    selected = 0;
+    publishSelected();
+    int counts[3] = {};
+    for (auto& h : c.hits) ++counts[(int) h.piece];
+    statusText = U ("Batería pasada a MIDI a ") + juce::String (bpm, 1) + U (" BPM: ") + juce::String (counts[0]) + U (" kicks, ")
+               + juce::String (counts[1]) + U (" snares/claps y ") + juce::String (counts[2]) + U (" hats.") + where + note + saved;
     sendChangeMessage();
 }
 

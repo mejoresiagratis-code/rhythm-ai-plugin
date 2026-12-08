@@ -110,6 +110,13 @@ El plugin detecta la tonalidad y un acorde por compás (o usa la tónica y escal
 
 Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a FL pista a pista como las demás. Tu melodía se guarda con el proyecto.
 
+### Audio a MIDI (botón "Desde audio..." en Tu melodía)
+Pasa a MIDI el audio de **un instrumento** o de **una batería**, sin internet y gratis. Pulsa "Desde audio..." en Tu melodía o arrastra el audio (wav, aiff, flac, ogg, mp3 y, en Windows, también m4a, aac y wma) a la ventana, fuera de una pista (soltarlo en una pista lo usa como su sample). Te pregunta qué es:
+- **Instrumento** (lead, screech, bajo, pad, acordes): usa [Basic Pitch](https://github.com/spotify/basic-pitch) de Spotify (Apache 2.0) con ONNX Runtime (MIT), que el instalador pone junto al plugin. Las notas entran en Tu melodía y salen sus variaciones.
+- **Batería**: detecta cada golpe y lo clasifica (kick si los graves suben con fuerza justo después del golpe, como el barrido de un kick hardcore; hats si mandan los agudos; snare/clap el resto). Crea la variación con la parte más llena y los bucles de 1, 2 y 4 compases que más se repiten.
+
+Saca el tempo y el primer tiempo solo (prefiere el tempo más cercano al del plugin si duda entre doble y mitad). Si pasas varios stems de la misma canción, con la misma duración, todos usan la rejilla del primero. Dentro del plugin caben 32 compases (los que más notas tienen); los .mid completos quedan en `Documentos/Rhythm AI/Audio a MIDI/<nombre>/`.
+
 ### Emoción, variar estilo y descripción
 
 - **Emoción**: cada género tiene las suyas (p. ej. Gabber 90s: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; Techno: Hipnótico, Oscuro, Industrial, Eufórico, Melancólico, Psicodélico). Cambia la progresión automática, el movimiento del bajo, el estilo y el contorno del lead, la dinámica, el humanizado y la densidad, solo en las opciones que siguen en "Según género". **Al azar** pone una emoción distinta en cada variación (sale en el nombre de la tarjeta).
@@ -194,6 +201,8 @@ Encima de la rejilla, sin volver a generar:
 Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve a lo generado. Cada variación recuerda sus ajustes.
 
 ## Estructura del código
+
+- `Source/AudioToMidi.*`: audio a MIDI (lectura de audio, remuestreo, ataques por bandas, tempo, batería, Basic Pitch con ONNX Runtime cargado al usarlo). `Source/AudioDecodeWin.*`: lector de Media Foundation (m4a, aac, wma) en Windows. El modelo está en `Resources/basic_pitch_nmp.onnx`.
 
 | Archivo | Qué hace |
 |---|---|

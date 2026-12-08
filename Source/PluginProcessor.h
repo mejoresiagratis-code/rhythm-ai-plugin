@@ -15,6 +15,7 @@
 #include "Mood.h"
 #include "Description.h"
 #include "ClaudeBridge.h"
+#include "AudioToMidi.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -122,6 +123,15 @@ public:
     bool isRecording() const { return recordArmed.load(); }
     int recordedNoteCount() const { return (int) recNotes.size(); }
 
+    // --- Audio a MIDI: un instrumento (Basic Pitch) va a Tu melodía; la batería, a la lista de variaciones ---
+    // Corre en segundo plano. Guarda además los .mid completos en Documentos/Rhythm AI/Audio a MIDI/<nombre>.
+    void convertAudio (const juce::File&, bool drums);
+    void cancelAudioConversion() { if (audioJob != nullptr) audioJob->cancel = true; }
+    bool isConvertingAudio() const { return audioJob != nullptr && audioJob->running.load(); }
+    double audioConversionProgress() const { return audioJob != nullptr ? audioJob->progress.load() : 0.0; }
+    static bool isAudioFile (const juce::String& path);
+    static juce::File audioToMidiFolder();
+
     // --- Tus samples para escuchar (un slot por instrumento y por pieza de percusión) ---
     bool loadSample (int slot, const juce::File&);      // deja el resultado en statusText
     void clearSample (int slot);
@@ -227,6 +237,11 @@ private:
     juce::String prepareForGeneration (const std::optional<Variation>& locked);   // devuelve el aviso para el estado
     void askClaude (const juce::String& understood);
     std::shared_ptr<std::atomic<bool>> aliveFlag = std::make_shared<std::atomic<bool>> (true);
+    struct AudioJob { std::atomic<bool> running { true }, cancel { false }; std::atomic<double> progress { 0.0 }; };
+    std::shared_ptr<AudioJob> audioJob;
+    AudioToMidi::Grid lastAudioGrid;      // stems de la misma canción (misma duración) comparten la rejilla
+    double lastAudioSeconds = 0.0;
+    void applyAudioConversion (AudioToMidi::Conversion);
     mutable juce::String cachedClaudePath;
     mutable juce::uint32 cachedClaudeTime = 0;
 

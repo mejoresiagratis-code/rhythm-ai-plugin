@@ -43,6 +43,8 @@ Type: filesandordirs; Name: "{commoncf64}\VST3\Rhythm AI.vst3"
 [Files]
 Source: "{#BuildDir}\VST3\Rhythm AI.vst3\*"; DestDir: "{commoncf64}\VST3\Rhythm AI.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#BuildDir}\Standalone\Rhythm AI.exe"; DestDir: "{app}"; Flags: ignoreversion
+; ONNX Runtime para pasar audio a MIDI (Basic Pitch); el VST3 lleva su copia dentro de la carpeta .vst3.
+Source: "{#BuildDir}\Standalone\RhythmAI-onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Rhythm AI"; Filename: "{app}\Rhythm AI.exe"

@@ -11,11 +11,6 @@
 #include <onnxruntime_c_api.h>
 #include "BinaryData.h"
 
-#if JUCE_WINDOWS
- #include <windows.h>
-#else
- #include <dlfcn.h>
-#endif
 
 namespace AudioToMidi
 {
@@ -572,13 +567,10 @@ namespace
             if (! lib.existsAsFile()) { error = U ("falta ") + lib.getFileName() + U (" junto al plugin (reinstala Rhythm AI)"); return false; }
             using GetBase = const OrtApiBase* (ORT_API_CALL*) ();
             GetBase getBase = nullptr;
-           #if JUCE_WINDOWS
-            auto module = LoadLibraryExW (lib.getFullPathName().toWideCharPointer(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-            if (module != nullptr) getBase = reinterpret_cast<GetBase> (reinterpret_cast<void*> (GetProcAddress (module, "OrtGetApiBase")));
-           #else
-            auto module = dlopen (lib.getFullPathName().toRawUTF8(), RTLD_NOW | RTLD_LOCAL);
-            if (module != nullptr) getBase = reinterpret_cast<GetBase> (dlsym (module, "OrtGetApiBase"));
-           #endif
+            // juce::DynamicLibrary: LoadLibrary en Windows, dlopen en Linux (sin incluir windows.h, que rompe std::min/max).
+            static juce::DynamicLibrary library;
+            if (library.open (lib.getFullPathName()))
+                getBase = reinterpret_cast<GetBase> (library.getFunction ("OrtGetApiBase"));
             if (getBase == nullptr) { error = U ("no se pudo cargar ") + lib.getFileName(); return false; }
             api = getBase()->GetApi (ORT_API_VERSION);
             if (api == nullptr) { error = U ("la versión de ONNX Runtime es antigua"); return false; }

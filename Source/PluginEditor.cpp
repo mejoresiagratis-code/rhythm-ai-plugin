@@ -1569,7 +1569,12 @@ void RhythmAIEditor::showGuide()
     steps.push_back ({ sidebarArea.withTrimmedLeft (10).withTrimmedRight (10), U ("Tus pistas"), U ("Activa con el interruptor las pistas que quieras. Pulsa una para ver sus opciones.") });
     steps.push_back ({ cardsArea.getUnion (view.getBounds()), U ("Escoge y edita"), U ("Elige la variación que más te guste y retoca notas: clic, arrastrar o rueda.") });
     steps.push_back ({ playButton.getBounds().getUnion (dragArea.getBounds()).expanded (0, 4), U ("Escucha y arrastra"), U ("Pulsa Escuchar (o espacio) y arrastra el bloque de la derecha a un canal de FL.") });
-    guide = std::make_unique<GuideOverlay> (std::move (steps), [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RhythmAIEditor> (this)] { if (safe != nullptr) safe->guide.reset(); }); });
+    // MSVC: el SafePointer se crea fuera de las lambdas (dentro, "this" sería la lambda).
+    juce::Component::SafePointer<RhythmAIEditor> safe (this);
+    guide = std::make_unique<GuideOverlay> (std::move (steps), [safe]
+    {
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->guide.reset(); });
+    });
     addAndMakeVisible (*guide);
     guide->setBounds (getLocalBounds());
 }
@@ -1792,7 +1797,7 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.15 · 8 dic 2026\n"
+    return U ("v1.0.16 · 8 dic 2026\n"
               "• Ayuda: consejos al pasar el ratón, barra de ayuda abajo con ejemplos y botón \"?\" con una guía en 4 pasos (sale la primera vez).\n"
               "• Ajustes nuevos: versión, novedades, tamaño de la interfaz, consejos sí/no, cuándo suena el plugin, IA local y Acerca de.\n\n"
               "v1.0.14 · 7 dic 2026\n"

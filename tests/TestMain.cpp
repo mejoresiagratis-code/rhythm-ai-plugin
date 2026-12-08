@@ -2,6 +2,7 @@
 // comprueban que las notas son válidas y prueban el parser de respuestas de Ollama.
 #include <juce_core/juce_core.h>
 #include <set>
+#include <map>
 #include <juce_events/juce_events.h>
 #include "../Source/Generator.h"
 #include "../Source/OllamaGenerator.h"
@@ -715,6 +716,184 @@ int main (int argc, char** argv)
         auto mid = outDir.getChildFile ("prueba-flp.mid");
         { mid.deleteFile(); juce::FileOutputStream o (mid); prj.toMidi (1, 0).writeTo (o); }
         CHECK (Melody::loadMidiFile (mid, src, err) && src.notes.size() == 3, U ("el pattern del .flp entra como Tu melodía"));
+    }
+
+    // 14. Originalidad: lo que se genera (leads y el resto de melódicos, en todos los géneros y en 3 proyectos
+    //     distintos) no copia ninguna frase de 8 notas de los MIDIs de referencia (RHYTHMAI_PRESETS = carpeta)
+    //     ni de los otros proyectos. Frase = 7 saltos de altura + 7 distancias en semicorcheas (da igual el tono).
+    {
+        using Token = std::pair<int, int>;               // salto de altura, distancia entre notas (semicorcheas)
+        using Line = std::vector<std::pair<int, int>>;   // (inicio en semicorcheas, altura) de la voz de arriba
+        constexpr int window = 7;                        // 7 saltos = 8 notas
+        auto topLine = [] (std::vector<std::pair<int, int>> onsets)
+        {
+            std::sort (onsets.begin(), onsets.end());
+            Line line;
+            for (auto& o : onsets)
+            {
+                if (! line.empty() && line.back().first == o.first) { line.back().second = juce::jmax (line.back().second, o.second); continue; }
+                line.push_back (o);
+            }
+            return line;
+        };
+        auto tokens = [] (const Line& l)
+        {
+            std::vector<Token> t;
+            for (size_t i = 1; i < l.size(); ++i) t.push_back ({ l[i].second - l[i - 1].second, l[i].first - l[i - 1].first });
+            return t;
+        };
+        // Una frase "trivial" (la misma nota repetida, o solo uno o dos gestos) no cuenta como copia: está en cualquier canción.
+        auto trivial = [] (const std::vector<Token>& t, size_t from)
+        {
+            std::set<Token> distinct;
+            std::set<int> jumps;
+            int moves = 0;   // saltos que cambian de nota (una nota repetida no hace melodía)
+            for (size_t i = from; i < from + window; ++i) { distinct.insert (t[i]); jumps.insert (t[i].first); moves += t[i].first != 0 ? 1 : 0; }
+            if (moves < 3) return true;
+            // También: solo octavas o la misma nota (bajo de octavas, pedal) y una nota por compás o más lenta
+            // (eso es la armonía, la progresión que eliges, no una melodía).
+            bool onlyOctaves = true, slow = true;
+            for (size_t i = from; i < from + window; ++i)
+            {
+                onlyOctaves &= t[i].first % 12 == 0;
+                slow &= t[i].second >= 12 || t[i].first == 0;   // cambios a ritmo de acorde o la misma nota repetida
+            }
+            return distinct.size() < 4 || jumps.size() < 3 || onlyOctaves || slow;
+        };
+        auto key = [] (const std::vector<Token>& t, size_t from)
+        {
+            juce::String k;
+            for (size_t i = from; i < from + window; ++i) k << t[i].first << "," << t[i].second << ";";
+            return k;
+        };
+
+        // Referencias: todos los .mid de la carpeta (una línea por pista MIDI).
+        std::map<juce::String, juce::String> reference;   // frase → archivo
+        int refFiles = 0, refPhrases = 0;
+        const auto refDir = juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_PRESETS", {});
+        if (refDir.isNotEmpty())
+            for (auto& f : juce::File (refDir).findChildFiles (juce::File::findFiles, true, "*.mid;*.midi;*.MID"))
+            {
+                juce::FileInputStream in (f);
+                juce::MidiFile mf;
+                if (! in.openedOk() || ! mf.readFrom (in)) continue;
+                const int ppq = juce::jmax (1, (int) mf.getTimeFormat());
+                ++refFiles;
+                for (int tr = 0; tr < mf.getNumTracks(); ++tr)
+                {
+                    std::vector<std::pair<int, int>> onsets;
+                    for (auto* e : *mf.getTrack (tr))
+                        if (e->message.isNoteOn() && e->message.getChannel() != 10)
+                            onsets.push_back ({ (int) std::lround (e->message.getTimeStamp() * 4.0 / ppq), e->message.getNoteNumber() });
+                    auto t = tokens (topLine (onsets));
+                    for (size_t i = 0; i + window <= t.size(); ++i)
+                        if (! trivial (t, i)) { reference.emplace (key (t, i), f.getFileName()); ++refPhrases; }
+                }
+            }
+
+        struct Project { juce::String name; int root, scale, bars; juce::int64 seed; };
+        const Project projects[] = { { "Proyecto A", 9, 1, 4, 1111 }, { "Proyecto B", 6, 1, 8, 2222 }, { "Proyecto C", 0, 0, 2, 3333 } };
+        std::map<juce::String, juce::String> generated;   // frase → proyecto/género/pista
+        int tracksChecked = 0, phrases = 0, copiedFromRef = 0, sharedAcrossProjects = 0;
+        juce::StringArray examples;
+        std::map<juce::String, int> byInstrumentRef, byInstrumentShared, phrasesBy;
+        for (auto& p : projects)
+            for (auto& style : availableStyles())
+            {
+                SongSettings s;
+                s.style = style;
+                s.bpm = genreFor (style).bpm;
+                s.key.root = p.root;
+                s.key.scale = p.scale;
+                s.bars = p.bars;
+                for (auto& c : s.instruments) c.enabled = true;
+                juce::Random rng (p.seed + style.hashCode());
+                std::set<juce::String> inThisProject;
+                for (int i = 0; i < 4; ++i)
+                {
+                    auto v = RuleGenerator::generateVariation (s, i, rng, nullptr);
+                    for (auto& t : v.tracks)
+                    {
+                        if (t.type == Instrument::Drums) continue;
+                        ++tracksChecked;
+                        std::vector<std::pair<int, int>> onsets;
+                        for (auto& n : t.notes) onsets.push_back ({ n.step / kSixteenth, n.pitch });
+                        auto tk = tokens (topLine (onsets));
+                        const juce::String where = p.name + " / " + style + " / " + infoFor (t.type).label;
+                        for (size_t k = 0; k + window <= tk.size(); ++k)
+                        {
+                            if (trivial (tk, k)) continue;
+                            const auto phrase = key (tk, k);
+                            ++phrases;
+                            ++phrasesBy[infoFor (t.type).label];
+                            if (auto it = reference.find (phrase); it != reference.end())
+                            {
+                                ++copiedFromRef;
+                                ++byInstrumentRef[infoFor (t.type).label];
+                                if (examples.size() < 12) examples.add (where + " = " + it->second + "  [" + phrase + "]");
+                            }
+                            if (inThisProject.count (phrase) > 0) continue;
+                            inThisProject.insert (phrase);
+                            if (auto it = generated.find (phrase); it != generated.end() && ! it->second.startsWith (p.name))
+                            {
+                                ++sharedAcrossProjects;
+                                ++byInstrumentShared[infoFor (t.type).label];
+                                if (examples.size() < 6) examples.add (where + " = " + it->second + "  [" + phrase + "]");
+                            }
+                            else generated.emplace (phrase, where);
+                        }
+                    }
+                }
+            }
+        std::cout << "  originalidad: " << tracksChecked << " pistas melodicas, " << phrases << " frases de 8 notas; referencias: "
+                  << refFiles << " MIDIs, " << refPhrases << " frases; copias de referencias: " << copiedFromRef
+                  << "; repetidas entre proyectos: " << sharedAcrossProjects << std::endl;
+        for (auto& e : examples) std::cout << "    " << e << std::endl;
+        for (auto& b : phrasesBy) std::cout << "    frases de " << b.first << ": " << b.second << std::endl;
+        for (auto& b : byInstrumentRef) std::cout << "    copias de referencia en " << b.first << ": " << b.second << std::endl;
+        for (auto& b : byInstrumentShared) std::cout << "    repetidas entre proyectos en " << b.first << ": " << b.second << std::endl;
+        CHECK (phrases > 1000, U ("se comprueban frases suficientes"));
+        CHECK (copiedFromRef == 0, U ("ninguna frase copiada de los MIDIs de referencia"));
+        // Entre proyectos solo se tolera alguna coincidencia suelta de arpegio (como mucho 1 de cada 1000 frases),
+        // y ninguna en el lead.
+        CHECK (sharedAcrossProjects * 1000 <= phrases, U ("frases repetidas entre proyectos: ") << sharedAcrossProjects);
+        CHECK (byInstrumentShared[infoFor (Instrument::Lead).label] == 0 && byInstrumentRef[infoFor (Instrument::Lead).label] == 0,
+               U ("el lead no repite nada de otro proyecto ni de las referencias"));
+    }
+
+    // 15. Duración exacta: en lo que suena y se exporta, ninguna nota de una pista de una voz pisa a la siguiente
+    //     ni pasa del final del loop; tampoco dos notas de la misma altura en ninguna pista.
+    {
+        int checkedTracks = 0, overlaps = 0;
+        juce::Random rng (99);
+        for (auto& style : availableStyles())
+            for (int bars : { 1, 2, 4, 8 })
+            {
+                SongSettings s;
+                s.style = style;
+                s.bars = bars;
+                for (auto& c : s.instruments) { c.enabled = true; c.density = rng.nextFloat(); }
+                auto v = RuleGenerator::generateVariation (s, rng.nextInt (8), rng, nullptr);
+                for (auto& raw : v.tracks)
+                {
+                    if (raw.type == Instrument::Drums) continue;
+                    auto t = raw.playable (v.totalSteps());
+                    ++checkedTracks;
+                    for (size_t i = 0; i < t.notes.size(); ++i)
+                    {
+                        auto& a = t.notes[i];
+                        if (a.step + a.length > v.totalSteps()) ++overlaps;
+                        for (size_t j = i + 1; j < t.notes.size(); ++j)
+                        {
+                            auto& b = t.notes[j];
+                            if (b.step >= a.step + a.length) break;
+                            if (b.pitch == a.pitch && b.step > a.step) ++overlaps;
+                            if (Track::isMonophonic (t.type) && b.step > a.step) ++overlaps;
+                        }
+                    }
+                }
+            }
+        CHECK (checkedTracks > 100 && overlaps == 0, U ("notas que se pisan: ") << overlaps << U (" en ") << checkedTracks << U (" pistas"));
     }
 
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".

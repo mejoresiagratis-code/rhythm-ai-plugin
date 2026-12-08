@@ -559,6 +559,18 @@ namespace
 
         const int tonic = Theory::fitRange (lo + ((s.key.root - lo) % 12 + 12) % 12, lo, juce::jmin (hi, lo + 14));
         int arpIndex = 0, arpChord = -1;
+        // Arpegio: figura propia de cada bajo (empieza en la raíz y sigue por notas del acorde al azar, sin repetir seguidas).
+        std::vector<int> arpFigure { 0 };
+        {
+            const int len = cfg.density > 0.6f ? 4 + rng.nextInt (3) : 3 + rng.nextInt (2);
+            while ((int) arpFigure.size() < len)
+            {
+                const int c = rng.nextInt (6);   // 0 raíz, 1 octava, 2 quinta, 3 tercera+8.ª, 4 quinta+8.ª, 5 séptima
+                if (c != arpFigure.back()) arpFigure.push_back (c);
+            }
+        }
+        // Rodante: cuando no es la raíz, a veces octava, a veces quinta o séptima (elegido por cada bajo).
+        const float rollFifth = 0.1f + rng.nextFloat() * 0.25f;
         for (size_t i = 0; i < hits.size(); ++i)
         {
             const int st = hits[i];
@@ -584,9 +596,9 @@ namespace
                 if (chord.start != arpChord) { arpIndex = 0; arpChord = chord.start; }
                 const int third = chord.intervals.size() > 1 ? chord.intervals[1] : 3;
                 const int fifth = chord.intervals.size() > 2 ? chord.intervals[2] : 7;
-                const int offsets[] = { 0, 12, fifth, third + 12, fifth };
-                const int pattern = cfg.density > 0.6f ? 5 : 3;
-                pitch = Theory::fitRange (pitch + offsets[arpIndex++ % pattern], lo, hi);
+                const int seventh = chord.intervals.size() > 3 ? chord.intervals[3] : 10;
+                const int offsets[] = { 0, 12, fifth, third + 12, fifth + 12, seventh };
+                pitch = Theory::fitRange (pitch + offsets[arpFigure[(size_t) arpIndex++ % arpFigure.size()]], lo, hi);
                 const int len = longNotes ? juce::jmax (1, next - st) : 1;
                 t.notes.push_back ({ st, len, pitch, humanize (st % 4 == 2 ? 100 : 84, rng) });
                 continue;
@@ -600,7 +612,8 @@ namespace
                 continue;
             }
 
-            if ((move == 1 || move == 4) && st != chord.start && rng.nextBool()) pitch = Theory::fitRange (pitch + 12, lo, hi);
+            if ((move == 1 || move == 4) && st != chord.start && rng.nextBool())
+                pitch = Theory::fitRange (pitch + (move == 4 && rng.nextFloat() < rollFifth ? pick ({ 7, 7, 10, 3 }, rng.nextInt (4)) : 12), lo, hi);
             if (move == 5 && st != chord.start && rng.nextFloat() < 0.3f) pitch = Theory::fitRange (pitch + 12, lo, hi);   // salto de 808
             if (move == 2 && st != chord.start)
             {
@@ -763,21 +776,39 @@ namespace
         const int lo = range.first, hi = range.second;
         Track t { Instrument::Pluck, {}, false };
         const int rate = cfg.optionB == 0 ? 2 : 1;
-        const bool upDown = rng.nextBool();
+        // Cada pluck lleva su propia figura de arpegio (orden de las notas del acorde) y su propio ritmo de un compás,
+        // elegidos al azar: así dos proyectos con los mismos acordes no suenan al mismo arpegio de manual.
+        const int figureLen = 4 + rng.nextInt (5);              // de 4 a 8 notas antes de repetirse
+        std::vector<int> figure;                                // índices en las notas del acorde (+10 = octava arriba)
+        {
+            int idx = rng.nextInt (3);
+            for (int i = 0; i < figureLen; ++i)
+            {
+                figure.push_back (idx + (rng.nextFloat() < 0.15f ? 10 : 0));
+                idx = juce::jlimit (0, 4, idx + pick ({ 1, 1, -1, 2, -2, 1, -1, 0 }, rng.nextInt (8)));
+            }
+        }
+        std::vector<bool> barRhythm ((size_t) (16 / rate), true);   // huecos fijos en el compás (siempre suena el 1)
+        for (size_t i = 1; i < barRhythm.size(); ++i) barRhythm[i] = rng.nextFloat() < 0.62f + cfg.density * 0.3f;
 
         for (auto& c : prog)
         {
             auto notes = Theory::voicing (c, 3, lo, hi - 12, {});
             if (cfg.toggle) { auto n = notes.size(); for (size_t i = 0; i < n; ++i) notes.push_back (notes[i] + 12); }
             std::vector<int> seq = notes;
-            if (upDown && notes.size() > 2) for (size_t i = notes.size() - 2; i > 0; --i) seq.push_back (notes[i]);
 
             if (eff (cfg.optionA, genreFor (s.style).pluckPattern) == 0)   // arpegio
             {
-                int k = 0;
-                for (int st = c.start; st < c.start + c.length; st += rate, ++k)
-                    if (rng.nextFloat() < 0.5f + cfg.density * 0.6f)
-                        t.notes.push_back ({ st, rate, Theory::fitRange (seq[(size_t) k % seq.size()], lo, hi), humanize (strong (st) ? 95 : 78, rng) });
+                int k = rng.nextFloat() < 0.5f ? rng.nextInt (figureLen) : 0;   // a veces la figura entra por otro punto
+                for (int st = c.start; st < c.start + c.length; st += rate)
+                {
+                    if (! barRhythm[(size_t) ((st % 16) / rate) % barRhythm.size()]) continue;
+                    const int f = figure[(size_t) k++ % figure.size()];
+                    const int idx = f % 10;
+                    int p = notes[(size_t) idx % notes.size()] + (f >= 10 || idx >= (int) notes.size() ? 12 : 0);
+                    if (! strong (st) && rng.nextFloat() < 0.12f) p = scaleStep (p, rng.nextBool() ? 1 : -1, s.key);   // nota de paso
+                    t.notes.push_back ({ st, rate, Theory::fitRange (p, lo, hi), humanize (strong (st) ? 95 : 78, rng) });
+                }
             }
             else                     // rítmico: tresillo 3-3-2
             {
@@ -830,9 +861,22 @@ namespace
                 if (cfg.density > 0.8f && beat == 1) bar.push_back (beat * 4 + 1);
             }
             std::sort (bar.begin(), bar.end());
-            // Motivo sobre la raíz R del acorde (en el registro del pito): tercera, bajada cromática a R, vuelta a subir.
-            const int motif[] = { 3, 2, 1, 0, 0, 0, 1, 3, 3, 3, 2, 1, 0, 0 };
-            const int shift = rng.nextInt (3);          // cada variación empieza el motivo en otro punto
+            // Motivo nuevo en cada variación sobre la raíz R del acorde (en el registro del pito): pasos cromáticos
+            // de -2 a +5 semitonos alrededor de R (3 = la tercera del acorde). Un compás pregunta (A) y el
+            // siguiente responde (A con el final cambiado), para que tenga frase sin copiar ningún pito conocido.
+            auto walk = [&rng] (std::vector<int>& m, size_t from)
+            {
+                int cur = from == 0 ? pick ({ 0, 3, 3, 5, 2 }, rng.nextInt (5)) : m[from - 1];
+                for (size_t i = from; i < m.size(); ++i)
+                {
+                    if (i > 0) cur = juce::jlimit (-2, 5, cur + pick ({ -1, -1, 1, 1, -2, 2, 0, 3, -3 }, rng.nextInt (9)));
+                    m[i] = cur;
+                }
+            };
+            std::vector<int> motifA (bar.size()), motifB;
+            walk (motifA, 0);
+            motifB = motifA;
+            walk (motifB, motifB.size() / 2 + (size_t) rng.nextInt (2));
             for (int b = 0; b < s.bars; ++b)
             {
                 const bool phraseEnd = (b % 4 == 3) || b == s.bars - 1;
@@ -844,7 +888,7 @@ namespace
                     const int base = hi - 14;                                   // el rango del pito ya va subido
                     int r = base + ((chord.root - base) % 12 + 12) % 12;        // raíz cerca de la parte alta
                     if (r > base + 6) r -= 12;
-                    int off = motif[(i + (size_t) shift) % 14];
+                    int off = (b % 2 == 0 ? motifA : motifB)[i];
                     if (off == 3) off = third;                                   // la tercera del acorde (menor o mayor)
                     int p = r + off;
                     const bool last = i == bar.size() - 1;
@@ -868,9 +912,11 @@ namespace
             int pitch = Theory::nearestChordTone (lo + 14, prog.front());
             for (int st = 0; st < total;)
             {
-                const int len = (cfg.density > 0.5f ? 4 : 8);
+                // Duraciones y saltos al azar (no siempre a ritmo de acorde): cada contramelodía es distinta.
+                int len = cfg.density > 0.5f ? pick ({ 4, 4, 6, 2, 8 }, rng.nextInt (5)) : pick ({ 8, 8, 6, 12, 4 }, rng.nextInt (5));
+                len = juce::jmax (2, juce::jmin (len, total - st));
                 auto& chord = Theory::chordAt (prog, st);
-                pitch = Theory::fitRange (Theory::nearestChordTone (scaleStep (pitch, rng.nextBool() ? 1 : -1, s.key), chord), lo, hi - 12);
+                pitch = Theory::fitRange (Theory::nearestChordTone (scaleStep (pitch, pick ({ 1, -1, 2, -2, 1, -1, 3 }, rng.nextInt (7)), s.key), chord), lo, hi - 12);
                 t.notes.push_back ({ st + (cfg.toggle ? 2 : 0), len - (cfg.toggle ? 2 : 0), pitch, humanize (78, rng) });
                 st += len;
             }

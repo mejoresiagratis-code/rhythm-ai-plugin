@@ -167,6 +167,29 @@ Track Track::withoutOverlaps() const
     return t;
 }
 
+bool Track::isMonophonic (Instrument t)
+{
+    return t == Instrument::Bass || t == Instrument::Lead || t == Instrument::Pluck || t == Instrument::Synth;
+}
+
+Track Track::playable (int totalSteps) const
+{
+    Track t = withoutOverlaps();
+    if (type == Instrument::Drums) return t;
+    const bool mono = isMonophonic (type);
+    for (size_t i = 0; i < t.notes.size(); ++i)
+    {
+        auto& n = t.notes[i];
+        int end = n.step + juce::jmax (1, n.length);
+        if (totalSteps > 0) end = juce::jmin (end, totalSteps);
+        if (mono)
+            for (size_t j = i + 1; j < t.notes.size(); ++j)
+                if (t.notes[j].step > n.step) { end = juce::jmin (end, t.notes[j].step); break; }
+        n.length = juce::jmax (1, end - n.step);
+    }
+    return t;
+}
+
 bool MidiExport::writeKit (const Variation& v, const std::vector<std::pair<juce::String, Track>>& parts, double bpm, const juce::File& file)
 {
     constexpr int ppq = 960;
@@ -186,10 +209,11 @@ bool MidiExport::writeKit (const Variation& v, const std::vector<std::pair<juce:
     {
         juce::MidiMessageSequence seq;
         seq.addEvent (juce::MidiMessage::textMetaEvent (3, part.first), 0);
-        for (auto& n : part.second.withoutOverlaps().notes)
+        for (auto& n : part.second.playable (v.totalSteps()).notes)
         {
             const double start = n.step * ticksPerStep + (isSwungStep (n.step) ? v.swing * kSixteenth * ticksPerStep : 0.0);
-            const double len = juce::jmax (1, n.length) * ticksPerStep - 1;
+            const int endStep = n.step + juce::jmax (1, n.length);   // el final también lleva el swing de su paso: no pisa la siguiente
+            const double len = juce::jmax (1.0, endStep * ticksPerStep + (isSwungStep (endStep) ? v.swing * kSixteenth * ticksPerStep : 0.0) - start - 1);
             seq.addEvent (juce::MidiMessage::noteOn (channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, n.velocity)), start);
             seq.addEvent (juce::MidiMessage::noteOff (channel, n.pitch), start + len);
         }
@@ -215,10 +239,11 @@ juce::MidiFile MidiExport::build (const Variation& v, const Track& t, double bpm
     seq.addEvent (juce::MidiMessage::tempoMetaEvent ((int) (60000000.0 / juce::jmax (20.0, bpm))), 0);
     seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
 
-    for (auto& n : t.withoutOverlaps().notes)
+    for (auto& n : t.playable (v.totalSteps()).notes)
     {
         const double start = n.step * ticksPerStep + (isSwungStep (n.step) ? v.swing * kSixteenth * ticksPerStep : 0.0);
-        const double len = juce::jmax (1, n.length) * ticksPerStep - 1;
+        const int endStep = n.step + juce::jmax (1, n.length);   // el final también lleva el swing de su paso: no pisa la siguiente
+            const double len = juce::jmax (1.0, endStep * ticksPerStep + (isSwungStep (endStep) ? v.swing * kSixteenth * ticksPerStep : 0.0) - start - 1);
         seq.addEvent (juce::MidiMessage::noteOn (channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, n.velocity)), start);
         seq.addEvent (juce::MidiMessage::noteOff (channel, n.pitch), start + len);
     }

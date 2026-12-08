@@ -164,6 +164,14 @@ Cada pista tiene un botón **Sonido** en su barra (y el kit, **Sonido del kit**)
 
 Solo **una pista** puede ir a un canal de FL a la vez: FL da un único puerto de salida MIDI por plugin, y un sinte como Serum toca todo lo que le llega por su puerto. Para oír varias pistas con tus sintes a la vez, usa **VST3 dentro del plugin**. El kit completo sale con las notas de cada pieza (sin el riser); una pieza sola, en su nota (C5 por defecto). Un canal de sample de FL (Sampler) no tiene puerto MIDI: usa FPC o DirectWave. Lo que arrastras a FL sigue siendo el mismo .mid.
 
+### Escuchar: qué suena y cuánto dura
+- Solo suenan las pistas y piezas **activadas**. Al apagar una con su interruptor deja de sonar al momento.
+- Si editas notas o deshaces mientras suena, la escucha **se para** (y se cortan las notas) para que nada se solape. La densidad y el swing en vivo no la paran.
+- Cada sonido dura **exactamente lo que su nota**. En bajo, lead, pluck y synth (una voz) cada nota termina donde empieza la siguiente. Nada pasa del final del loop. Los .mid que guardas o arrastras van igual de limpios.
+
+### Originalidad
+Los tests generan miles de frases (todos los géneros, 3 proyectos distintos y todos los melódicos) y las comparan, sin importar el tono, con tus MIDIs de referencia (`RHYTHMAI_PRESETS=carpeta`) y entre proyectos. No se cuentan como copia la misma nota repetida, las octavas ni los cambios a ritmo de acorde.
+
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:
 - **Densidad:** Muy ligera, Ligera, Original, Densa o Muy densa para el instrumento de la pista elegida; si es una pieza (Kick, Hat...) cambia solo esa pieza. Quita notas débiles o añade golpes (hats, notas fantasma, repeticiones), siempre en la escala.

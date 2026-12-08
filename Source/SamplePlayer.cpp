@@ -33,6 +33,10 @@ std::shared_ptr<SampleSlot> load (const juce::File& file, juce::String& error)
 void SamplePlayer::noteOn (const std::shared_ptr<const SampleSlot>& s, int slot, int note, float velocity, double semitones, bool oneShot)
 {
     if (s == nullptr || s->audio.getNumSamples() == 0) return;
+    // Un sample melódico no se dobla en la misma nota: la anterior se corta.
+    if (! oneShot)
+        for (auto& c : voices)
+            if (c.active && ! c.oneShot && c.slot == slot && c.note == note) c.active = false;
     // Voz libre o, si no hay, la más antigua.
     Voice* v = nullptr;
     for (auto& c : voices) if (! c.active) { v = &c; break; }
@@ -64,7 +68,7 @@ void SamplePlayer::noteOff (int slot, int note)
 void SamplePlayer::render (juce::AudioBuffer<float>& buffer, int start, int numSamples)
 {
     const int outCh = buffer.getNumChannels();
-    const float releaseStep = (float) (1.0 / (0.04 * sr));   // 40 ms
+    const float releaseStep = (float) (1.0 / (0.005 * sr));   // 5 ms: el sample dura lo que la nota (sin clic)
     for (auto& v : voices)
     {
         if (! v.active) continue;

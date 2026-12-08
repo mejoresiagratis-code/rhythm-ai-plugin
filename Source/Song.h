@@ -97,6 +97,12 @@ struct Track
     // Copia en la que ninguna nota se pisa con la siguiente de la misma altura
     // (p. ej. golpes en tresillo más juntos que una semicorchea).
     Track withoutOverlaps() const;
+
+    // Lo que suena y se exporta: sin solapes de la misma altura, sin pasar del final del loop y, en las pistas
+    // de una voz (bajo, lead, pluck, synth), cada nota acaba donde empieza la siguiente (las que empiezan
+    // a la vez, como una segunda voz, se respetan). Así cada sonido dura exactamente lo que su nota.
+    Track playable (int totalSteps) const;
+    static bool isMonophonic (Instrument);
 };
 
 struct Variation

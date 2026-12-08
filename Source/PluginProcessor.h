@@ -164,6 +164,11 @@ public:
     std::atomic<bool> previewSound { true };
     std::atomic<int> viewedInstrument { 0 };
     std::atomic<bool> internalPlay { false };
+    // Al editar notas se para la escucha (y se cortan las que suenan) para que nada se solape.
+    void stopForEdit();
+    // Las pistas de unas variaciones nuevas (Tu melodía, Claude, IA) se encienden: solo suena lo activado.
+    void enableTracksIn (const std::vector<Variation>&);
+    juce::uint64 enabledMask() const;
     std::atomic<bool> followHost { false };   // sonar también con el play de FL (por defecto no)
     std::atomic<int>  soloInstrument { -1 };     // -1 = todos
     std::atomic<int>  soloPiece { -1 };          // con la percusión en solo: -1 = todas las piezas
@@ -184,6 +189,8 @@ private:
     juce::var stateForMcp (bool withSelectedNotes) const;
     void finishRecording();
     void publishSelected();
+    std::atomic<bool> flushVoices { false };
+    juce::uint64 publishedMask = 0;
     void addVariation (Variation v);
     void generateWithRules (const std::optional<Variation>& locked, const juce::String& status);
 

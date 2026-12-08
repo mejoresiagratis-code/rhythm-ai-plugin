@@ -3,23 +3,28 @@
 namespace
 {
     struct Timbre { float attack, decay, sustain, release, cutoff, gain; };
+    constexpr float kRelease = 0.005f;
     Timbre timbreFor (Instrument t)
     {
         switch (t)
         {
-            case Instrument::Bass:   return { 0.003f, 0.25f, 0.6f, 0.06f, 900.0f,  0.55f };
-            case Instrument::Chords: return { 0.008f, 0.6f,  0.5f, 0.15f, 2500.0f, 0.18f };
-            case Instrument::Pad:    return { 0.35f,  1.0f,  0.8f, 0.6f,  1600.0f, 0.12f };
-            case Instrument::Lead:   return { 0.01f,  0.3f,  0.7f, 0.1f,  3500.0f, 0.25f };
-            case Instrument::Pluck:  return { 0.002f, 0.12f, 0.0f, 0.05f, 4000.0f, 0.28f };
-            case Instrument::Synth:  return { 0.005f, 0.25f, 0.5f, 0.08f, 2200.0f, 0.2f };
-            default:                 return { 0.01f,  0.3f,  0.5f, 0.1f,  2000.0f, 0.2f };
+            // Release muy corto (unos 5 ms, solo para que no haga clic): el sonido dura lo que dura la nota.
+            case Instrument::Bass:   return { 0.003f, 0.25f, 0.6f, kRelease, 900.0f,  0.55f };
+            case Instrument::Chords: return { 0.008f, 0.6f,  0.5f, kRelease, 2500.0f, 0.18f };
+            case Instrument::Pad:    return { 0.35f,  1.0f,  0.8f, kRelease, 1600.0f, 0.12f };
+            case Instrument::Lead:   return { 0.01f,  0.3f,  0.7f, kRelease, 3500.0f, 0.25f };
+            case Instrument::Pluck:  return { 0.002f, 0.12f, 0.0f, kRelease, 4000.0f, 0.28f };
+            case Instrument::Synth:  return { 0.005f, 0.25f, 0.5f, kRelease, 2200.0f, 0.2f };
+            default:                 return { 0.01f,  0.3f,  0.5f, kRelease, 2000.0f, 0.2f };
         }
     }
 }
 
 void ToneSynth::noteOn (Instrument type, int note, float velocity)
 {
+    // La misma nota del mismo instrumento no se dobla: la anterior se apaga ya.
+    for (auto& v : voices)
+        if (v.stage != Voice::Off && v.type == type && v.note == note) v.stage = Voice::Off;
     Voice* target = &voices[0];
     for (auto& v : voices)
     {
@@ -58,8 +63,8 @@ float ToneSynth::renderVoice (Voice& v)
             if (tb.sustain <= 0.0f && v.env < 0.001f) v.stage = Voice::Off;
             break;
         case Voice::Release:
-            v.env -= v.env * (dt / tb.release) * 4.0f;
-            if (v.env < 0.0005f) v.stage = Voice::Off;
+            v.env -= dt / tb.release;   // lineal: llega a 0 en "release" segundos como mucho
+            if (v.env <= 0.0f) { v.env = 0.0f; v.stage = Voice::Off; }
             break;
         case Voice::Off: return 0.0f;
     }

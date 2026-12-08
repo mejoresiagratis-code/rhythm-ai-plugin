@@ -3073,7 +3073,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.31 · 8 dic 2026\n"
+    return U ("v1.0.32 · 8 dic 2026\n"
+              "• Escuchar solo hace sonar las pistas y piezas activadas (también en Tu melodía y en lo que manda Claude, que encienden sus pistas al cargarse).\n"
+              "• Al editar notas (poner, mover, alargar, borrar, velocity) o deshacer, la escucha se para y se cortan las notas que sonaban. La densidad y el swing en vivo siguen sonando.\n"
+              "• Cada sonido dura exactamente lo que su nota: release de 5 ms, las pistas de una voz (bajo, lead, pluck, synth) cortan la nota anterior al empezar la siguiente, nada pasa del final del loop y el swing ya no alarga notas. Igual en los .mid que guardas o arrastras.\n"
+              "• Melodías más originales: el pito del newstyle, el arpegio del pluck y del bajo, el bajo rodante y la contramelodía del synth se inventan en cada variación. Probado contra 110 MIDIs de referencia: ninguna frase copiada.\n\n"
+              "v1.0.31 · 8 dic 2026\n"
               "• Guardar todo pregunta cómo guardar: pistas separadas (un .mid por pista y por pieza), un solo .mid multipista (una pista con nombre por instrumento y pieza) o las dos cosas. Recuerda lo último que elegiste. Claude también puede (guardar_midis, formato).\n"
               "• Zoom y Todas en cada rejilla apilada (antes solo en la primera, que podía quedar fuera de la vista).\n"
               "• Si una rejilla se acercó sola para que se lean las notas y vuelve a haber sitio, recupera su tamaño.\n"

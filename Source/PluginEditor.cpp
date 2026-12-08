@@ -3230,7 +3230,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.38 · 8 dic 2026\n"
+    return U ("v1.0.42 · 8 dic 2026\n"
               "• Audio a MIDI: botón \"Desde audio...\" en Tu melodía, o arrastra un audio (wav, mp3, flac, ogg, m4a...) a la ventana fuera de una pista. Te pregunta si es un instrumento o batería.\n"
               "• Instrumento (lead, screech, bajo, pad, acordes): Basic Pitch de Spotify, dentro del plugin y sin internet. Las notas entran en Tu melodía con sus variaciones.\n"
               "• Batería: detecta cada golpe y lo separa en kick, snare/clap y hats. Crea la variación con la parte que más golpes tiene y los bucles de 1, 2 y 4 compases que más se repiten.\n"

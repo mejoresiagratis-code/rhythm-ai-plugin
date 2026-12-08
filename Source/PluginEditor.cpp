@@ -3230,7 +3230,13 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.37 · 8 dic 2026\n"
+    return U ("v1.0.38 · 8 dic 2026\n"
+              "• Audio a MIDI: botón \"Desde audio...\" en Tu melodía, o arrastra un audio (wav, mp3, flac, ogg, m4a...) a la ventana fuera de una pista. Te pregunta si es un instrumento o batería.\n"
+              "• Instrumento (lead, screech, bajo, pad, acordes): Basic Pitch de Spotify, dentro del plugin y sin internet. Las notas entran en Tu melodía con sus variaciones.\n"
+              "• Batería: detecta cada golpe y lo separa en kick, snare/clap y hats. Crea la variación con la parte que más golpes tiene y los bucles de 1, 2 y 4 compases que más se repiten.\n"
+              "• Saca el tempo y el primer tiempo solo y pone el BPM del plugin. Si pasas varios stems de la misma canción (misma duración), comparten la rejilla.\n"
+              "• Los .mid completos se guardan en Documentos > Rhythm AI > Audio a MIDI (batería: un .mid por pieza en C5 y otro con el kit). Dentro del plugin caben 32 compases.\n\n"
+              "v1.0.37 · 8 dic 2026\n"
               "• Pasos por compás: desplegable encima de la rejilla (4, 8, 12, 16, 24, 32, 48 o 96). Cambia las líneas y el paso al poner, mover y alargar notas, y el patrón base al generar (12 y 24 = tresillos; 32 o más añaden algún golpe doble de charles). La IA local también escribe en esa rejilla. Se recuerda la última.\n\n"
               "v1.0.35 · 8 dic 2026\n"
               "• Emoción: cada género tiene las suyas (Gabber: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; 20 en total). Cambia los acordes automáticos, el movimiento del bajo, el contorno del lead, la fuerza y la densidad. \"Al azar\" pone una distinta en cada variación y la tarjeta dice cuál.\n"
@@ -3749,13 +3755,22 @@ MelodyPanel::MelodyPanel (RhythmAIProcessor& p, Actions a) : proc (p), actions (
     styleLabel (asL, "Es un");
     styleLabel (buildL, "Build");
     styleLabel (keyL, "Tonalidad");
-    help.setText (U ("También puedes arrastrar un .mid (o un proyecto .flp, eligiendo pattern y canal) a cualquier parte de la ventana. Para grabar: en FL manda el MIDI a "
+    help.setText (U ("También puedes arrastrar un .mid (o un proyecto .flp, eligiendo pattern y canal) o un audio (wav, mp3, m4a...) a cualquier parte de la ventana. Para grabar: en FL manda el MIDI a "
                      "Rhythm AI (o toca con su canal seleccionado), pulsa Grabar y dale al play; al parar FL se crean las variaciones."),
                   juce::dontSendNotification);
     help.setColour (juce::Label::textColourId, Palette::dim);
     help.setFont (juce::FontOptions (12.0f));
     help.setJustificationType (juce::Justification::topLeft);
 
+    audioButton.setButtonText (U ("Desde audio..."));
+    audioButton.setTooltip (U ("Pasa a MIDI el audio de un instrumento (lead, screech, bajo, pad...) o de una batería. "
+                               "Saca el tempo solo. También puedes arrastrar el audio aquí."));
+    audioButton.onClick = [this]
+    {
+        if (proc.isConvertingAudio()) proc.cancelAudioConversion();
+        else if (actions.chooseAudio) actions.chooseAudio();
+        refresh();
+    };
     loadButton.setButtonText (U ("Cargar .mid o .flp..."));
     loadButton.onClick = [this] { if (actions.load) actions.load(); };
     recordButton.onClick = [this]
@@ -3782,10 +3797,10 @@ MelodyPanel::MelodyPanel (RhythmAIProcessor& p, Actions a) : proc (p), actions (
     keyBox.onChange = [this] { proc.melodyOptions.useDetectedKey = keyBox.getSelectedItemIndex() != 1; refresh(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &title, &summary, &asL, &buildL, &keyL, &help, &loadButton, &recordButton,
-                                                             &createButton, &asBox, &buildBox, &keyBox })
+                                                             &createButton, &asBox, &buildBox, &keyBox, &audioButton })
         addAndMakeVisible (c);
     refresh();
-    setSize (560, 300);
+    setSize (600, 300);
     startTimerHz (5);
 }
 
@@ -3799,6 +3814,23 @@ void MelodyPanel::refresh()
     recordButton.setButtonText (proc.isRecording() ? U ("Parar (") + juce::String (proc.recordedNoteCount()) + U (" notas)") : U ("Grabar desde FL"));
     recordButton.setColour (juce::TextButton::buttonColourId, proc.isRecording() ? juce::Colour (0xffd03030) : Palette::cell);
     createButton.setEnabled (! proc.melody.empty());
+    const bool busy = proc.isConvertingAudio();
+    audioButton.setButtonText (busy ? U ("Cancelar (") + juce::String (juce::roundToInt (proc.audioConversionProgress() * 100.0)) + " %)"
+                                    : U ("Desde audio..."));
+    audioButton.setColour (juce::TextButton::buttonColourId, busy ? juce::Colour (0xffd03030) : Palette::cell);
+    if (busy) summary.setText (proc.statusText, juce::dontSendNotification);
+}
+
+bool MelodyPanel::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files) if (RhythmAIProcessor::isAudioFile (f)) return true;
+    return false;
+}
+
+void MelodyPanel::filesDropped (const juce::StringArray& files, int, int)
+{
+    for (auto& f : files)
+        if (RhythmAIProcessor::isAudioFile (f)) { if (actions.audio) actions.audio (juce::File (f)); return; }
 }
 
 void MelodyPanel::timerCallback() { refresh(); }
@@ -3814,7 +3846,9 @@ void MelodyPanel::resized()
     auto buttons = r.removeFromTop (28);
     loadButton.setBounds (buttons.removeFromLeft (150));
     buttons.removeFromLeft (8);
-    recordButton.setBounds (buttons.removeFromLeft (170));
+    recordButton.setBounds (buttons.removeFromLeft (150));
+    buttons.removeFromLeft (8);
+    audioButton.setBounds (buttons.removeFromLeft (130));
     r.removeFromTop (10);
     auto row = [&] (juce::Label& l, juce::ComboBox& b)
     {
@@ -4028,6 +4062,8 @@ void RhythmAIEditor::showMelodyPanel()
     a.load = [this] { loadMelody(); };
     a.create = [this] { readGlobals(); proc.createMelodyVariations(); refresh(); };
     a.changed = [] {};
+    a.chooseAudio = [this] { chooseAudioForMidi(); };
+    a.audio = [this] (const juce::File& f) { askAudioKind (f); };
     auto content = std::make_unique<MelodyPanel> (proc, std::move (a));
     juce::CallOutBox::launchAsynchronously (std::move (content), melodyButton.getBounds(), this);
 }
@@ -4045,10 +4081,46 @@ void RhythmAIEditor::loadMelody()
         });
 }
 
+void RhythmAIEditor::chooseAudioForMidi()
+{
+    chooser = std::make_unique<juce::FileChooser> (U ("Elige el audio de un instrumento o de una batería"),
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
+                                                   "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.aac;*.wma;*.mp4");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this] (const juce::FileChooser& fc)
+        {
+            const auto file = fc.getResult();
+            if (file.existsAsFile()) askAudioKind (file);
+        });
+}
+
+void RhythmAIEditor::askAudioKind (const juce::File& file)
+{
+    if (proc.isConvertingAudio())
+    {
+        proc.statusText = U ("Espera: ya se está pasando otro audio a MIDI.");
+        refresh();
+        return;
+    }
+    juce::PopupMenu m;
+    m.addSectionHeader (U ("Pasar a MIDI: ") + file.getFileName());
+    m.addItem (1, U ("Es un instrumento (lead, screech, bajo, pad, acordes...) → Tu melodía"));
+    m.addItem (2, U ("Es batería (kick, snare, hats) → variaciones de batería"));
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+        [safe = juce::Component::SafePointer<RhythmAIEditor> (this), file] (int r)
+        {
+            if (safe == nullptr || r == 0) return;
+            safe->readGlobals();
+            safe->proc.convertAudio (file, r == 2);
+            safe->refresh();
+        });
+}
+
 bool RhythmAIEditor::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
-        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi") || f.endsWithIgnoreCase (".rhythmai") || f.endsWithIgnoreCase (".flp")) return true;
+        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi") || f.endsWithIgnoreCase (".rhythmai") || f.endsWithIgnoreCase (".flp")
+            || RhythmAIProcessor::isAudioFile (f)) return true;
     return false;
 }
 
@@ -4068,6 +4140,9 @@ void RhythmAIEditor::filesDropped (const juce::StringArray& files, int, int)
             refresh();
             return;
         }
+    // Audio soltado fuera de una pista (en una pista sería su sample): pasarlo a MIDI.
+    for (auto& f : files)
+        if (RhythmAIProcessor::isAudioFile (f)) { askAudioKind (juce::File (f)); return; }
 }
 
 void RhythmAIEditor::paintOverChildren (juce::Graphics& g)

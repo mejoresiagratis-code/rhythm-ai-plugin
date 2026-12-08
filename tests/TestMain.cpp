@@ -15,6 +15,7 @@
 #include "../Source/FlpReader.h"
 #include "../Source/Mood.h"
 #include "../Source/Description.h"
+#include "../Source/AudioToMidi.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -43,9 +44,114 @@ static void checkVariation (const Variation& v, const SongSettings& s, const juc
     }
 }
 
+// Audio sintético: kick (barrido de 150 a 50 Hz) en cada tiempo y hat (ruido corto) a contratiempo.
+static std::vector<float> syntheticDrums (double bpm, int bars, double sr, double offset)
+{
+    std::vector<float> y ((size_t) ((offset + bars * 4 * 60.0 / bpm + 1.0) * sr), 0.0f);
+    juce::Random r (7);
+    const double beat = 60.0 / bpm;
+    for (int b = 0; b < bars * 4; ++b)
+    {
+        const size_t k0 = (size_t) ((offset + b * beat) * sr);
+        double ph = 0;
+        for (size_t i = 0; i < (size_t) (0.25 * sr) && k0 + i < y.size(); ++i)
+        {
+            const double t = (double) i / sr, f = 50.0 + 100.0 * std::exp (-t * 30.0);
+            ph += 2.0 * juce::MathConstants<double>::pi * f / sr;
+            y[k0 + i] += (float) (0.8 * std::sin (ph) * std::exp (-t * 8.0));
+        }
+        const size_t h0 = (size_t) ((offset + (b + 0.5) * beat) * sr);
+        for (size_t i = 0; i < (size_t) (0.04 * sr) && h0 + i < y.size(); ++i)
+        {
+            // ruido agudo (diferencia de muestras = paso alto)
+            const float n = r.nextFloat() * 2.0f - 1.0f;
+            y[h0 + i] += 0.3f * n * (float) std::exp (-(double) i / sr * 80.0);
+        }
+    }
+    return y;
+}
+
+static std::vector<float> syntheticMelody (const std::vector<std::pair<double, int>>& notes, double noteLen, double sr)
+{
+    std::vector<float> y ((size_t) ((notes.back().first + noteLen + 1.0) * sr), 0.0f);
+    for (auto& [start, pitch] : notes)
+    {
+        const double f = 440.0 * std::pow (2.0, (pitch - 69) / 12.0);
+        const size_t k0 = (size_t) (start * sr);
+        for (size_t i = 0; i < (size_t) (noteLen * sr); ++i)
+        {
+            const double t = (double) i / sr;
+            const double env = std::min (1.0, t * 200.0) * std::min (1.0, (noteLen - t) * 50.0);
+            double v = 0;
+            for (int h = 1; h <= 4; ++h) v += std::sin (2.0 * juce::MathConstants<double>::pi * f * h * t) / h;
+            y[k0 + i] += (float) (0.3 * env * v);
+        }
+    }
+    return y;
+}
+
+static int audioToMidiCli (int argc, char** argv)
+{
+    // RhythmAITests --audio <archivo> <melodia|bateria> <carpeta de salida> [libonnxruntime] [bpm preferido]
+    if (argc < 5) { std::cout << "uso: --audio archivo melodia|bateria carpeta [libonnxruntime] [bpm]" << std::endl; return 2; }
+    if (argc > 5) AudioToMidi::setRuntimeLibraryOverride (juce::File (juce::String (argv[5])));
+    const bool drums = juce::String (argv[3]) == "bateria";
+    AudioToMidi::Conversion c;
+    juce::String error;
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    if (! AudioToMidi::convert (juce::File (juce::String (argv[2])), drums, argc > 6 ? juce::String (argv[6]).getDoubleValue() : 0.0, c, error))
+    {
+        std::cout << "error: " << error << std::endl;
+        return 1;
+    }
+    if (juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_DEBUG", {}).isNotEmpty())
+    {
+        std::vector<float> mono; double rate = 0; juce::String e;
+        AudioToMidi::loadMono (juce::File (juce::String (argv[2])), mono, rate, e);
+        for (auto& o : AudioToMidi::detectOnsets (mono, rate))
+            std::cout << o.time << " s=" << o.strength << " low=" << o.low << " mid=" << o.mid << " high=" << o.high << " rise=" << o.lowRise << " early=" << o.earlyRise << std::endl;
+    }
+    std::cout << "segundos " << c.seconds << " bpm " << c.grid.bpm << " primer tiempo " << c.grid.firstBeat << " confianza " << c.grid.confidence
+              << " tardó " << (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0 << " s" << std::endl;
+    const auto beats = AudioToMidi::toBeats (c);
+    const juce::File out { juce::String (argv[4]) };
+    out.createDirectory();
+    if (drums)
+    {
+        int counts[3] = {};
+        for (auto& h : c.hits) ++counts[(int) h.piece];
+        std::cout << "kick " << counts[0] << " snare " << counts[1] << " hat " << counts[2] << std::endl;
+        AudioToMidi::writeMidi (beats, c.grid.bpm, out.getChildFile ("kit.mid"), "Kit");
+        // Rejilla por compás (X kick, s snare, h hat)
+        std::map<int, juce::String> rows;
+        for (auto& b : beats)
+        {
+            const int bar = (int) (b.start / 4.0), st = (int) std::round (std::fmod (b.start, 4.0) * 4.0);
+            auto& r = rows[bar];
+            if (r.isEmpty()) r = juce::String::repeatedString (".", 16);
+            if (st < 0 || st > 15) continue;
+            const juce::juce_wchar ch = b.pitch == 36 ? 'X' : (b.pitch == 38 ? 's' : 'h');
+            if (r[st] == '.' || ch == 'X') r = r.replaceSection (st, 1, juce::String::charToString (ch));
+        }
+        juce::String grid;
+        for (auto& [bar, r] : rows) grid << juce::String (bar + 1).paddedLeft (' ', 3) << " " << r << "\n";
+        out.getChildFile ("rejilla.txt").replaceWithText (grid);
+    }
+    else
+    {
+        std::cout << "notas " << c.notes.size() << std::endl;
+        AudioToMidi::writeMidi (beats, c.grid.bpm, out.getChildFile ("melodia.mid"), "Melodia");
+        juce::String txt;
+        for (auto& n : c.notes) txt << juce::String (n.start, 4) << " " << juce::String (n.end, 4) << " " << n.pitch << " " << juce::String (n.amplitude, 4) << "\n";
+        out.getChildFile ("notas.txt").replaceWithText (txt);
+    }
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
     juce::Random rng (42);
     auto outDir = juce::File (argc > 1 ? argv[1] : "/tmp/rhythmai-test");
     outDir.createDirectory();
@@ -1176,6 +1282,48 @@ int main (int argc, char** argv)
         CHECK (b.stepsPerBar == 24 && b.gridCell() == 4, U ("los pasos por compás se guardan con la sesión"));
         b.fromVar (juce::JSON::parse ("{\"pasosPorCompas\": 7}"));
         CHECK (b.stepsPerBar == 16, U ("un valor raro vuelve a 16"));
+    }
+
+    // Audio a MIDI: tempo, primer tiempo y batería con audio sintético (150 BPM, empieza a 0,1 s).
+    {
+        const auto y = syntheticDrums (150.0, 8, 44100.0, 0.1);
+        const auto onsets = AudioToMidi::detectOnsets (y, 44100.0);
+        const auto g = AudioToMidi::detectGrid (onsets, 140.0);
+        CHECK (std::abs (g.bpm - 150.0) < 0.3, U ("tempo detectado ") << g.bpm);
+        CHECK (std::abs (g.firstBeat - 0.1) < 0.01, U ("primer tiempo ") << g.firstBeat);
+        const auto hits = AudioToMidi::classifyDrums (onsets);
+        int kicks = 0, hats = 0;
+        for (auto& h : hits) { kicks += h.piece == AudioToMidi::Piece::Kick; hats += h.piece == AudioToMidi::Piece::Hat; }
+        CHECK (kicks == 32, U ("kicks detectados ") << kicks);
+        CHECK (hats == 32, U ("hats detectados ") << hats);
+        AudioToMidi::Conversion c;
+        c.drums = true; c.grid = g; c.hits = hits;
+        const auto beats = AudioToMidi::toBeats (c);
+        bool onGrid = ! beats.empty();
+        for (auto& b : beats) onGrid = onGrid && std::abs (b.start * 2.0 - std::round (b.start * 2.0)) < 1.0e-6;
+        CHECK (onGrid, U ("los golpes caen en negras y corcheas"));
+        CHECK (! beats.empty() && beats.front().pitch == 36 && std::abs (beats.front().start) < 1.0e-6, U ("el primer kick cae en el tiempo 1"));
+        const auto y2 = AudioToMidi::resample (y, 44100.0, 22050.0);
+        CHECK (std::abs ((double) y2.size() - y.size() / 2.0) < 2.0, U ("remuestreo a 22050"));
+    }
+    // Basic Pitch (solo si se indica dónde está ONNX Runtime con RHYTHMAI_ORT).
+    if (auto ort = juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_ORT", {}); ort.isNotEmpty())
+    {
+        AudioToMidi::setRuntimeLibraryOverride (juce::File (ort));
+        juce::String error;
+        CHECK (AudioToMidi::basicPitchAvailable (error), U ("ONNX Runtime: ") << error);
+        std::vector<std::pair<double, int>> melody;
+        const int pitches[] = { 69, 72, 76, 74, 71, 67, 69, 81 };
+        for (int i = 0; i < 8; ++i) melody.push_back ({ 0.5 + i * 0.4, pitches[i] });
+        const auto audio = syntheticMelody (melody, 0.35, AudioToMidi::kModelRate);
+        AudioToMidi::Posteriorgram pg;
+        CHECK (AudioToMidi::runBasicPitch (audio, pg, error), U ("Basic Pitch: ") << error);
+        const auto notes = AudioToMidi::notesFromPosteriorgram (pg, {});
+        int found = 0;
+        for (int i = 0; i < 8; ++i)
+            for (auto& n : notes)
+                if (n.pitch == pitches[i] && std::abs (n.start - melody[(size_t) i].first) < 0.05) { ++found; break; }
+        CHECK (found == 8, U ("Basic Pitch encuentra las 8 notas (") << found << U (" de ") << (int) notes.size() << ")");
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

@@ -1,0 +1,5 @@
+basic_pitch_nmp.onnx: modelo de Basic Pitch (Spotify AB), licencia Apache 2.0.
+https://github.com/spotify/basic-pitch
+
+ONNX Runtime (Microsoft), licencia MIT, se descarga al compilar y se instala junto al plugin
+como RhythmAI-onnxruntime.dll. https://github.com/microsoft/onnxruntime

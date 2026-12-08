@@ -61,10 +61,11 @@ private:
 };
 
 // Ventana del botón "Tu melodía": cargar o grabar un MIDI propio y crear variaciones.
-class MelodyPanel : public juce::Component, private juce::Timer
+class MelodyPanel : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
-    struct Actions { std::function<void()> load, create, changed; };
+    // audio: pasar un audio a MIDI (pregunta si es un instrumento o batería).
+    struct Actions { std::function<void()> load, create, changed, chooseAudio; std::function<void (const juce::File&)> audio; };
     MelodyPanel (RhythmAIProcessor&, Actions);
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -76,8 +77,10 @@ private:
     Actions actions;
     std::vector<Instrument> asTypes;
     juce::Label title, summary, asL, buildL, keyL, help;
-    juce::TextButton loadButton, recordButton, createButton;
+    juce::TextButton loadButton, recordButton, createButton, audioButton;
     juce::ComboBox asBox, buildBox, keyBox;
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray&, int, int) override;
 };
 
 // Pestaña "Claude" de Ajustes: conexión MCP integrada en el plugin, con tres comprobaciones reales
@@ -560,6 +563,8 @@ public:
 private:
     void showMelodyPanel();
     void loadMelody();
+    void chooseAudioForMidi();
+    void askAudioKind (const juce::File&);   // ¿instrumento o batería? → proc.convertAudio
     bool fileHover = false;
     int seenSettingsVersion = 0;
     int seenViewRequest = 0;

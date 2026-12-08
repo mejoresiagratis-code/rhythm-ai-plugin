@@ -834,7 +834,7 @@ int main (int argc, char** argv)
     {
         using Token = std::pair<int, int>;               // salto de altura, distancia entre notas (semicorcheas)
         using Line = std::vector<std::pair<int, int>>;   // (inicio en semicorcheas, altura) de la voz de arriba
-        constexpr int window = 7;                        // 7 saltos = 8 notas
+        static constexpr int window = 7;                        // 7 saltos = 8 notas
         auto topLine = [] (std::vector<std::pair<int, int>> onsets)
         {
             std::sort (onsets.begin(), onsets.end());

@@ -75,8 +75,18 @@ Todas empiezan en "Según género"; si cambias alguna, el botón pasa a "Más �
 
 La rejilla interna es de 96 pasos por compás, así que los tresillos y las fusas salen exactos en el .mid. La IA sigue escribiendo en semicorcheas y el plugin aplica después estas opciones.
 
-### Gabber 90s
-180 BPM, menor, sin swing: kick a negras afinado a la raíz que hace de bajo (por eso bajo y pad se apagan al elegirlo; puedes activarlos), clap en 2 y 4, open hat a contratiempo, redoble de kick y build-up de snare al final de frase, crash cada 4 compases, stabs con quinta, lead AAAB y synth hoover. El tempo llega hasta 300 BPM (hardcore, speedcore suave).
+### Pistas por género
+Al elegir un género solo se ven y se encienden sus pistas (por ejemplo, en Gabber no salen bajo ni pad porque el kick hace de bajo). Las que no usa quedan ocultas en **Mostrar las N que no usa**, al final de la lista. Una pista encendida nunca se oculta, y con un género escrito a mano o **Libre** se ven todas.
+
+### Familia Hardcore
+El desplegable de género va por familias. En **Hardcore** están:
+- **Hardcore** (170 BPM, el padre): kick distorsionado a negras, afinado, que hace de bajo; clap en 2 y 4, open hat a contratiempo, stabs, lead melódico y pad.
+- **Gabber 90s** (180): kick a negras afinado a la raíz, clap en 2 y 4, open hat a contratiempo, redoble de kick y build-up de snare al final de frase, crash cada 4 compases, stabs con quinta, lead AAAB y synth hoover (sostenido o con el ritmo 3+3+2 / 3+3+3+3+2+2).
+- **Hardstyle** (150, subgénero de Gabber): kick afinado y bajo **Reverse bass** (corchea y semicorchea entre kicks, en la raíz de cada acorde), lead en pregunta y respuesta, acordes sostenidos y pad.
+- **Uptempo hardcore** (200, subgénero de Gabber): kick con golpes extra a contratiempo y al final del compás, bajo a contratiempo corto, hats a contratiempo, lead rítmico y riff.
+- **Newstyle** (180, el de la Masía de Segorbe): bombo de hardcore y el synth en **Pito**: muy agudo, cromático, con el galope de la makina (golpe, hueco, golpe, golpe) y una caída al final de cada compás.
+
+El tempo llega hasta 300 BPM (speedcore suave).
 
 ### Tu melodía: variaciones de un MIDI propio
 Botón **Tu melodía** (arriba a la derecha). Dos formas de meter tu melodía (hasta 32 compases):

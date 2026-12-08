@@ -551,7 +551,7 @@ namespace
             }
             out.insert (out.end(), bar.begin(), bar.end());
         }
-        notes = out;
+        if (! out.empty()) notes = out;     // nunca deja la pista vacía (p. ej. compases impares sin notas)
     }
 
     // --------------------------------------------------------------- redobles, fantasmas, acentos, dinámica

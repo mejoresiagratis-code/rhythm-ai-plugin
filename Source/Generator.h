@@ -39,7 +39,8 @@ struct GenreProfile
     juce::String name;
     double bpm;
     bool minor;
-    int bassMove;      // 0 raíces, 1 raíz y octava, 2 caminante, 3 contratiempo, 4 rodante 1/16, 5 808 largo
+    int bassMove;      // 0 raíces, 1 raíz y octava, 2 caminante, 3 contratiempo, 4 rodante 1/16, 5 808 largo,
+                       // 6 rumble, 7 arpegio de acorde, 8 hipnótico
     int bassLong;      // 0 cortas, 1 largas
     int chordRhythm;   // 0 sostenido, 1 staccato, 2 arpegiado
     int leadStyle;     // 0 melódico, 1 rítmico, 2 espaciado

@@ -234,6 +234,32 @@ namespace
                 { "rim",   {0,0,0,.4f, 0,0,.3f,0, 0,.4f,0,0, 0,0,.3f,0}, 75 },
                 { "clap",  {0,0,0,0, .7f,0,0,0, 0,0,0,0, .7f,0,0,0}, 95 },
                 { "ride",  {0,0,.5f,0, 0,0,.5f,0, 0,0,.5f,0, 0,0,.5f,0}, 70 } } },
+            // Subgéneros de techno
+            { "Hard techno", 0.0f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 127 },
+                { "open_hat", {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 95 },
+                { "hat",   {.5f,.7f,0,.7f, .5f,.7f,0,.7f, .5f,.7f,0,.7f, .5f,.7f,0,.7f}, 70 },
+                { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 105 },
+                { "rim",   {0,0,0,.3f, 0,0,0,0, 0,0,0,.3f, 0,.3f,0,0}, 85 } } },
+            { "Melodic techno", 0.04f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 118 },
+                { "clap",  {0,0,0,0, .9f,0,0,0, 0,0,0,0, .9f,0,0,0}, 95 },
+                { "hat",   {0,.3f,1,.3f, 0,.3f,1,.3f, 0,.3f,1,.3f, 0,.3f,1,.3f}, 75 },
+                { "shaker",{.4f,.6f,.4f,.6f, .4f,.6f,.4f,.6f, .4f,.6f,.4f,.6f, .4f,.6f,.4f,.6f}, 55 },
+                { "rim",   {0,0,0,0, 0,0,0,.3f, 0,0,0,0, 0,0,.3f,0}, 70 } } },
+            { "Progressive techno", 0.03f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 118 },
+                { "hat",   {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 78 },
+                { "ride",  {0,0,.6f,0, 0,0,.6f,0, 0,0,.6f,0, 0,0,.6f,0}, 65 },
+                { "shaker",{.5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f}, 55 },
+                { "clap",  {0,0,0,0, .6f,0,0,0, 0,0,0,0, .6f,0,0,0}, 90 },
+                { "rim",   {0,0,0,0, 0,0,0,.3f, 0,0,0,0, 0,0,.25f,0}, 70 } } },
+            { "Acid techno", 0.05f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 122 },
+                { "hat",   {.5f,.5f,1,.5f, .5f,.5f,1,.5f, .5f,.5f,1,.5f, .5f,.5f,1,.5f}, 80 },
+                { "open_hat", {0,0,.5f,0, 0,0,.5f,0, 0,0,.5f,0, 0,0,.5f,0}, 85 },
+                { "clap",  {0,0,0,0, .8f,0,0,0, 0,0,0,0, .8f,0,0,0}, 100 },
+                { "rim",   {0,0,0,.4f, 0,0,.3f,0, 0,.4f,0,0, 0,0,.3f,0}, 75 } } },
             { "Drum & Bass", 0.0f, {
                 { "kick",  {1,0,0,0, 0,0,0,0, 0,0,1,0, 0,.3f,0,0}, 118 },
                 { "snare", {0,0,0,0, 1,0,0,.2f, 0,0,0,0, 1,0,.2f,0}, 112 },
@@ -274,8 +300,12 @@ namespace
 
     const StyleTemplate& templateFor (const juce::String& style)
     {
+        // El nombre más largo que aparezca gana: "Hard techno" antes que "Techno".
+        const StyleTemplate* best = nullptr;
         for (auto& t : styleTemplates())
-            if (style.containsIgnoreCase (t.name)) return t;
+            if (style.containsIgnoreCase (t.name) && (best == nullptr || juce::String (t.name).length() > juce::String (best->name).length()))
+                best = &t;
+        if (best != nullptr) return *best;
         if (style.containsIgnoreCase ("hip")) return styleTemplates()[0];
         if (style.containsIgnoreCase ("lofi")) return styleTemplates()[1];
         if (RhythmOptions::isGabber (style)) return styleTemplates().back();
@@ -440,10 +470,31 @@ namespace
             for (int st = 2; st < total; st += 4) hits.push_back (st);
             if (cfg.density > 0.6f) for (int st = 3; st < total; st += 8) hits.push_back (st);
         }
-        else if (move == 4)     // rodante (techno): semicorcheas que no pisan el kick
+        else if (move == 4 || move == 7)   // rodante (techno) y arpegio: semicorcheas que no pisan el kick
         {
+            // Densidad: baja = solo la corchea a contratiempo; media = 3.ª y 4.ª semicorchea; alta = las tres.
             for (int st = 0; st < total; ++st)
-                if (st % 4 != 0 && (cfg.density > 0.5f || st % 4 != 1)) hits.push_back (st);
+            {
+                const int pos = st % 4;
+                if (pos == 0) continue;
+                if (cfg.density <= 0.25f && pos != 2) continue;
+                if (cfg.density <= 0.5f && pos == 1) continue;
+                hits.push_back (st);
+            }
+        }
+        else if (move == 6)     // rumble (hard techno): la cola del kick, tres golpes tras cada uno
+        {
+            std::vector<int> beats;
+            for (auto k : kicks) if (k % 4 == 0) beats.push_back (k);
+            if (beats.empty()) for (int st = 0; st < total; st += 4) beats.push_back (st);
+            const int tail = cfg.density <= 0.25f ? 1 : (cfg.density <= 0.5f ? 2 : 3);
+            for (auto b : beats)
+                for (int k = 1; k <= tail && b + k < total; ++k) hits.push_back (b + k);
+        }
+        else if (move == 8)     // hipnótico (progressive): corchea a contratiempo en pedal
+        {
+            for (int st = 2; st < total; st += 4) hits.push_back (st);
+            if (cfg.density > 0.6f) for (int st = 3; st < total; st += 16) hits.push_back (st);   // empujón al principio del compás
         }
         else
         {
@@ -458,12 +509,42 @@ namespace
         std::sort (hits.begin(), hits.end());
         hits.erase (std::unique (hits.begin(), hits.end()), hits.end());
 
+        const int tonic = Theory::fitRange (lo + ((s.key.root - lo) % 12 + 12) % 12, lo, juce::jmin (hi, lo + 14));
+        int arpIndex = 0, arpChord = -1;
         for (size_t i = 0; i < hits.size(); ++i)
         {
             const int st = hits[i];
             const int next = i + 1 < hits.size() ? hits[i + 1] : total;
             auto& chord = Theory::chordAt (prog, st);
             int pitch = Theory::fitRange (lo + ((chord.root - lo) % 12 + 12) % 12, lo, hi);
+
+            if (move == 6)      // rumble: siempre la tónica grave, con velocity que cae como una cola
+            {
+                const int k = st % 4;
+                const int vel = k == 1 ? 104 : (k == 2 ? 88 : 72);
+                t.notes.push_back ({ st, 1, tonic, humanize (vel, rng) });
+                continue;
+            }
+            if (move == 7)      // arpegio de acorde: raíz, octava, quinta (y tercera con más densidad)
+            {
+                if (chord.start != arpChord) { arpIndex = 0; arpChord = chord.start; }
+                const int third = chord.intervals.size() > 1 ? chord.intervals[1] : 3;
+                const int fifth = chord.intervals.size() > 2 ? chord.intervals[2] : 7;
+                const int offsets[] = { 0, 12, fifth, third + 12, fifth };
+                const int pattern = cfg.density > 0.6f ? 5 : 3;
+                pitch = Theory::fitRange (pitch + offsets[arpIndex++ % pattern], lo, hi);
+                const int len = longNotes ? juce::jmax (1, next - st) : 1;
+                t.notes.push_back ({ st, len, pitch, humanize (st % 4 == 2 ? 100 : 84, rng) });
+                continue;
+            }
+            if (move == 8)      // hipnótico: pedal en la raíz y respuesta de octava al final de la frase
+            {
+                const bool lastBeatOfPhrase = (st % 32) >= 28 || (s.bars < 2 && (st % 16) >= 12);
+                if (lastBeatOfPhrase) pitch = Theory::fitRange (pitch + 12, lo, hi);
+                const int len = longNotes ? juce::jmax (1, next - st) : juce::jlimit (1, 2, next - st);
+                t.notes.push_back ({ st, len, pitch, humanize (st % 16 == 2 ? 104 : 92, rng) });
+                continue;
+            }
 
             if ((move == 1 || move == 4) && st != chord.start && rng.nextBool()) pitch = Theory::fitRange (pitch + 12, lo, hi);
             if (move == 5 && st != chord.start && rng.nextFloat() < 0.3f) pitch = Theory::fitRange (pitch + 12, lo, hi);   // salto de 808
@@ -477,8 +558,10 @@ namespace
             }
 
             int len = longNotes || move == 5 ? juce::jmax (1, next - st) : juce::jlimit (1, 2, next - st);
-            if (move == 3 || move == 4) len = juce::jlimit (1, move == 3 ? 2 : 1, next - st);
-            t.notes.push_back ({ st, len, pitch, humanize (strong (st) ? 105 : 85, rng) });
+            if ((move == 3 || move == 4) && ! longNotes) len = juce::jlimit (1, move == 3 ? 2 : 1, next - st);
+            int vel = strong (st) ? 105 : 85;
+            if (move == 4) vel = st % 4 == 2 ? 104 : 82;      // rodante: empuja la corchea a contratiempo
+            t.notes.push_back ({ st, len, pitch, humanize (vel, rng) });
         }
         return t;
     }
@@ -716,6 +799,14 @@ const GenreProfile& genreFor (const juce::String& style)
         { "Reggaeton",   95,  true,  0, 0, 1, 1, 1, 1, U ("Reggaetón: ritmo dembow (kick en negras, snare en 3+ y 4), bajo con el kick, acordes y stabs cortos, melodía pegadiza.") },
         { "House",       124, true,  3, 0, 1, 1, 1, 1, U ("House: kick a negras, clap en 2 y 4, open hat a contratiempo, bajo a contratiempo, stabs de acordes con groove.") },
         { "Techno",      132, true,  4, 0, 1, 1, 1, 0, U ("Techno: kick a negras constante, bajo rodante en semicorcheas entre kicks, plucks cortos repetitivos, riffs hipnóticos de una o dos notas.") },
+        { "Hard techno",        150, true, 6, 0, 1, 1, 1, 1, U ("Hard techno (subgénero de techno): 145-160 BPM, kick a negras muy fuerte y distorsionado, bajo rumble (tres golpes cortos de la tónica tras cada kick "
+                                                                   "que caen de volumen, como la cola del kick), open hat a contratiempo, clap en 2 y 4, stabs y riffs cortos y agresivos, escala menor o frigia, sin swing.") },
+        { "Melodic techno",     123, true, 7, 0, 0, 0, 0, 2, U ("Melodic techno (subgénero de techno): 120-126 BPM, kick a negras, bajo rodante o arpegiado en semicorcheas que sigue la raíz de cada acorde "
+                                                                   "(raíz, octava y quinta), acordes menores largos que cambian cada 2 compases, pads amplios, lead melódico y emotivo, arpegios de pluck.") },
+        { "Progressive techno", 127, true, 8, 0, 0, 2, 0, 0, U ("Progressive techno (subgénero de techno): 124-130 BPM, groove hipnótico que evoluciona despacio, bajo a contratiempo en pedal sobre la raíz "
+                                                                   "con respuesta de octava al final de la frase, pocos cambios de acorde, lead espaciado, arpegios largos que se repiten.") },
+        { "Acid techno",        135, true, 4, 0, 1, 1, 1, 0, U ("Acid techno (subgénero de techno): 130-140 BPM, línea de 303 en semicorcheas con acentos, slides y saltos de octava, "
+                                                                   "kick a negras, hats rápidos, riffs de una nota, escala menor o frigia.") },
         { "Drum & Bass", 174, true,  1, 1, 0, 2, 0, 0, U ("Drum & bass: break rápido con snare en 2 y 4, bajo largo y profundo, pads amplios, melodía espaciada.") },
         { "Afrobeat",    105, true,  2, 0, 1, 0, 1, 0, U ("Afrobeats: percusión sincopada con shaker y hits, bajo melódico con groove, acordes cortos, plucks rítmicos.") },
         { "Funk",        105, false, 2, 0, 1, 1, 1, 1, U ("Funk: bajo sincopado y caminante con notas fantasma, acordes staccato en semicorcheas, hats continuos.") },
@@ -726,12 +817,15 @@ const GenreProfile& genreFor (const juce::String& style)
                                                           "melodías cortas y agresivas en semicorcheas, escala menor o frigia, sin swing, todo con mucha fuerza.") },
         { "Libre",       110, true,  0, 0, 0, 0, 0, 0, U ("Estilo libre: sigue la descripción del usuario.") },
     };
+    const GenreProfile* best = nullptr;      // el nombre más largo gana: "Hard techno" antes que "Techno"
     for (auto& p : g)
-        if (style.containsIgnoreCase (p.name)) return p;
+        if (style.containsIgnoreCase (p.name) && (best == nullptr || p.name.length() > best->name.length())) best = &p;
+    if (best != nullptr) return *best;
+    if (style.containsIgnoreCase ("hardtechno")) return g[7];
     if (style.containsIgnoreCase ("hip")) return g[0];
     if (style.containsIgnoreCase ("lofi")) return g[1];
     if (style.containsIgnoreCase ("reggaet") || style.containsIgnoreCase ("dembow")) return g[4];
-    if (style.containsIgnoreCase ("dnb")) return g[7];
+    if (style.containsIgnoreCase ("dnb")) return g[11];
     if (RhythmOptions::isGabber (style)) return g[g.size() - 2];
     return g.back();
 }

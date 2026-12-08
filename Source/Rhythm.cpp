@@ -259,6 +259,12 @@ namespace
         }
         if (style.containsIgnoreCase ("techno") || style.containsIgnoreCase ("house"))
             if (type == Instrument::Bass && option == 2) return 2;      // el bajo deja sitio al kick
+        if (type == Instrument::Bass)
+        {
+            if (style.containsIgnoreCase ("acid") && option == 1) return 2;            // acid techno: 303
+            if (style.containsIgnoreCase ("hard techno") && option == 3) return 2;     // rumble: sin saltos de octava
+            if (style.containsIgnoreCase ("progressive") && option == 0) return 2;     // glide a veces
+        }
         return 1;
     }
 }

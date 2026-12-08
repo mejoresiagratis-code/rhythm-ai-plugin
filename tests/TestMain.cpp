@@ -259,6 +259,38 @@ int main (int argc, char** argv)
         for (auto& t : v.tracks) std::cout << "  " << infoFor (t.type).label << ": " << t.notes.size() << " notas" << std::endl;
     }
 
+    // 3c. Subgéneros de techno: perfil propio, batería propia y bajo con su movimiento.
+    {
+        CHECK (genreFor ("Hard techno").name == "Hard techno" && genreFor ("hard techno 150").bpm == 150, "hard techno no cae en Techno");
+        CHECK (genreFor ("Melodic techno").bassMove == 7 && genreFor ("Progressive techno").bassMove == 8, "perfiles de subgénero");
+        CHECK (genreFor ("Techno").name == "Techno", "techno sigue siendo techno");
+        CHECK (availableStyles().contains ("Acid techno"), "acid techno en la lista");
+
+        SongSettings s;
+        s.bars = 4;
+        s.style = "Hard techno";
+        auto v = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        auto& hb = v.find (Instrument::Bass)->notes;
+        int onKick = 0; std::set<int> classes;
+        for (auto& n : hb) { onKick += (n.step % kStepsPerBeat == 0) ? 1 : 0; classes.insert (n.pitch % 12); }
+        CHECK (hb.size() >= 16 && onKick == 0 && classes.size() == 1 && *classes.begin() == s.key.root, "hard techno: rumble de la tónica tras el kick " << hb.size());
+
+        s.style = "Melodic techno";
+        auto vm = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        std::set<int> pitches;
+        for (auto& n : vm.find (Instrument::Bass)->notes) pitches.insert (n.pitch);
+        CHECK (pitches.size() >= 3, "melodic techno: bajo arpegiado " << pitches.size());
+
+        s.style = "Progressive techno";
+        auto vp = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        int off = 0, tot = 0;
+        for (auto& n : vp.find (Instrument::Bass)->notes) { ++tot; off += (n.step % kStepsPerBeat == kStepsPerBeat / 2) ? 1 : 0; }
+        CHECK (tot > 0 && off * 10 >= tot * 8, "progressive: contratiempo en pedal " << off << "/" << tot);
+
+        s.style = "Acid techno";
+        CHECK (RhythmOptions::effectiveExtra (s, Instrument::Bass, -1, 1) == 2, "acid techno: 303 por defecto");
+    }
+
     // 4. Bloqueo: un instrumento fijado se conserva al regenerar.
     {
         SongSettings s;

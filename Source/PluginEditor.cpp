@@ -498,8 +498,18 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
              U ("Más densidad = más notas. Ej.: un bajo al 30 % deja aire al kick; al 80 % es un bajo rodante."));
     setHelp (octave, U ("Sube o baja una octava"), U ("Ej.: +1 en el lead si queda tapado por los acordes."));
     setHelp (optionA, info.optionAName, info.optionAName + U (": \"Según género\" hace lo típico del género elegido."));
-    setHelp (optionB, info.optionBName, info.optionBName + U (": \"Según género\" hace lo típico del género elegido."));
-    setHelp (toggle, info.toggleName);
+    if (type == Instrument::Bass)
+    {
+        setHelp (optionB, U ("Ritmo y notas del bajo"),
+                 U ("Rodante: semicorcheas entre kicks (techno). Rumble: 3 golpes de la tónica tras cada kick (hard techno). "
+                    "Arpegio: raíz, octava y quinta del acorde (melodic). Hipnótico: contratiempo en pedal con octava al final (progressive)."));
+        setHelp (toggle, info.toggleName, U ("Usa los golpes del kick como ritmo. Solo en Raíces, Raíz y octava y Caminante."));
+    }
+    else
+    {
+        setHelp (optionB, info.optionBName, info.optionBName + U (": \"Según género\" hace lo típico del género elegido."));
+        setHelp (toggle, info.toggleName);
+    }
     setHelp (sample, U ("Audio con el que escuchas esta pista"),
              U ("Pulsa o arrastra aquí un WAV/MP3 desde el browser de FL. Solo cambia cómo suena dentro del plugin; el .mid es el mismo."));
     setHelp (lock, U ("Conservar al regenerar"), U ("Ej.: te gusta este bajo: pulsa Fijar y Generar; cambia todo menos el bajo."));
@@ -1844,7 +1854,11 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.17 · 8 dic 2026\n"
+    return U ("v1.0.18 · 8 dic 2026\n"
+              "• Subgéneros de techno: Hard techno (150), Melodic techno (123), Progressive techno (127) y Acid techno (135), con su batería, tempo y opciones.\n"
+              "• Bajo: movimientos nuevos Rumble (hard), Arpegio de acorde (melodic) e Hipnótico en pedal (progressive).\n"
+              "• Bajo rodante: la densidad elige 1, 2 o 3 semicorcheas por tiempo y el acento va a contratiempo. \"Largas\" ya liga también en Contratiempo y Rodante.\n\n"
+              "v1.0.17 · 8 dic 2026\n"
               "• Riser en su propio grupo FX, con solo sus opciones (duración y dónde termina), nota en FL, sample y Fijar.\n"
               "• El riser ya no va dentro del .mid del kit (sonaba como plato chino en FPC): se arrastra aparte.\n"
               "• En loops de 1-2 compases no sale, salvo que elijas su duración. Su sonido interno dura lo que la nota.\n\n"

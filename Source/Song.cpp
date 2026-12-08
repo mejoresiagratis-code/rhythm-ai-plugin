@@ -18,7 +18,7 @@ const std::array<InstrumentInfo, kNumInstruments>& allInstruments()
         { Instrument::Pluck,  "pluck",   "Pluck",   60, 84, 5,
           U ("Patrón"), { U ("Según género"), "Arpegio", U ("Rítmico") }, "Velocidad", { "Corcheas", "Semicorcheas" }, "2 octavas" },
         { Instrument::Synth,  "synth",   "Synth",   48, 84, 6,
-          "Rol", { U ("Según género"), "Riff", "Stab", U ("Contramelodía") }, "Notas", { "Cortas", "Largas" }, "Sincopado" },
+          "Rol", { U ("Según género"), "Riff", "Stab", U ("Contramelodía"), "Pito (newstyle)" }, "Notas", { "Cortas", "Largas" }, "Sincopado" },
     }};
     return infos;
 }

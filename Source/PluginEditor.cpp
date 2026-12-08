@@ -652,7 +652,8 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
     {
         setHelp (optionB, U ("Ritmo y notas del bajo"),
                  U ("Rodante: semicorcheas entre kicks (techno). Rumble: 3 golpes de la tónica tras cada kick (hard techno). "
-                    "Arpegio: raíz, octava y quinta del acorde (melodic). Hipnótico: contratiempo en pedal con octava al final (progressive)."));
+                    "Arpegio: raíz, octava y quinta del acorde (melodic). Hipnótico: contratiempo en pedal con octava al final (progressive). "
+                    "Reverse bass: corchea y semicorchea entre kicks en la raíz (hardstyle)."));
         setHelp (toggle, info.toggleName, U ("Usa los golpes del kick como ritmo. Solo en Raíces, Raíz y octava y Caminante."));
     }
     else
@@ -1002,13 +1003,50 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
         {
             Row r; r.label = DrumMap::all()[(size_t) i].label; r.piece = i; addRow (r);
         }
+
+    showAllButton.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    showAllButton.setColour (juce::TextButton::textColourOffId, Palette::dim);
+    showAllButton.setTooltip (U ("Cada género enseña solo sus pistas. Aquí ves también las que no suele usar."));
+    showAllButton.onClick = [this] { showAll = ! showAll; refresh(); };
+    addChildComponent (showAllButton);
     refresh();
+}
+
+bool TrackList::usedByGenre (const Row& r) const
+{
+    if (r.type == Instrument::Drums && r.piece < 0) return true;
+    return genreUses (proc.settings.style, r.type, r.piece);
+}
+
+void TrackList::updateVisibility()
+{
+    visible.assign (rows.size(), true);
+    hiddenCount = 0;
+    auto isKit = [] (const Row& r) { return ! r.header && r.type == Instrument::Drums && r.piece < 0; };
+    // Una pista se ve si el género la usa, si está encendida (nunca se genera nada oculto) o con "Mostrar".
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (! rows[i].header && ! isKit (rows[i]))
+        {
+            const bool used = usedByGenre (rows[i]), on = isEnabled (rows[i]);
+            visible[i] = showAll || used || on;
+            if (! used && ! on) ++hiddenCount;
+        }
+    // Cabeceras y "Kit completo": solo si se ve alguna pista de su grupo.
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (rows[i].header || isKit (rows[i]))
+        {
+            bool any = false;
+            for (size_t j = i + 1; j < rows.size() && ! rows[j].header; ++j)
+                if (! isKit (rows[j]) && visible[j]) any = true;
+            visible[i] = any;
+        }
 }
 
 int TrackList::rowY (int index) const
 {
     int y = 4;
-    for (int i = 0; i < index; ++i) y += rows[(size_t) i].header ? headerH : rowH;
+    for (int i = 0; i < index; ++i)
+        if (visible.empty() || visible[(size_t) i]) y += rows[(size_t) i].header ? headerH : rowH;
     return y;
 }
 
@@ -1016,13 +1054,14 @@ int TrackList::rowAt (int y) const
 {
     for (int i = 0; i < (int) rows.size(); ++i)
     {
+        if (! visible.empty() && ! visible[(size_t) i]) continue;
         const int top = rowY (i), h = rows[(size_t) i].header ? headerH : rowH;
         if (y >= top && y < top + h) return rows[(size_t) i].header ? -1 : i;
     }
     return -1;
 }
 
-int TrackList::idealHeight() const { return rowY ((int) rows.size()) + 8; }
+int TrackList::idealHeight() const { return rowY ((int) rows.size()) + 8 + (showAllButton.isVisible() ? buttonH + 4 : 0); }
 
 int TrackList::slotFor (const Row& r) const
 {
@@ -1044,8 +1083,35 @@ bool TrackList::isEnabled (const Row& r) const
 
 void TrackList::refresh()
 {
+    const int oldHeight = idealHeight();
+    const auto oldVisible = visible;
+    updateVisibility();
     for (int i = 0; i < (int) rows.size(); ++i)
         if (auto* sw = switches[i]) sw->setToggleState (isEnabled (rows[(size_t) i]), juce::dontSendNotification);
+
+    const auto genre = genreFor (proc.settings.style).name;
+    showAllButton.setVisible (showAll || hiddenCount > 0);
+    showAllButton.setButtonText (showAll ? U ("Ocultar las que no usa ") + genre
+                                         : U ("Mostrar las ") + juce::String (hiddenCount) + U (" que no usa ") + genre);
+
+    if (visible != oldVisible)
+    {
+        resized();
+        // Si la pista abierta se ha ocultado, se abre la primera que se vea.
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (! rows[i].header && rows[i].type == selType && rows[i].piece == selPiece && ! visible[i])
+            {
+                for (size_t j = 0; j < rows.size(); ++j)
+                    if (visible[j] && ! rows[j].header)
+                    {
+                        setSelected (rows[j].type, rows[j].piece);
+                        if (onSelect) onSelect (rows[j].type, rows[j].piece);
+                        break;
+                    }
+                break;
+            }
+    }
+    if (idealHeight() != oldHeight && onLayoutChange) onLayoutChange();
     repaint();
 }
 
@@ -1060,6 +1126,7 @@ void TrackList::paint (juce::Graphics& g)
 {
     for (int i = 0; i < (int) rows.size(); ++i)
     {
+        if (! visible.empty() && ! visible[(size_t) i]) continue;
         auto& r = rows[(size_t) i];
         juce::Rectangle<int> b (0, rowY (i), getWidth(), r.header ? headerH : rowH);
         if (r.header)
@@ -1105,7 +1172,11 @@ void TrackList::resized()
 {
     for (int i = 0; i < (int) rows.size(); ++i)
         if (auto* sw = switches[i])
+        {
+            sw->setVisible (visible.empty() || visible[(size_t) i]);
             sw->setBounds (getWidth() - 42, rowY (i) + (rowH - 22) / 2, 36, 22);
+        }
+    showAllButton.setBounds (6, rowY ((int) rows.size()) + 4, juce::jmax (0, getWidth() - 12), buttonH);
 }
 
 void TrackList::mouseDown (const juce::MouseEvent& e)
@@ -1922,7 +1993,15 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     status.setFont (juce::FontOptions (12.0f));
     status.setJustificationType (juce::Justification::centred);
 
-    styleBox.addItemList (availableStyles(), 1);
+    {
+        // Géneros por familias (Hardcore: Gabber 90s, Hardstyle, Uptempo, Newstyle...).
+        int id = 1;
+        for (auto& family : styleFamilies())
+        {
+            styleBox.addSectionHeading (family.first);
+            for (auto& name : family.second) styleBox.addItem (name, id++);
+        }
+    }
     styleBox.setEditableText (true);
     styleBox.setTooltip (U ("Elige el género o escribe el tuyo. Guía a todos los instrumentos (los que estén en \"Según género\") y a la IA."));
     barsBox.addItemList ({ "1", "2", "4", "8" }, 1);
@@ -1953,6 +2032,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     trackList.onSelect = [this] (Instrument t, int piece) { selectTrack (t, piece); };
     view.onOpenTrack = [this] (Instrument t, int piece) { selectTrack (t, piece); };
     trackList.onChange = [this] { inspector.refresh(); dragArea.repaint(); };
+    trackList.onLayoutChange = [this] { if (getWidth() > 0) resized(); };
     inspector.onChange = [this] { trackList.repaint(); };
     addAndMakeVisible (inspector);
 
@@ -1968,16 +2048,14 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         auto& g = genreFor (styleBox.getText());
         bpmSlider.setValue (g.bpm, juce::dontSendNotification);
         scaleBox.setSelectedItemIndex (g.minor ? 1 : 0, juce::dontSendNotification);
-        if (RhythmOptions::isGabber (styleBox.getText()))
-        {
-            // En gabber el kick hace de bajo: bajo y pad empiezan apagados (se pueden volver a activar).
-            proc.settings.instruments[(size_t) Instrument::Bass].enabled = false;
-            proc.settings.instruments[(size_t) Instrument::Pad].enabled = false;
-            trackList.refresh();
-            inspector.refresh();
-            proc.statusText = U ("Gabber 90s: bajo y pad apagados porque el kick hace de bajo. Puedes activarlos.");
-            status.setText (proc.statusText, juce::dontSendNotification);
-        }
+        // Solo se ven y se encienden las pistas que usa el género; las demás quedan en "Mostrar las que no usa".
+        proc.settings.style = styleBox.getText();
+        const int on = applyGenreTracks (proc.settings);
+        trackList.refresh();
+        inspector.refresh();
+        proc.statusText = g.name + ": " + juce::String (on) + U (" pistas del género activas; las que no usa se ocultan.");
+        if (RhythmOptions::isGabber (g.name)) proc.statusText << U (" El kick hace de bajo.");
+        status.setText (proc.statusText, juce::dontSendNotification);
     };
 
     for (auto* c : std::initializer_list<juce::Component*> {

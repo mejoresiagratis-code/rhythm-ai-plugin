@@ -210,7 +210,7 @@ namespace
     // Lo que hace "Según género" en cada opción común. 0 en las de ritmo = conservar lo generado.
     int genreRhythm (const juce::String& style, Instrument type, int piece, int option)
     {
-        const bool gabber = isGabber (style) || style.containsIgnoreCase ("hardstyle");   // misma fuerza en hardstyle
+        const bool gabber = isGabber (style) || style.containsIgnoreCase ("hardstyle") || style.containsIgnoreCase ("newstyle");   // toda la familia hardcore
         const juce::String id = piece >= 0 ? juce::String (DrumMap::all()[(size_t) piece].id) : juce::String();
         switch (option)
         {
@@ -236,7 +236,7 @@ namespace
     int genreExtra (const juce::String& style, Instrument type, int piece, int option)
     {
         const bool gabber = isGabber (style);
-        const bool hardstyle = style.containsIgnoreCase ("hardstyle");
+        const bool hardstyle = style.containsIgnoreCase ("hardstyle") || style.containsIgnoreCase ("newstyle");   // batería de la familia
         if (type == Instrument::Drums && piece >= 0)
         {
             const juce::String id (DrumMap::all()[(size_t) piece].id);
@@ -1053,15 +1053,29 @@ namespace
     {
         const int role = effectiveExtra (c.s, Instrument::Synth, -1, 0);
         if (role <= 1) return;
-        if (role == 2)   // hoover: acorde menor grueso y sostenido por acorde de la progresión
+        if (role == 2)   // hoover: acorde menor grueso por acorde de la progresión, sostenido o con ritmo de gabber
         {
+            // 0 sostenido, 1 = 3+3+2 por medio compás, 2 = 3+3+3+3+2+2 por compás (los riffs de hoover de gabber).
+            static const int cells[3][6] = { { 0, 0, 0, 0, 0, 0 }, { 3, 3, 2, 0, 0, 0 }, { 3, 3, 3, 3, 2, 2 } };
+            const int kind = c.rng.nextInt (3);
             notes.clear();
             for (auto& ch : c.prog)
             {
                 Theory::Chord h = ch;
                 h.intervals = { 0, 7, 12, h.intervals.size() > 1 ? h.intervals[1] + 12 : 15 };
-                for (auto p : Theory::voicing (h, 4, lo, hi, {}))
-                    notes.push_back ({ ch.start * kSixteenth, ch.length * kSixteenth, p, 112 });
+                const auto voices = Theory::voicing (h, 4, lo, hi, {});
+                if (kind == 0)
+                {
+                    for (auto p : voices) notes.push_back ({ ch.start * kSixteenth, ch.length * kSixteenth, p, 112 });
+                    continue;
+                }
+                for (int st = ch.start; st < ch.start + ch.length;)
+                    for (int k = 0; k < 6 && cells[kind][k] > 0 && st < ch.start + ch.length; ++k)
+                    {
+                        const int len = juce::jmin (cells[kind][k], ch.start + ch.length - st);
+                        for (auto p : voices) notes.push_back ({ st * kSixteenth, len * kSixteenth, p, k == 0 ? 118 : 104 });
+                        st += len;
+                    }
             }
             return;
         }

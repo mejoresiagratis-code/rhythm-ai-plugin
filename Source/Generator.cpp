@@ -88,6 +88,12 @@ Track SongSettings::percussionForExport (const Track& drums, juce::String& fileS
     return out;
 }
 
+bool SongSettings::synthIsPito() const
+{
+    auto& cfg = instruments[(size_t) Instrument::Synth];
+    return (cfg.optionA <= 0 ? genreFor (style).synthRole : cfg.optionA - 1) == 3;
+}
+
 std::pair<int, int> SongSettings::rangeFor (Instrument t) const
 {
     auto& info = infoFor (t);
@@ -95,6 +101,7 @@ std::pair<int, int> SongSettings::rangeFor (Instrument t) const
     int lo = info.low, hi = info.high;
     if (t == Instrument::Lead) { if (cfg.optionA == 0) hi -= 7; else lo += 7; }
     if (t == Instrument::Drums) return { lo, hi };
+    if (t == Instrument::Synth && synthIsPito()) { lo += 24; hi += 14; }      // pito: de Do5 a Re7 (FL: Do6-Re8)
     return { juce::jlimit (0, 115, lo + cfg.octave * 12), juce::jlimit (12, 127, hi + cfg.octave * 12) };
 }
 
@@ -313,6 +320,12 @@ namespace
                 { "snare", {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,.3f,0,.3f}, 100 },
                 { "hat",   {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 82 },
                 { "rim",   {0,0,0,.2f, 0,0,0,0, 0,0,0,.2f, 0,0,0,0}, 85 } } },
+            { "Newstyle", 0.0f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,.15f}, 127 },
+                { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 110 },
+                { "snare", {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,.2f,.25f}, 95 },
+                { "hat",   {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 80 },
+                { "open_hat", {0,0,.4f,0, 0,0,.4f,0, 0,0,.4f,0, 0,0,.4f,0}, 85 } } },
         };
         return t;
     }
@@ -805,6 +818,42 @@ namespace
                     t.notes.push_back ({ st, noteLen, p, humanize (95, rng) });
                 }
         }
+        else if (role == 3)         // pito (newstyle de la Masía): agudo, cromático, galope 1-3-4, caída al final
+        {
+            // Por tiempo: golpe, hueco, golpe, golpe. Menos densidad = sin el 4.º; más = también el 2.º a veces.
+            std::vector<int> bar;
+            for (int beat = 0; beat < 4; ++beat)
+            {
+                bar.push_back (beat * 4);
+                bar.push_back (beat * 4 + 2);
+                if (cfg.density > 0.3f && beat != 3) bar.push_back (beat * 4 + 3);
+                if (cfg.density > 0.8f && beat == 1) bar.push_back (beat * 4 + 1);
+            }
+            std::sort (bar.begin(), bar.end());
+            // Motivo sobre la raíz R del acorde (en el registro del pito): tercera, bajada cromática a R, vuelta a subir.
+            const int motif[] = { 3, 2, 1, 0, 0, 0, 1, 3, 3, 3, 2, 1, 0, 0 };
+            const int shift = rng.nextInt (3);          // cada variación empieza el motivo en otro punto
+            for (int b = 0; b < s.bars; ++b)
+            {
+                const bool phraseEnd = (b % 4 == 3) || b == s.bars - 1;
+                for (size_t i = 0; i < bar.size(); ++i)
+                {
+                    const int st = b * 16 + bar[i];
+                    auto& chord = Theory::chordAt (prog, st);
+                    const int third = chord.intervals.size() > 1 ? chord.intervals[1] : 3;
+                    const int base = hi - 14;                                   // el rango del pito ya va subido
+                    int r = base + ((chord.root - base) % 12 + 12) % 12;        // raíz cerca de la parte alta
+                    if (r > base + 6) r -= 12;
+                    int off = motif[(i + (size_t) shift) % 14];
+                    if (off == 3) off = third;                                   // la tercera del acorde (menor o mayor)
+                    int p = r + off;
+                    const bool last = i == bar.size() - 1;
+                    if (last) p = phraseEnd ? r + 7 : r - 14;                    // caída (o subida al cerrar la frase)
+                    const int len = last ? 2 : 1;
+                    t.notes.push_back ({ st, len, p, humanize (bar[i] % 4 == 0 ? 118 : 104, rng) });
+                }
+            }
+        }
         else if (role == 1)         // stabs
         {
             std::vector<int> bar = cfg.toggle ? std::vector<int> { 3, 6, 10, 14 } : std::vector<int> { 2, 6, 10, 14 };
@@ -880,6 +929,12 @@ const GenreProfile& genreFor (const juce::String& style)
                                                               "de kick extra a contratiempo y redobles de kick al final de frase, bajo a contratiempo entre kicks (como el frenchcore), "
                                                               "clap en 2 y 4, hats a contratiempo, screeches y riffs rítmicos cortos de una o dos notas, pocas melodías, menor o frigia, sin swing."),
           hc, "kick clap snare hat hit cymbal riser bajo lead synth" },
+        { "Newstyle",    180, true,  3, 0, 1, 1, 1, 3, U ("Newstyle de la Masía de Segorbe (subgénero de hardcore, \"pitos\"): 175-180 BPM, sale del US hardhouse con makina y hardcore. "
+                                                          "Bombo de hardcore a negras, afinado y muy fuerte, clap en 2 y 4, hats a contratiempo. La melodía es el \"pito\": "
+                                                          "un agudo distorsionado tipo silbato o claxon, una o dos octavas por encima de un lead, que baja y sube por semitonos "
+                                                          "(p. ej. La-Sol#-Sol-Fa# en Fa# menor), con el galope de la makina (golpe, hueco, golpe, golpe en cada tiempo), "
+                                                          "notas muy cortas y una caída al final de cada frase de un compás. Ambiente alegre, de remember y makina."),
+          hc, "kick clap snare hat open_hat cymbal riser acordes lead synth" },
         { "Drum & Bass", 174, true,  1, 1, 0, 2, 0, 0, U ("Drum & bass: break rápido con snare en 2 y 4, bajo largo y profundo, pads amplios, melodía espaciada."),
           otros, "kick snare hat cymbal riser bajo pad lead pluck" },
         { "Funk",        105, false, 2, 0, 1, 1, 1, 1, U ("Funk: bajo sincopado y caminante con notas fantasma, acordes staccato en semicorcheas, hats continuos."),
@@ -905,6 +960,7 @@ const GenreProfile& genreFor (const juce::String& style)
     if (style.containsIgnoreCase ("reggaet") || style.containsIgnoreCase ("dembow")) return named ("Reggaeton");
     if (style.containsIgnoreCase ("dnb")) return named ("Drum & Bass");
     if (style.containsIgnoreCase ("uptempo")) return named ("Uptempo hardcore");
+    if (style.containsIgnoreCase ("pitos") || style.containsIgnoreCase ("masia") || style.containsIgnoreCase (U ("masía"))) return named ("Newstyle");
     if (style.containsIgnoreCase ("rawstyle") || style.containsIgnoreCase ("euphoric")) return named ("Hardstyle");
     if (RhythmOptions::isGabber (style)) return named ("Gabber 90s");
     return g.back();
@@ -1384,6 +1440,8 @@ void correct (Track& t, const SongSettings& s, int totalSteps)
 {
     const auto range = s.rangeFor (t.type);
     const bool pad = t.type == Instrument::Pad && RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 2) >= 2;   // capa de octava
+    // El pito (synth, rol newstyle) es cromático y muy agudo a propósito: ni escala ni rango normal.
+    const bool pito = t.type == Instrument::Synth && s.synthIsPito();
     const int lo = range.first - (pad ? 12 : 0), hi = range.second + (pad ? 12 : 0);
     const bool fine = totalSteps > s.bars * kCoarseStepsPerBar;
     std::vector<Note> out;
@@ -1398,6 +1456,8 @@ void correct (Track& t, const SongSettings& s, int totalSteps)
             if (idx < 0 || ! s.pieces[(size_t) idx].enabled) continue;    // solo los elementos elegidos
             if (n.pitch != DrumMap::kRiserNote) n.length = fine ? juce::jlimit (1, kSixteenth, n.length) : 1;
         }
+        else if (pito)
+            n.pitch = Theory::fitRange (n.pitch, lo, hi);
         else
             n.pitch = Theory::fitRange (Theory::snapToScale (n.pitch, s.key), lo, hi);
 

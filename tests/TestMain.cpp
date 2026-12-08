@@ -33,7 +33,7 @@ static void checkVariation (const Variation& v, const SongSettings& s, const juc
             CHECK (n.velocity >= 1 && n.velocity <= 127, ctx << " velocity " << n.velocity);
             if (t.type != Instrument::Drums)
             {
-                CHECK (s.key.contains (n.pitch), ctx << " " << infoFor (t.type).id << " fuera de escala " << n.pitch);
+                CHECK (s.key.contains (n.pitch) || (t.type == Instrument::Synth && s.synthIsPito()), ctx << " " << infoFor (t.type).id << " fuera de escala " << n.pitch);
                 CHECK (n.pitch >= lo && n.pitch <= hi, ctx << " " << infoFor (t.type).id << " fuera de rango " << n.pitch);
             }
         }
@@ -240,6 +240,65 @@ int main (int argc, char** argv)
         }
     }
 
+    // 3a2. Familia hardcore: Hardstyle (reverse bass), Uptempo, Newstyle (pito), y pistas por género.
+    {
+        auto fams = styleFamilies();
+        juce::StringArray hc;
+        for (auto& f : fams) if (f.first == "Hardcore") hc = f.second;
+        CHECK (hc.joinIntoString (",") == "Hardcore,Gabber 90s,Hardstyle,Uptempo hardcore,Newstyle", U ("familia Hardcore: ") << hc.joinIntoString (","));
+        CHECK (genreFor ("Hardstyle").bpm == 150 && genreFor ("uptempo").name == "Uptempo hardcore" && genreFor ("Uptempo hardcore").bpm >= 190
+               && genreFor ("hardcore").name == "Hardcore" && genreFor ("pitos de la masia").name == "Newstyle" && genreFor ("Gabber 90s").bpm == 180,
+               "perfiles de hardcore");
+
+        SongSettings s;
+        s.style = "Hardstyle";
+        s.bars = 4;
+        applyGenreTracks (s);
+        CHECK (s.instruments[(size_t) Instrument::Bass].enabled && ! s.instruments[(size_t) Instrument::Pluck].enabled
+               && s.pieces[0].enabled && ! s.pieces[(size_t) DrumMap::indexForNote (70)].enabled, "hardstyle: sus pistas");
+        auto v = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        int rev = 0, onBeat = 0;
+        for (auto& n : v.find (Instrument::Bass)->notes)
+        {
+            const int pos = n.step % kStepsPerBeat;
+            rev += (pos == 12 || pos == 18 || pos == 6) ? 1 : 0;
+            onBeat += pos == 0 ? 1 : 0;
+        }
+        CHECK (rev >= 16 && onBeat == 0, "hardstyle: reverse bass entre kicks " << rev << " / en el tiempo " << onBeat);
+        CHECK (RhythmOptions::effectiveExtra (s, Instrument::Drums, 0, 1) == 2, "hardstyle: kick afinado");
+
+        s.style = "Gabber 90s";
+        applyGenreTracks (s);
+        CHECK (! s.instruments[(size_t) Instrument::Bass].enabled && ! s.instruments[(size_t) Instrument::Pad].enabled
+               && s.instruments[(size_t) Instrument::Synth].enabled, "gabber: sin bajo ni pad (el kick hace de bajo)");
+        s.style = "Libre";
+        CHECK (applyGenreTracks (s) == DrumMap::kNumPieces + kNumInstruments - 1 && genreUses ("hardgroove", Instrument::Pluck), "libre: todas las pistas");
+
+        // Newstyle: el pito va agudo, con notas fuera de la escala y el galope 1-3-4.
+        s.style = "Newstyle";
+        applyGenreTracks (s);
+        CHECK (s.synthIsPito(), "newstyle: synth en pito");
+        auto nv = RuleGenerator::generateVariation (s, 0, rng, nullptr);
+        int high = 0, chromatic = 0, gallop = 0, total = 0;
+        for (auto& n : nv.find (Instrument::Synth)->notes)
+        {
+            ++total;
+            high += n.pitch >= 72 ? 1 : 0;
+            chromatic += nv.find (Instrument::Synth) != nullptr && ! s.key.contains (n.pitch) ? 1 : 0;
+            const int pos = n.step % kStepsPerBeat;
+            gallop += (pos == 0 || pos == 12 || pos == 18) ? 1 : 0;
+            if (std::getenv ("RHYTHMAI_PITO") && n.step < kStepsPerBar * 2) std::cout << "  pito " << n.step / kSixteenth << " " << juce::MidiMessage::getMidiNoteName (n.pitch, true, true, 4) << " len " << n.length << std::endl;
+        }
+        CHECK (total >= 32 && high * 10 >= total * 9 && chromatic > 0 && gallop * 10 >= total * 9,
+               "newstyle: pito " << total << " notas, agudas " << high << ", cromáticas " << chromatic << ", galope " << gallop);
+
+        // Claude (MCP): elegir el género enciende sus pistas, como en el plugin.
+        SongSettings m;
+        juce::StringArray errs;
+        McpFormat::applySettings (m, juce::JSON::parse (R"({"genero":"hardstyle"})"), errs);
+        CHECK (m.style == "Hardstyle" && m.bpm == 150.0 && m.instruments[(size_t) Instrument::Bass].enabled, "MCP: hardstyle con sus pistas");
+    }
+
     // 3b. El género guía a los instrumentos: house -> bajo a contratiempo; techno -> bajo rodante.
     {
         SongSettings s;
@@ -304,7 +363,7 @@ int main (int argc, char** argv)
             {
                 const juce::String pid (DrumMap::all()[(size_t) p].id);
                 if (pid == "riser") continue;                                                         // FX: una nota larga a propósito
-                if (style == "Gabber 90s" && (pid == "open_hat" || pid == "cymbal")) continue;   // fijos en gabber por su opción "Según género"
+                if (genreFor (style).family == "Hardcore" && (pid == "open_hat" || pid == "cymbal")) continue;   // fijos en la familia hardcore por su opción "Según género"
                 SongSettings s; s.style = style; s.bars = 8; s.variations = 8;
                 for (auto& pc : s.pieces) pc.enabled = false;
                 for (auto& in : s.instruments) in.enabled = false;

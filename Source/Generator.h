@@ -28,6 +28,8 @@ struct SongSettings
     void fromVar (const juce::var&);
     // Rango efectivo (con octava y registro) de un instrumento.
     std::pair<int, int> rangeFor (Instrument) const;
+    // El synth hace de "pito" (newstyle): muy agudo y cromático a propósito, sin ajustar a la escala.
+    bool synthIsPito() const;
 };
 
 juce::StringArray availableStyles();

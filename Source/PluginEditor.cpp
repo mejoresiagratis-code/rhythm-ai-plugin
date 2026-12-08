@@ -383,6 +383,7 @@ void SampleButton::refresh()
     auto sm = proc.sampleIn (slot);
     const bool custom = src != RhythmAIProcessor::SoundInternal;
     setButtonText (src == RhythmAIProcessor::SoundFl ? U ("Canal de FL")
+                 : src == RhythmAIProcessor::SoundVst ? proc.vstName (slot)
                  : src == RhythmAIProcessor::SoundSample && sm != nullptr ? sm->name
                  : juce::String ("Interno"));
     setColour (juce::TextButton::buttonColourId, custom ? Palette::accent.withAlpha (0.45f) : Palette::cell);
@@ -390,6 +391,8 @@ void SampleButton::refresh()
     juce::String tip = U ("Con qué suena al pulsar Escuchar");
     if (src == RhythmAIProcessor::SoundSample && sm != nullptr)
         tip = U ("Se escucha con ") + sm->path + (melodic ? U ("\nNota raíz: ") + juce::MidiMessage::getMidiNoteName (proc.getSampleRoot (slot), true, true, 5) : juce::String());
+    else if (src == RhythmAIProcessor::SoundVst)
+        tip = U ("Suena con tu VST3 ") + proc.vstName (slot) + U (" cargado dentro del plugin. Clic > Abrir ventana para cambiar el preset.");
     else if (src == RhythmAIProcessor::SoundFl)
         tip = U ("Sale por MIDI a un canal de FL (canal MIDI 1) y no suena dentro. Clic > Canal de FL para ver los pasos o probar.");
     setTooltip (tip);
@@ -408,6 +411,21 @@ void SampleButton::chooseFile()
         [safe = juce::Component::SafePointer<SampleButton> (this)] (const juce::FileChooser& fc)
         {
             if (safe != nullptr && fc.getResult().existsAsFile()) safe->loadFile (fc.getResult());
+        });
+}
+
+void SampleButton::chooseVst()
+{
+    auto start = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files").getChildFile ("VST3");
+    chooser = std::make_unique<juce::FileChooser> (U ("Elige un VST3 (Serum 2, Sylenth1...)"), start.isDirectory() ? start : juce::File(), "*.vst3");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories,
+        [safe = juce::Component::SafePointer<SampleButton> (this)] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr) return;
+            const auto f = fc.getResult();
+            if (f.getFileExtension().equalsIgnoreCase (".vst3") && safe->proc.loadVst (safe->slot, f))
+                safe->proc.showVstWindow (safe->slot);
+            safe->refresh();
         });
 }
 
@@ -433,7 +451,22 @@ void SampleButton::showMenu()
         }
     }
     m.addSeparator();
-    m.addItem (12, U ("Canal de FL (tu Serum, Sylenth1...) ..."), true, src == RhythmAIProcessor::SoundFl);
+    // Tus VST3 dentro del plugin.
+    const auto loadedVst = proc.vstName (slot);
+    if (loadedVst.isNotEmpty())
+    {
+        m.addItem (13, U ("VST3: ") + loadedVst, true, src == RhythmAIProcessor::SoundVst);
+        m.addItem (14, U ("Abrir ventana de ") + loadedVst + U (" (preset)"));
+        m.addItem (15, U ("Quitar ") + loadedVst);
+    }
+    juce::PopupMenu vsts;
+    const auto recent = proc.recentVsts();
+    for (int i = 0; i < recent.size(); ++i)
+        vsts.addItem (2000 + i, juce::File (recent[i]).getFileNameWithoutExtension());
+    if (! recent.isEmpty()) vsts.addSeparator();
+    vsts.addItem (16, U ("Buscar un .vst3..."));
+    m.addSubMenu (loadedVst.isNotEmpty() ? U ("Cambiar VST3") : U ("VST3 dentro del plugin (Serum 2, Sylenth1...)"), vsts);
+    m.addItem (12, U ("Canal de FL por MIDI..."), true, src == RhythmAIProcessor::SoundFl);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<SampleButton> (this)] (int r)
     {
         if (safe == nullptr || r == 0) return;
@@ -446,6 +479,16 @@ void SampleButton::showMenu()
         {
             b->proc.setSoundSource (b->slot, RhythmAIProcessor::SoundFl);
             FlRoutePanel::launch (*b, b->proc, b->slot);
+        }
+        else if (r == 13) b->proc.setSoundSource (b->slot, RhythmAIProcessor::SoundVst);
+        else if (r == 14) b->proc.showVstWindow (b->slot);
+        else if (r == 15) b->proc.unloadVst (b->slot);
+        else if (r == 16) b->chooseVst();
+        else if (r >= 2000)
+        {
+            const auto recentList = b->proc.recentVsts();
+            if (juce::isPositiveAndBelow (r - 2000, recentList.size()) && b->proc.loadVst (b->slot, juce::File (recentList[r - 2000])))
+                b->proc.showVstWindow (b->slot);
         }
         else if (r >= 1000) b->proc.setSampleRoot (b->slot, r - 1000);
         b->refresh();
@@ -2329,7 +2372,10 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.21 · 8 dic 2026\n"
+    return U ("v1.0.22 · 8 dic 2026\n"
+              "• Sonido > VST3 dentro del plugin: carga Serum 2, Sylenth1 o cualquier VST3 en cada pista (o en el kit) y elige el preset en su ventana. Varias pistas a la vez, cada una con su sinte.\n"
+              "• El sinte y su preset se guardan con el proyecto de FL. Los últimos VST3 usados salen en el menú.\n\n"
+              "v1.0.21 · 8 dic 2026\n"
               "• Botón Sonido en cada pista y en el kit: Interno, tu sample o Canal de FL. Sustituye a \"Sonido interno\", al desplegable MIDI y a Canales.\n"
               "• Canal de FL: pasos con los números de puerto y botón Probar (4 notas) para comprobar que tu Serum, Sylenth1 o FPC lo recibe. Solo una pista a la vez (límite de FL).\n"
               "• Por defecto todo suena dentro: ya nada sale por MIDI sin que lo elijas.\n\n"

@@ -10,6 +10,7 @@
 #include "McpFormat.h"
 #include "McpServer.h"
 #include "SamplePlayer.h"
+#include "HostedPlugins.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -125,6 +126,12 @@ public:
     juce::String slotLabel (int slot) const;        // "Bajo", "Kick", "Percusión"
     juce::String soundLabel (int slot) const;       // texto corto del sonido: "Interno", "bass.wav", "Canal de FL"
     void sendTestNotes (int slot) { testRequest = slot; }   // 4 notas por MIDI para comprobar la conexión con FL
+    // VST3 dentro del plugin (hilo de mensajes).
+    bool loadVst (int slot, const juce::File&);    // deja el resultado en statusText
+    void unloadVst (int slot);
+    void showVstWindow (int slot) { hosted.showWindow (slot); }
+    juce::String vstName (int slot) const { return hosted.nameIn (slot); }
+    juce::StringArray recentVsts() const;          // últimos .vst3 usados en este PC
 
     // --- Compartido con el hilo de audio ---
     std::atomic<bool> previewSound { true };
@@ -165,6 +172,7 @@ private:
     int lastMidiTarget = -100;
     std::array<std::atomic<int>, Samples::kNumSlots> soundSource {};
     std::atomic<int> testRequest { -1 };
+    HostedPlugins hosted;
     int testSlot = -1;
     juce::int64 testPos = 0;
 

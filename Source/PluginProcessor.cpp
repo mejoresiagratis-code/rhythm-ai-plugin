@@ -23,9 +23,10 @@ bool RhythmAIProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void RhythmAIProcessor::prepareToPlay (double sr, int)
+void RhythmAIProcessor::prepareToPlay (double sr, int block)
 {
     sampleRate = sr;
+    hosted.prepare (sr, block);
     drumSynth.prepare (sr);
     toneSynth.prepare (sr);
     samplePlayer.prepare (sr);
@@ -586,6 +587,42 @@ void RhythmAIProcessor::clearSample (int slot)
     sendChangeMessage();
 }
 
+bool RhythmAIProcessor::loadVst (int slot, const juce::File& file)
+{
+    juce::String error;
+    if (! hosted.loadFile (slot, file, error))
+    {
+        statusText = U ("No se pudo cargar el VST3: ") + error;
+        sendChangeMessage();
+        return false;
+    }
+    soundSource[(size_t) slot] = SoundVst;
+    auto recent = recentVsts();
+    recent.removeString (file.getFullPathName());
+    recent.insert (0, file.getFullPathName());
+    recent.removeRange (8, recent.size());
+    userSettings->setValue ("vst3Recientes", recent.joinIntoString ("\n"));
+    userSettings->saveIfNeeded();
+    statusText = slotLabel (slot) + U (" suena con ") + hosted.nameIn (slot) + U (". Elige el preset en su ventana.");
+    sendChangeMessage();
+    return true;
+}
+
+void RhythmAIProcessor::unloadVst (int slot)
+{
+    hosted.unload (slot);
+    if (getSoundSource (slot) == SoundVst) soundSource[(size_t) slot] = samples[(size_t) slot] != nullptr ? (int) SoundSample : (int) SoundInternal;
+    sendChangeMessage();
+}
+
+juce::StringArray RhythmAIProcessor::recentVsts() const
+{
+    juce::StringArray list;
+    list.addLines (userSettings->getValue ("vst3Recientes"));
+    list.removeEmptyStrings();
+    return list;
+}
+
 int RhythmAIProcessor::flSlot() const
 {
     for (int i = 0; i < Samples::kNumSlots; ++i)
@@ -606,6 +643,7 @@ juce::String RhythmAIProcessor::soundLabel (int slot) const
     {
         case SoundSample: if (auto sm = sampleIn (slot)) return sm->name; return U ("Interno");
         case SoundFl:     return U ("Canal de FL");
+        case SoundVst:    return hosted.has (slot) ? hosted.nameIn (slot) : U ("Interno");
         default:          return U ("Interno");
     }
 }
@@ -624,6 +662,7 @@ void RhythmAIProcessor::setSoundSource (int slot, int source)
             }
         // El kit completo y sus piezas no pueden ir a la vez a FL y dentro de forma lógica: el kit manda.
     }
+    if (source == SoundVst && ! hosted.has (slot)) return;
     soundSource[(size_t) slot] = juce::jlimit (0, (int) SoundVst, source);
     sendChangeMessage();
 }
@@ -967,6 +1006,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         for (int ch = 1; ch <= 16; ++ch) midi.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
         toneSynth.reset();
         samplePlayer.reset();
+        hosted.allNotesOff();
     }
     wasPlaying = playing;
     internalPpq = (internalPlay && ! hostPlaying) ? ppqEnd : 0.0;
@@ -1001,6 +1041,19 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             // Con un sample tuyo en ese instrumento o pieza, suena el sample; si no, el sonido interno.
             const int piece = e.type == Instrument::Drums ? DrumMap::indexForNote (e.note) : -1;
             const int slot = e.type == Instrument::Drums ? (piece >= 0 ? Samples::slotForPiece (piece) : -1) : Samples::slotForInstrument (e.type);
+            // Tu VST3 cargado dentro: el del kit (todas las piezas menos el riser) o el de la pista/pieza.
+            const int kitSlot = Samples::slotForInstrument (Instrument::Drums);
+            const bool kitVst = e.type == Instrument::Drums && e.note != DrumMap::kRiserNote && soundSource[(size_t) kitSlot].load() == SoundVst;
+            const int vstSlot = kitVst ? kitSlot : (slot >= 0 && soundSource[(size_t) slot].load() == SoundVst ? slot : -1);
+            if (vstSlot >= 0 && hosted.has (vstSlot))
+            {
+                int note = e.note;
+                if (e.type == Instrument::Drums && pb != nullptr)
+                    note = juce::jlimit (0, 127, (kitVst ? pb->drumOut[(size_t) juce::jlimit (0, 127, e.note)] : pb->aloneOut[(size_t) juce::jmax (0, piece)]) + e.tune);
+                if (e.on) hosted.addMidi (vstSlot, juce::MidiMessage::noteOn (1, note, (juce::uint8) juce::jlimit (1, 127, e.velocity)), e.sample);
+                else hosted.addMidi (vstSlot, juce::MidiMessage::noteOff (1, note), e.sample);
+                continue;
+            }
             const bool wantsSample = slot >= 0 && soundSource[(size_t) slot].load() == SoundSample;
             const std::shared_ptr<const SampleSlot>* sample = (wantsSample && smp != nullptr && (*smp)[(size_t) slot] != nullptr) ? &(*smp)[(size_t) slot] : nullptr;
             if (sample != nullptr)
@@ -1020,6 +1073,7 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         for (int i = 0; i < numSamples; ++i)
             buffer.setSample (ch, i, std::tanh (buffer.getSample (ch, i)));
+    hosted.render (buffer, numSamples);   // tus VST3 suenan tal cual, sin el limitador del sonido interno
 }
 
 // ----------------------------------------------------------------------------- Estado
@@ -1037,6 +1091,7 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::Array<juce::var> sources;
     for (auto& c : soundSource) sources.add (c.load());
     root->setProperty ("sonidos", sources);
+    root->setProperty ("vst3", hosted.toVar());
     if (! melody.empty()) root->setProperty ("melodia", melody.toVar());
     juce::Array<juce::var> sampleList;
     for (int i = 0; i < Samples::kNumSlots; ++i)
@@ -1086,6 +1141,11 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto* list = root["sonidos"].getArray())
         for (int i = 0; i < juce::jmin (Samples::kNumSlots, list->size()); ++i)
             soundSource[(size_t) i] = juce::jlimit (0, (int) SoundVst, (int) (*list)[i]);
+    // Tus VST3 con su preset. Si alguno no está en este PC, esa pista vuelve al sonido interno.
+    const auto vstMissing = hosted.restore (root["vst3"]);
+    for (int i = 0; i < Samples::kNumSlots; ++i)
+        if (soundSource[(size_t) i].load() == SoundVst && ! hosted.has (i)) soundSource[(size_t) i] = SoundInternal;
+    for (auto& m : vstMissing) missing.add (m);
     melody = Melody::Source::fromVar (root["melodia"]);
     melodyOptions.as = static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, (int) root.getProperty ("melodia_es", (int) Instrument::Lead)));
     if (melodyOptions.as == Instrument::Drums) melodyOptions.as = Instrument::Lead;
@@ -1098,7 +1158,7 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
         for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
     selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
     statusText = missing.isEmpty() ? U ("Sesión restaurada.")
-                                   : U ("Sesión restaurada. No encuentro estos samples: ") + missing.joinIntoString (", ");
+                                   : U ("Sesión restaurada. No encuentro estos archivos o plugins: ") + missing.joinIntoString (", ");
     publishSelected();
     sendChangeMessage();
 }
@@ -1115,6 +1175,7 @@ void RhythmAIProcessor::resetAll()
     previewSound = true;
     followHost = false;
     for (auto& src : soundSource) src = SoundInternal;
+    hosted.unloadAll();
     soloInstrument = -1;
     soloPiece = -1;
     undoStack.clear();

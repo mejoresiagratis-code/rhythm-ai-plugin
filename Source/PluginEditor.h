@@ -108,6 +108,7 @@ public:
 
 private:
     void chooseFile();
+    void chooseVst();
     RhythmAIProcessor& proc;
     int slot;
     bool melodic, kit;

@@ -116,12 +116,13 @@ Herramientas:
 Cada pista tiene un botón **Sonido** en su barra (y el kit, **Sonido del kit**). Elige con qué suena al pulsar **Escuchar**:
 - **Interno:** los sintes y la batería del plugin (por defecto).
 - **Sample:** arrastra un audio (WAV, AIFF, FLAC, OGG o MP3) desde el **browser de FL** o el **Explorador** sobre la pista o pieza, o *Cargar sample...* en el menú. En percusión cada golpe dispara el sample entero; en melódicos se afina a cada nota (la **nota raíz**, C5 por defecto, se cambia en el menú). Se guarda la ruta con el proyecto.
+- **VST3 dentro del plugin:** *Sonido > VST3 dentro del plugin* > un VST3 reciente o *Buscar un .vst3...* (en C:\Program Files\Common Files\VST3). Se abre la ventana del sinte para elegir el preset (*Abrir ventana* la vuelve a abrir). Cada pista puede tener el suyo y suenan todas a la vez; el kit puede llevar un sampler o batería VST3 con notas GM. El sinte y su preset se guardan con el proyecto. Solo VST3: los VST2 (.dll) no se pueden cargar.
 - **Canal de FL:** la pista sale por MIDI (canal 1) a un canal de FL, por ejemplo tu Serum en el canal "bass", y deja de sonar dentro. El menú abre los pasos y un botón **Probar** que envía 4 notas para comprobarlo:
   1. En la ventana de Rhythm AI en FL: engranaje de arriba a la izquierda, sección **MIDI**, **Output port** = un número libre (p. ej. 6).
   2. En el canal que debe sonar: su ventana, mismo engranaje, **MIDI > Input port** = el mismo número.
   3. **Probar** y, si lo oyes, **Lo oigo**.
 
-Solo **una pista** puede ir a un canal de FL a la vez: FL da un único puerto de salida MIDI por plugin, y un sinte como Serum toca todo lo que le llega por su puerto. El kit completo sale con las notas de cada pieza (sin el riser); una pieza sola, en su nota (C5 por defecto). Un canal de sample de FL (Sampler) no tiene puerto MIDI: usa FPC o DirectWave. Lo que arrastras a FL sigue siendo el mismo .mid.
+Solo **una pista** puede ir a un canal de FL a la vez: FL da un único puerto de salida MIDI por plugin, y un sinte como Serum toca todo lo que le llega por su puerto. Para oír varias pistas con tus sintes a la vez, usa **VST3 dentro del plugin**. El kit completo sale con las notas de cada pieza (sin el riser); una pieza sola, en su nota (C5 por defecto). Un canal de sample de FL (Sampler) no tiene puerto MIDI: usa FPC o DirectWave. Lo que arrastras a FL sigue siendo el mismo .mid.
 
 ### Ajustes en vivo (densidad y swing)
 Encima de la rejilla, sin volver a generar:

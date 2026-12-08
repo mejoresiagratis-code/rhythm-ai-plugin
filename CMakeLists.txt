@@ -46,6 +46,7 @@ target_sources(RhythmAI PRIVATE
     Source/OllamaGenerator.cpp
     Source/DrumSynth.cpp
     Source/ToneSynth.cpp
+    Source/HostedPlugins.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
@@ -65,7 +66,8 @@ target_compile_definitions(RhythmAI PUBLIC
     JUCE_USE_CURL=1
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    JUCE_USE_MP3AUDIOFORMAT=1)
+    JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_PLUGINHOST_VST3=1)
 
 target_link_libraries(RhythmAI
     PRIVATE juce::juce_audio_utils juce::juce_audio_processors

@@ -737,11 +737,26 @@ std::vector<BeatNote> toBeats (const Conversion& c)
     std::vector<BeatNote> result;
     const auto& g = c.grid;
     if (g.bpm <= 0.0) return result;
+    // Desfase sistemático respecto a la rejilla (Basic Pitch marca los ataques ~15 ms antes): la mediana
+    // de lo que se aleja cada ataque de su semicorchea, si es clara, se corrige en todas las notas.
+    double shift = 0.0;
+    {
+        std::vector<double> r;
+        auto add = [&] (double t) { const double b = g.secondsToBeats (t) * 4.0; r.push_back (b - std::round (b)); };
+        if (c.drums) for (auto& h : c.hits) add (h.time); else for (auto& n : c.notes) add (n.start);
+        if (r.size() >= 8)
+        {
+            std::nth_element (r.begin(), r.begin() + (long) r.size() / 2, r.end());
+            const double med = r[r.size() / 2];
+            if (std::abs (med) > 0.05 && std::abs (med) < 0.35) shift = -med / 4.0;
+        }
+    }
+    auto beatOf = [&] (double t) { return g.secondsToBeats (t) + shift; };
     if (c.drums)
     {
         for (auto& h : c.hits)
         {
-            const double b = snap (g.secondsToBeats (h.time));
+            const double b = snap (beatOf (h.time));
             result.push_back ({ b, b + 0.25, gmNoteFor (h.piece), h.velocity });
         }
     }
@@ -751,8 +766,8 @@ std::vector<BeatNote> toBeats (const Conversion& c)
         for (auto& n : c.notes) maxAmp = std::max (maxAmp, n.amplitude);
         for (auto& n : c.notes)
         {
-            const double b = snap (g.secondsToBeats (n.start));
-            const double e = std::max (b + 0.125, snap (g.secondsToBeats (n.end)));
+            const double b = snap (beatOf (n.start));
+            const double e = std::max (b + 0.125, snap (beatOf (n.end)));
             const int vel = juce::jlimit (1, 127, (int) std::round (50.0 + 77.0 * n.amplitude / std::max (maxAmp, 1.0e-6f)));
             result.push_back ({ b, e, n.pitch, vel });
         }

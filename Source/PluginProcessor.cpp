@@ -11,6 +11,7 @@ RhythmAIProcessor::RhythmAIProcessor()
     o.osxLibrarySubFolder = "Application Support";
     userSettings = std::make_unique<juce::PropertiesFile> (o);
     for (auto& r : sampleRoot) r = 60;
+    settings.stepsPerBar = validStepsPerBar ((int) getUserNumber ("pasosPorCompas", kCoarseStepsPerBar));   // la última rejilla elegida
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
     startTimerHz (10);
@@ -1583,6 +1584,7 @@ void RhythmAIProcessor::resetAll()
 {
     internalPlay = false;
     settings = SongSettings();
+    settings.stepsPerBar = validStepsPerBar ((int) getUserNumber ("pasosPorCompas", kCoarseStepsPerBar));
     melody = Melody::Source();
     melodyOptions = Melody::Options();
     for (auto& sm : samples) sm = nullptr;

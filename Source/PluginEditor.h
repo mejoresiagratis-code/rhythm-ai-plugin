@@ -359,6 +359,8 @@ public:
     std::function<void()> onFocus;                       // clic en esta rejilla: pasa a ser la pista activa
     std::function<void (bool)> onAllChanged;             // botón Todas
     std::function<void (double, double)> onHorizontal;   // zoom o desplazamiento en el tiempo (se copia a las demás)
+    std::function<void()> onGridChanged;                 // pasos por compás cambiados (se copia a las demás)
+    void syncGrid();                                     // pone el desplegable de pasos como en los ajustes
     void setHorizontal (double zoomX, double scrollX);
     void setToolsVisible (bool);                         // zoom y Todas solo en la primera rejilla
     void setFocused (bool);
@@ -427,6 +429,7 @@ private:
     bool syncing = false;
     juce::ScrollBar hbar { false }, vbar { true };
     juce::TextButton allButton { "Todas" }, zoomOut { "-" }, zoomIn { "+" }, fitButton { "Ajustar" };
+    juce::ComboBox gridBox;   // pasos por compás
 };
 
 // Zona desde la que se arrastra el .mid del instrumento visible al canal de FL.

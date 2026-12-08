@@ -276,3 +276,19 @@ juce::String MidiExport::fileNameFor (const Variation& v, const Track& t)
 {
     return fileNameFor (v, infoFor (t.type).id);
 }
+
+juce::String gridChoiceLabel (int n)
+{
+    switch (n)
+    {
+        case 4:  return U ("4 (negras)");
+        case 8:  return U ("8 (corcheas)");
+        case 12: return U ("12 (tresillos de corchea)");
+        case 16: return U ("16 (semicorcheas)");
+        case 24: return U ("24 (tresillos de semicorchea)");
+        case 32: return U ("32 (fusas)");
+        case 48: return U ("48 (tresillos de fusa)");
+        case 96: return U ("96 (libre)");
+        default: return juce::String (n);
+    }
+}

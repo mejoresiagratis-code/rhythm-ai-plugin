@@ -161,6 +161,12 @@ juce::StringArray applySettings (SongSettings& s, const juce::var& v, juce::Stri
         if (i >= 0) { s.energy = i; changed.add (U ("energía: ") + Mood::energyNames()[i]); }
         else errors.add (U ("energia: Según emoción, Baja, Media, Alta o Máxima (o 0-4)"));
     }
+    if (v.hasProperty ("pasos_por_compas"))
+    {
+        const int n = (int) v["pasos_por_compas"];
+        if (validStepsPerBar (n) == n) { s.stepsPerBar = n; changed.add (U ("pasos por compás: ") + juce::String (n)); }
+        else errors.add (U ("pasos_por_compas: 4, 8, 12, 16, 24, 32, 48 o 96"));
+    }
 
     if (auto* obj = v["instrumentos"].getDynamicObject())
         for (auto& p : obj->getProperties())
@@ -293,6 +299,7 @@ juce::var settingsToVar (const SongSettings& s)
     o->setProperty ("emocion", s.mood.isEmpty() ? U ("Según género") : s.mood);
     o->setProperty ("variar_estilo", Mood::varyNames()[juce::jlimit (0, 2, s.vary)]);
     o->setProperty ("energia", Mood::energyNames()[juce::jlimit (0, 4, s.energy)]);
+    o->setProperty ("pasos_por_compas", validStepsPerBar (s.stepsPerBar));
     auto* inst = new juce::DynamicObject();
     for (auto& info : allInstruments())
         if (info.type != Instrument::Drums) inst->setProperty (info.id, s.instruments[(size_t) info.type].enabled);
@@ -353,6 +360,9 @@ juce::var vocabulary()
     o->setProperty ("emociones", moods);
     o->setProperty ("variar_estilo", Mood::varyNames());
     o->setProperty ("energia", Mood::energyNames());
+    juce::StringArray grids;
+    for (int n : kGridChoices) grids.add (gridChoiceLabel (n));
+    o->setProperty ("pasos_por_compas", grids);
     juce::StringArray inst, pieces;
     for (auto& info : allInstruments()) if (info.type != Instrument::Drums) inst.add (juce::String (info.id) + " (" + juce::String (info.low) + "-" + juce::String (info.high) + ")");
     for (auto& p : DrumMap::all()) pieces.add (juce::String (p.id) + " (" + juce::String (p.note) + ")");

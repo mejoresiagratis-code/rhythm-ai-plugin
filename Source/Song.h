@@ -14,6 +14,14 @@ constexpr int kStepsPerBar = 96;
 constexpr int kStepsPerBeat = 24;
 constexpr int kSixteenth = 6;            // una semicorchea en pasos finos
 constexpr int kCoarseStepsPerBar = 16;   // rejilla de los generadores y de la IA
+// Pasos por compás que se pueden elegir para la rejilla (todos dividen 96): 12 y 24 son de tresillos.
+constexpr int kGridChoices[] = { 4, 8, 12, 16, 24, 32, 48, 96 };
+inline int validStepsPerBar (int n)
+{
+    for (int c : kGridChoices) if (c == n) return n;
+    return kCoarseStepsPerBar;
+}
+juce::String gridChoiceLabel (int stepsPerBar);   // "16 (semicorcheas)", "12 (tresillos de corchea)"...
 constexpr bool isSwungStep (int step) { return step % (2 * kSixteenth) == kSixteenth; }   // semicorchea débil
 constexpr int kSampleRootNote = 60;   // C5 en FL: el sample suena en su tono original
 

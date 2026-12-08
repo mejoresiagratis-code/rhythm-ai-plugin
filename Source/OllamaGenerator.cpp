@@ -97,7 +97,7 @@ namespace
 
     const juce::String systemPrompt = U (
         "Eres un productor musical experto. Escribes patrones MIDI para FL Studio en JSON.\n"
-        "Rejilla: 16 pasos (semicorcheas) por compás de 4/4. El paso 0 es el primer tiempo.\n"
+        "La rejilla (pasos por compás de 4/4) se indica en cada petición. El paso 0 es el primer tiempo.\n"
         "Batería: una cadena por pieza con un carácter por paso: X = golpe fuerte, x = golpe normal, "
         "g = nota fantasma, . = silencio. Puedes separar compases con |.\n"
         "Instrumentos melódicos: lista de notas [paso, duracion_en_pasos, nota_midi, velocity]. "
@@ -139,11 +139,14 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
                "el plugin la ajusta después.\n");
     if (s.description.isNotEmpty()) user << U ("Descripción: ") << s.description << "\n";
     if (auto* mood = Mood::find (s.mood)) user << U ("Emoción: ") << mood->name << " (" << mood->hint << U (").\n");
-    user << "Tempo: " << juce::roundToInt (s.bpm) << " BPM. Compases: " << s.bars
-         << " (pasos 0 a " << s.bars * 16 - 1 << U ("; cada cadena de batería tiene ") << s.bars * 16 << " caracteres)\n"
+    const int grid = validStepsPerBar (s.stepsPerBar);
+    user << U ("Rejilla: ") << grid << U (" pasos por compás (") << gridChoiceLabel (grid).fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false)
+         << U ("). Tempo: ") << juce::roundToInt (s.bpm) << " BPM. Compases: " << s.bars
+         << " (pasos 0 a " << s.bars * grid - 1 << U ("; cada cadena de batería tiene ") << s.bars * grid << " caracteres)\n"
          << "Tonalidad: " << s.key.toString() << "\n"
          << U ("Progresión:");
-    for (auto& c : prog) user << " " << c.symbol << " (pasos " << c.start << "-" << c.start + c.length - 1 << ")";
+    for (auto& c : prog)   // la progresión está en semicorcheas: se pasa a la rejilla pedida
+        user << " " << c.symbol << " (pasos " << c.start * grid / kCoarseStepsPerBar << "-" << (c.start + c.length) * grid / kCoarseStepsPerBar - 1 << ")";
     user << "\nInstrumentos:\n";
     for (auto t : wanted) user << describeInstrument (s, t);
 
@@ -167,7 +170,8 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
     auto content = juce::JSON::parse (json["message"]["content"].toString());
     if (! content.isObject()) { error = U ("respuesta no válida del modelo"); return false; }
 
-    const int total = s.bars * kCoarseStepsPerBar;   // la IA escribe en semicorcheas
+    const int grid = validStepsPerBar (s.stepsPerBar);
+    const int total = s.bars * grid;   // la IA escribe en la rejilla elegida
     juce::Random rng;
     out.name = content["nombre"].toString().substring (0, 40);
     out.description = content["descripcion"].toString().substring (0, 160);
@@ -201,7 +205,7 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                     t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
         }
 
-        RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng);
+        RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }
     return ! out.tracks.empty();

@@ -116,6 +116,7 @@ juce::var SongSettings::toVar() const
     o->setProperty ("emocion", mood);
     o->setProperty ("variarEstilo", vary);
     o->setProperty ("energia", energy);
+    o->setProperty ("pasosPorCompas", stepsPerBar);
     o->setProperty ("tempo", bpm);
     o->setProperty ("compases", bars);
     o->setProperty ("tonica", key.root);
@@ -164,6 +165,7 @@ void SongSettings::fromVar (const juce::var& v)
     mood = v.getProperty ("emocion", "").toString();
     vary = juce::jlimit (0, 2, (int) v.getProperty ("variarEstilo", 0));
     energy = juce::jlimit (0, 4, (int) v.getProperty ("energia", 0));
+    stepsPerBar = validStepsPerBar ((int) v.getProperty ("pasosPorCompas", kCoarseStepsPerBar));
     bpm = v.getProperty ("tempo", bpm);
     bars = v.getProperty ("compases", bars);
     key.root = juce::jlimit (0, 11, (int) v.getProperty ("tonica", key.root));
@@ -1112,11 +1114,52 @@ Track toCoarse (const Track& fine)
     return t;
 }
 
-void finish (Track& t, const SongSettings& s, const Theory::Progression& prog, const Track* fineDrums, juce::Random& rng)
+void snapToGrid (Track& t, int cell)
 {
-    correct (t, s, s.bars * kCoarseStepsPerBar);
-    t = toFine (t);
+    if (cell <= 1) return;
+    for (auto& n : t.notes)
+    {
+        const int end = n.step + n.length;
+        n.step = (int) std::lround ((double) n.step / cell) * cell;
+        n.length = juce::jmax (cell, (int) std::lround ((double) (end - n.step) / cell) * cell);
+    }
+    std::vector<Note> out;
+    for (auto& n : t.notes)
+    {
+        bool dup = false;
+        for (auto& o : out) if (o.step == n.step && o.pitch == n.pitch) { dup = true; o.velocity = juce::jmax (o.velocity, n.velocity); }
+        if (! dup) out.push_back (n);
+    }
+    t.notes = std::move (out);
+}
+
+void finish (Track& t, const SongSettings& s, const Theory::Progression& prog, const Track* fineDrums, juce::Random& rng, int gridSteps)
+{
+    gridSteps = validStepsPerBar (gridSteps);
+    correct (t, s, s.bars * gridSteps);
+    const int mul = kStepsPerBar / gridSteps;
+    for (auto& n : t.notes) { n.step *= mul; n.length *= mul; }
+    // El patrón base cae en la rejilla elegida (8 = corcheas, 12 y 24 = tresillos...). Los adornos del botón "Más"
+    // (tresillos, redobles, fusas) se añaden después, como con 16.
+    const int cell = s.gridCell();
+    if (cell > 1 && kSixteenth % cell != 0) snapToGrid (t, cell);
     RhythmShaper::shape (t, s, prog, fineDrums, rng);
+    // Rejillas finas (32 o más): algún golpe doble de charles en el medio paso, para que se note la rejilla.
+    if (t.type == Instrument::Drums && cell < kSixteenth && ! s.instruments[(size_t) Instrument::Drums].locked)
+    {
+        const int offset = juce::jmax (cell, (int) std::lround ((double) kSixteenth / 2 / cell) * cell);
+        std::vector<Note> extra;
+        for (auto& n : t.notes)
+        {
+            if (n.pitch != DrumMap::noteFor ("hat") && n.pitch != DrumMap::noteFor ("shaker")) continue;
+            if (rng.nextFloat() > 0.12f) continue;
+            bool busy = false;
+            for (auto& o : t.notes) if (o.pitch == n.pitch && o.step > n.step && o.step < n.step + kSixteenth) busy = true;
+            if (! busy) extra.push_back ({ n.step + offset, juce::jmin (n.length, offset), n.pitch, juce::jmax (30, n.velocity - 30) });
+        }
+        t.notes.insert (t.notes.end(), extra.begin(), extra.end());
+        std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
+    }
     correct (t, s, s.bars * kStepsPerBar);
 }
 

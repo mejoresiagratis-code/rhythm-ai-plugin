@@ -1552,6 +1552,30 @@ TrackView::TrackView (RhythmAIProcessor& p) : proc (p)
     setHelp (zoomIn, U ("Acercar (Ctrl + rueda)"), U ("Ctrl + rueda acerca o aleja en el tiempo; Ctrl + Mayús + rueda cambia el alto de las filas."));
     setHelp (fitButton, U ("Ver todo el loop"), U ("Quita el zoom. También con doble clic en la regla de compases."));
     for (auto* b : { &allButton, &zoomOut, &zoomIn, &fitButton }) addAndMakeVisible (b);
+
+    for (int n : kGridChoices) gridBox.addItem (juce::String (n) + U (" pasos"), n);
+    gridBox.setSelectedId (validStepsPerBar (proc.settings.stepsPerBar), juce::dontSendNotification);
+    gridBox.onChange = [this]
+    {
+        const int n = validStepsPerBar (gridBox.getSelectedId());
+        if (n == proc.settings.stepsPerBar) return;
+        proc.settings.stepsPerBar = n;
+        juce::Component::SafePointer<TrackView> safe (this);
+        if (onGridChanged) onGridChanged();
+        if (safe != nullptr) safe->repaint();
+    };
+    setHelp (gridBox, U ("Pasos por compás"),
+             U ("La rejilla para poner, mover y alargar notas, y la del patrón al generar: 4 negras, 8 corcheas, 12 tresillos de corchea, "
+                "16 semicorcheas, 24 tresillos de semicorchea, 32 fusas, 48 tresillos de fusa, 96 libre. Las notas que ya hay no se mueven; "
+                "pulsa Generar para que el patrón siga la rejilla nueva. Alt al arrastrar = paso fino."));
+    addAndMakeVisible (gridBox);
+}
+
+void TrackView::syncGrid()
+{
+    const int n = validStepsPerBar (proc.settings.stepsPerBar);
+    if (gridBox.getSelectedId() != n) gridBox.setSelectedId (n, juce::dontSendNotification);
+    repaint();
 }
 
 void TrackView::setInstrument (Instrument t, int piece)
@@ -1568,6 +1592,7 @@ void TrackView::setToolsVisible (bool v)
 {
     toolsVisible = v;
     for (auto* b : { &allButton, &zoomOut, &zoomIn, &fitButton }) b->setVisible (v);
+    gridBox.setVisible (v);
     repaint();
 }
 
@@ -1624,6 +1649,8 @@ void TrackView::resized()
     zoomOut.setBounds (top.removeFromRight (24));
     top.removeFromRight (3);
     allButton.setBounds (top.removeFromRight (56));
+    top.removeFromRight (3);
+    gridBox.setBounds (top.removeFromRight (92));
     const bool h = zoom().x > 1.001, v = zoom().y > 1.001;
     auto area = gridArea();
     hbar.setVisible (h);
@@ -1726,7 +1753,7 @@ void TrackView::paintRuler (juce::Graphics& g, const Geo& geo, int cols)
 {
     auto ruler = juce::Rectangle<int> (geo.area.getX(), 0, geo.area.getWidth(), rulerH);
     juce::Graphics::ScopedSaveState save (g);
-    g.reduceClipRegion (toolsVisible ? ruler.withRight (allButton.getX() - 4) : ruler);
+    g.reduceClipRegion (toolsVisible ? ruler.withRight (gridBox.getX() - 4) : ruler);
     g.setFont (juce::FontOptions (11.0f));
     const double barW = geo.colW * kStepsPerBar;
     for (int c = 0; c < cols; c += kStepsPerBeat)
@@ -1930,14 +1957,15 @@ void TrackView::paint (juce::Graphics& g)
             g.fillRect (juce::Rectangle<float> ((float) area.getX(), y, (float) area.getWidth(), rowH - 1));
         }
 
-        // Líneas de tiempo y compás; al acercar aparecen las fusas.
-        const int step = colW * kSixteenth > 36 ? kSixteenth / 2 : kSixteenth;
+        // Líneas de tiempo y compás en los pasos elegidos; al acercar aparece la mitad del paso.
+        const int cell = proc.settings.gridCell();
+        const int step = colW * cell > 36 && cell % 2 == 0 ? cell / 2 : cell;
         const int first = juce::jmax (0, (int) ((area.getX() - geo.x0) / colW) / step * step);
         for (int c = first; c <= cols; c += step)
         {
             const float x = (float) (geo.x0 + c * colW);
             if (x > area.getRight() + 1) break;
-            const bool bar = c % kStepsPerBar == 0, beat = c % kStepsPerBeat == 0, six = c % kSixteenth == 0;
+            const bool bar = c % kStepsPerBar == 0, beat = c % kStepsPerBeat == 0, six = c % cell == 0;
             g.setColour (bar ? Palette::dim : beat ? Palette::bg.withAlpha (0.7f) : six ? Palette::bg.withAlpha (0.25f) : Palette::bg.withAlpha (0.12f));
             g.drawLine (x, (float) area.getY(), x, (float) area.getBottom(), bar ? 1.5f : 1.0f);
         }
@@ -1945,7 +1973,7 @@ void TrackView::paint (juce::Graphics& g)
         if (playhead >= 0)
         {
             g.setColour (juce::Colours::white.withAlpha (0.12f));
-            g.fillRect (juce::Rectangle<float> ((float) (geo.x0 + std::floor (playhead / kSixteenth) * kSixteenth * colW), (float) area.getY(), (float) (colW * kSixteenth), (float) area.getHeight()));
+            g.fillRect (juce::Rectangle<float> ((float) (geo.x0 + std::floor (playhead / cell) * cell * colW), (float) area.getY(), (float) (colW * cell), (float) area.getHeight()));
         }
 
         const auto shown = t->withoutOverlaps();
@@ -2129,12 +2157,13 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
     }
 
     const int row = (int) std::floor ((e.y - geo.y0) / geo.rowH);
-    const int col = juce::jmax (0, (int) downFine / kSixteenth * kSixteenth);   // a semicorcheas
+    const int cell = proc.settings.gridCell();
+    const int col = juce::jmax (0, (int) downFine / cell * cell);   // al paso de la rejilla elegida
     if (! juce::isPositiveAndBelow (row, (int) rowList.size()) || col >= v->totalSteps()) return;
 
     // Casilla vacía: añade una nota (clic derecho = suave). Arrastrando hacia la derecha se alarga.
     const int pitch = rowList[(size_t) row];
-    if (proc.toggleNote (type, col, kSixteenth, pitch, e.mods.isPopupMenu() ? 50 : 100)
+    if (proc.toggleNote (type, col, cell, pitch, e.mods.isPopupMenu() ? 50 : 100)
         && (type != Instrument::Drums || pitch == DrumMap::kRiserNote))
     {
         newNoteStep = col;
@@ -2151,17 +2180,18 @@ void TrackView::mouseDrag (const juce::MouseEvent& e)
     const Track* t = v != nullptr ? v->find (type) : nullptr;
     if (t == nullptr) return;
     const double fine = fineStepAt (e.x);
+    const int cell = proc.settings.gridCell();
 
     if (drag == Drag::lengthen)
     {
-        const int col = (int) fine / kSixteenth * kSixteenth;
-        proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (kSixteenth, col - newNoteStep + kSixteenth));
+        const int col = (int) fine / cell * cell;
+        proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (cell, col - newNoteStep + cell));
     }
     else if (drag == Drag::resize)
     {
-        // El final se ajusta a semicorcheas (Alt: paso fino) y nunca baja de una fusa.
-        int end = e.mods.isAltDown() ? (int) std::round (fine) : (int) std::round (fine / kSixteenth) * kSixteenth;
-        proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (kSixteenth / 2, end - newNoteStep));
+        // El final se ajusta a la rejilla elegida (Alt: paso fino) y nunca baja de un paso.
+        int end = e.mods.isAltDown() ? (int) std::round (fine) : (int) std::round (fine / cell) * cell;
+        proc.setNoteLength (type, newNoteStep, newNotePitch, juce::jmax (juce::jmin (cell, kSixteenth / 2), end - newNoteStep));
     }
     else if (drag == Drag::move)
     {
@@ -2171,9 +2201,9 @@ void TrackView::mouseDrag (const juce::MouseEvent& e)
             proc.beginEdit();
             moved = true;
         }
-        // Se mueve por semicorcheas desde su sitio (conserva tresillos); Alt = paso fino.
+        // Se mueve por pasos de la rejilla desde su sitio (conserva tresillos); Alt = paso fino.
         const double delta = fine - downFine;
-        const int shift = e.mods.isAltDown() ? (int) std::round (delta) : (int) std::round (delta / kSixteenth) * kSixteenth;
+        const int shift = e.mods.isAltDown() ? (int) std::round (delta) : (int) std::round (delta / cell) * cell;
         auto rowList = rows (*v, *t);
         const int row = juce::jlimit (0, (int) rowList.size() - 1, rowAt (e.y, (int) rowList.size()));
         const int targetStep = juce::jlimit (0, v->totalSteps() - 1, origStep + shift);
@@ -2830,6 +2860,11 @@ void RhythmAIEditor::rebuildStacks()
             }
             else v->setAllMode (false);
         };
+        v->onGridChanged = [this]
+        {
+            for (auto* other : views) other->syncGrid();
+            proc.setUserNumber ("pasosPorCompas", proc.settings.stepsPerBar);
+        };
         v->onHorizontal = [this, v] (double zx, double sx)
         {
             for (auto* other : views)
@@ -3009,6 +3044,7 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
         loadGlobals();
         pruneEyes();
         refreshPanels();
+        for (auto* tv : views) tv->syncGrid();
     }
     soloButton.setToggleState (proc.soloInstrument.load() >= 0, juce::dontSendNotification);
     refreshLiveButtons();
@@ -3194,7 +3230,9 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.35 · 8 dic 2026\n"
+    return U ("v1.0.36 · 8 dic 2026\n"
+              "• Pasos por compás: desplegable encima de la rejilla (4, 8, 12, 16, 24, 32, 48 o 96). Cambia las líneas y el paso al poner, mover y alargar notas, y el patrón base al generar (12 y 24 = tresillos; 32 o más añaden algún golpe doble de charles). La IA local también escribe en esa rejilla. Se recuerda la última.\n\n"
+              "v1.0.35 · 8 dic 2026\n"
               "• Emoción: cada género tiene las suyas (Gabber: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; 20 en total). Cambia los acordes automáticos, el movimiento del bajo, el contorno del lead, la fuerza y la densidad. \"Al azar\" pone una distinta en cada variación y la tarjeta dice cuál.\n"
               "• Variar estilo (Un poco / Mucho): sortea el movimiento del bajo, el estilo del lead, el ritmo de los acordes, el pluck y el synth entre lo que encaja en el género; con Mucho también contorno, frase, agrupaciones y extras de Más. Lo que eliges a mano no se toca. Energía: más o menos notas y fuerza.\n"
               "• Una pista fijada manda: al generar, su tonalidad y sus acordes pasan a los ajustes y el resto de pistas no choca con sus notas (ninguna a semitono mientras suena); las melodías bajan un poco donde suena la frase fijada. Se puede apagar en Ajustes > General.\n"

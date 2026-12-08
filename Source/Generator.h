@@ -12,6 +12,8 @@ struct SongSettings
     juce::String mood;                      // emoción: vacío = según género, "Al azar" o una de Mood::all()
     int vary = 0;                           // Variar estilo: 0 no, 1 un poco, 2 mucho
     int energy = 0;                         // 0 según la emoción, 1 baja, 2 media, 3 alta, 4 máxima
+    int stepsPerBar = kCoarseStepsPerBar;   // rejilla elegida: la de edición y la del patrón base (kGridChoices)
+    int gridCell() const { return kStepsPerBar / validStepsPerBar (stepsPerBar); }   // en pasos finos
     double bpm = 90.0;
     int bars = 2;
     Theory::Key key;                        // La menor por defecto
@@ -77,8 +79,12 @@ namespace RuleGenerator
     // Rejilla de semicorcheas (generadores e IA) <-> rejilla fina.
     Track toFine (const Track& coarse);
     Track toCoarse (const Track& fine);
-    // Corrige una pista en semicorcheas, la pasa a la rejilla fina y aplica las opciones rítmicas.
-    void finish (Track& coarse, const SongSettings&, const Theory::Progression&, const Track* fineDrums, juce::Random&);
+    // Pasa una pista escrita con gridSteps pasos por compás a la rejilla fina, la ajusta a los pasos por compás
+    // elegidos (SongSettings::stepsPerBar), la corrige y aplica las opciones rítmicas.
+    void finish (Track& coarse, const SongSettings&, const Theory::Progression&, const Track* fineDrums, juce::Random&,
+                 int gridSteps = kCoarseStepsPerBar);
+    // Lleva cada nota al paso más cercano de la rejilla (cell en pasos finos); quita las que se repiten.
+    void snapToGrid (Track&, int cell);
 
     // Crea una variación completa. Los instrumentos bloqueados se copian de 'locked'.
     // Se aplican la descripción, la emoción y "Variar estilo" (Mood::resolve). moodOverride: con "Al azar",

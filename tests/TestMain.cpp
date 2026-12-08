@@ -1143,6 +1143,41 @@ int main (int argc, char** argv)
         CHECK (h2.found && h2.keptKey && h2.key.root == 9 && h2.key.scale == 1, U ("respeta la tonalidad elegida si encaja"));
     }
 
+    // 18. Pasos por compás: el patrón base cae en la rejilla elegida; 32 añade golpes dobles; se guarda.
+    {
+        for (int grid : { 4, 8, 12, 16, 24, 32 })
+        {
+            SongSettings s;
+            s.style = "Techno";
+            applyGenreTracks (s);
+            for (auto in2 : { Instrument::Bass, Instrument::Lead, Instrument::Chords }) s.instruments[(size_t) in2].enabled = true;
+            s.stepsPerBar = grid;
+            const int cell = kStepsPerBar / grid;
+            juce::Random rr (11);
+            int on = 0, all = 0, half = 0;
+            for (int i = 0; i < 8; ++i)
+            {
+                auto v = RuleGenerator::generateVariation (s, i, rr, nullptr);
+                for (auto& t : v.tracks)
+                    for (auto& n : t.notes)
+                    {
+                        ++all;
+                        if (n.step % cell == 0) ++on;
+                        if (n.step % kSixteenth != 0) ++half;
+                    }
+            }
+            CHECK (all > 100 && on * 100 >= all * 90, juce::String (grid) + U (" pasos: ") + juce::String (on) + " de " + juce::String (all) + U (" notas en la rejilla"));
+            if (grid == 32) CHECK (half > 0, U ("32 pasos: hay golpes entre semicorcheas (") + juce::String (half) + ")");
+        }
+        SongSettings a;
+        a.stepsPerBar = 24;
+        SongSettings b;
+        b.fromVar (a.toVar());
+        CHECK (b.stepsPerBar == 24 && b.gridCell() == 4, U ("los pasos por compás se guardan con la sesión"));
+        b.fromVar (juce::JSON::parse ("{\"pasosPorCompas\": 7}"));
+        CHECK (b.stepsPerBar == 16, U ("un valor raro vuelve a 16"));
+    }
+
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;
     return failures == 0 ? 0 : 1;
 }

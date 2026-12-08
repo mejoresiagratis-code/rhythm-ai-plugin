@@ -11,6 +11,7 @@
 #include "McpServer.h"
 #include "SamplePlayer.h"
 #include "HostedPlugins.h"
+#include "FlpReader.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -95,6 +96,9 @@ public:
     Melody::Source melody;
     Melody::Options melodyOptions;
     bool loadMelodyFile (const juce::File&);        // deja el resultado en statusText
+    // Notas de un pattern y canal de un proyecto de FL (.flp) como "Tu melodía"; -1 = la parte con más notas.
+    // También pone el tempo del proyecto.
+    bool loadMelodyFromFlp (const juce::File&, int pattern = -1, int channel = -1);
     juce::String melodySummary() const;             // tonalidad, acordes y notas que chocan
     void createMelodyVariations();                  // sustituye la lista de variaciones
     void startRecording();

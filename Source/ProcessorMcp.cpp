@@ -670,6 +670,41 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         out->setProperty ("presets", names);
         out->setProperty ("carpeta", presetFolder().getFullPathName());
     }
+    else if (action == "leer_flp")
+    {
+        Flp::Project project;
+        juce::String err;
+        const juce::File file (cmd["archivo"].toString());
+        if (! juce::File::isAbsolutePath (cmd["archivo"].toString()) || ! Flp::read (file, project, err))
+        {
+            ok = false;
+            errors.add (err.isNotEmpty() ? err : U ("manda \"archivo\" con la ruta completa del .flp"));
+            return outVar;
+        }
+        out->setProperty ("tempo", project.bpm);
+        out->setProperty ("version_fl", project.version);
+        juce::Array<juce::var> channels, parts;
+        for (auto& c : project.channels)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("id", c.first);
+            o->setProperty ("nombre", project.channelName (c.first));
+            channels.add (juce::var (o));
+        }
+        for (auto& p : project.parts())
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("patron", p.pattern);
+            o->setProperty ("canal", p.channel);
+            o->setProperty ("notas", p.notes);
+            o->setProperty ("nombre", p.label);
+            parts.add (juce::var (o));
+        }
+        out->setProperty ("canales", channels);
+        out->setProperty ("partes", parts);
+        out->setProperty ("aviso", U ("Un plugin no puede crear canales, efectos ni automatizaciones en FL: de aquí se usan el tempo y las notas "
+                                      "(variaciones_de_melodia con archivo, patron y canal)."));
+    }
     else
     {
         ok = false;

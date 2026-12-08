@@ -11,6 +11,7 @@
 #include "../Source/McpFormat.h"
 #include "../Source/SamplePlayer.h"
 #include "../Source/McpServer.h"
+#include "../Source/FlpReader.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -604,10 +605,63 @@ int main (int argc, char** argv)
         CHECK (! RuleGenerator::regenerateTrack (foreign, s, Instrument::Bass), U ("variación sin semilla (IA/Claude) no se toca"));
     }
 
+    // 13. Proyecto de FL (.flp) sintético: tempo, canales y notas por pattern.
+    {
+        juce::MemoryOutputStream ev;
+        auto varint = [&] (size_t n) { do { auto c = (juce::uint8) (n & 0x7f); n >>= 7; if (n) c |= 0x80; ev.writeByte ((char) c); } while (n); };
+        auto textEv = [&] (int id, const juce::String& t, bool utf16)
+        {
+            juce::MemoryOutputStream d;
+            if (utf16) { for (auto c : t) d.writeShort ((short) c); d.writeShort (0); }
+            else { d.write (t.toRawUTF8(), t.getNumBytesAsUTF8()); d.writeByte (0); }
+            ev.writeByte ((char) id); varint (d.getDataSize()); ev.write (d.getData(), d.getDataSize());
+        };
+        auto word = [&] (int id, int v) { ev.writeByte ((char) id); ev.writeShort ((short) v); };
+        auto dword = [&] (int id, int v) { ev.writeByte ((char) id); ev.writeInt (v); };
+        textEv (Flp::FlVersion, "21.0.3.3517", false);
+        dword (Flp::Tempo, 140000);
+        word (Flp::PatNew, 1);
+        textEv (Flp::PatName, "Drop", true);
+        {
+            juce::MemoryOutputStream d;
+            auto note = [&] (int pos, int ch, int len, int key, int vel)
+            {
+                d.writeInt (pos); d.writeShort (0x4000); d.writeShort ((short) ch); d.writeInt (len); d.writeShort ((short) key);
+                d.writeShort (0); d.writeByte (120); d.writeByte (0); d.writeByte (64); d.writeByte (0); d.writeByte (64);
+                d.writeByte ((char) vel); d.writeByte (-128); d.writeByte (-128);
+            };
+            note (0, 0, 48, 45, 100); note (96, 0, 48, 48, 90); note (192, 0, 96, 52, 110);
+            note (0, 1, 384, 69, 80); note (384, 1, 384, 72, 80);
+            ev.writeByte ((char) Flp::PatNotes); varint (d.getDataSize()); ev.write (d.getData(), d.getDataSize());
+        }
+        word (Flp::ChanNew, 0); textEv (Flp::ChanName, "Bass", true);
+        word (Flp::ChanNew, 1); textEv (Flp::ChanInternalName, "Sytrus", true); textEv (Flp::ChanName, "Lead", true);
+        textEv (Flp::ChanName, "Fruity Reverb 2", true);   // efecto del mezclador: no es el nombre del canal
+        juce::MemoryOutputStream file;
+        file.write ("FLhd", 4); file.writeInt (6); file.writeShort (0); file.writeShort (2); file.writeShort (96);
+        file.write ("FLdt", 4); file.writeInt ((int) ev.getDataSize()); file.write (ev.getData(), ev.getDataSize());
+        Flp::Project prj; juce::String err;
+        CHECK (Flp::parse (file.getMemoryBlock(), prj, err), U ("lee el .flp: ") + err);
+        CHECK (std::abs (prj.bpm - 140.0) < 0.01 && prj.ppq == 96 && prj.version.startsWith ("21"), "tempo, ppq y versión del .flp");
+        CHECK (prj.channelName (0) == "Bass" && prj.channelName (1) == "Lead", U ("nombres de canal (sin el efecto): ") + prj.channelName (1));
+        const auto parts = prj.parts();
+        CHECK (parts.size() == 2 && parts[0].channel == 0 && parts[0].notes == 3 && parts[0].label.startsWith ("Drop"), U ("partes por pattern y canal"));
+        auto mf = prj.toMidi (1, 1);
+        int ons = 0;
+        for (auto* e : *mf.getTrack (0)) ons += e->message.isNoteOn() ? 1 : 0;
+        CHECK (ons == 2 && mf.getTimeFormat() == 96, U ("MIDI del canal Lead"));
+        auto tmp = outDir.getChildFile ("prueba.flp");
+        tmp.replaceWithData (file.getData(), file.getDataSize());
+        Melody::Source src;
+        auto mid = outDir.getChildFile ("prueba-flp.mid");
+        { mid.deleteFile(); juce::FileOutputStream o (mid); prj.toMidi (1, 0).writeTo (o); }
+        CHECK (Melody::loadMidiFile (mid, src, err) && src.notes.size() == 3, U ("el pattern del .flp entra como Tu melodía"));
+    }
+
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
     {
         const auto list = McpServer::toolList()["tools"];
-        CHECK (list.isArray() && list.size() == 16, U ("16 herramientas MCP (hay ") + juce::String (list.size()) + ")");
+        CHECK (list.isArray() && list.size() == 17, U ("17 herramientas MCP (hay ") + juce::String (list.size()) + ")");
         std::set<juce::String> names;
         bool schemas = true;
         for (int i = 0; i < list.size(); ++i)
@@ -619,7 +673,7 @@ int main (int argc, char** argv)
         }
         CHECK (schemas, U ("cada herramienta con descripción, esquema e \"instancia\""));
         for (auto* n : { "describir_opciones", "ajustes_de_pista", "ajustes_en_vivo", "editar_notas", "deshacer_o_nuevo", "escuchar",
-                         "sonido_de_pista", "presets", "instancias" })
+                         "sonido_de_pista", "presets", "instancias", "leer_flp" })
             CHECK (names.count (n) == 1, U ("falta la herramienta ") + n);
     }
 

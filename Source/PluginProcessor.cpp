@@ -421,6 +421,43 @@ bool RhythmAIProcessor::loadMelodyFile (const juce::File& file)
     return true;
 }
 
+bool RhythmAIProcessor::loadMelodyFromFlp (const juce::File& file, int pattern, int channel)
+{
+    Flp::Project project;
+    juce::String error;
+    auto fail = [&] (const juce::String& why)
+    {
+        statusText = "No se pudo leer " + file.getFileName() + ": " + why;
+        sendChangeMessage();
+        return false;
+    };
+    if (! Flp::read (file, project, error)) return fail (error);
+    const auto parts = project.parts();
+    const Flp::Project::Part* chosen = nullptr;
+    for (auto& p : parts)
+        if ((pattern < 0 || p.pattern == pattern) && (channel < 0 || p.channel == channel)) { chosen = &p; break; }
+    if (chosen == nullptr) return fail (U ("ese pattern no tiene notas en ese canal"));
+
+    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-flp.mid");
+    {
+        temp.deleteFile();
+        juce::FileOutputStream out (temp);
+        if (! out.openedOk() || ! project.toMidi (chosen->pattern, chosen->channel).writeTo (out)) return fail (U ("no se pudo preparar el MIDI"));
+    }
+    Melody::Source src;
+    if (! Melody::loadMidiFile (temp, src, error)) return fail (error);
+    src.name = file.getFileNameWithoutExtension() + U (" · ") + chosen->label.upToLastOccurrenceOf (" (", false, false);
+    if (project.bpm > 0.0)
+    {
+        settings.bpm = juce::jlimit (50.0, 300.0, project.bpm);
+        src.bpm = project.bpm;
+        ++settingsVersion;
+    }
+    melody = std::move (src);
+    createMelodyVariations();
+    return true;
+}
+
 juce::String RhythmAIProcessor::melodySummary() const
 {
     if (melody.empty()) return U ("Aún no hay melodía. Arrastra un .mid aquí o grábala desde FL.");
@@ -820,7 +857,9 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         const auto path = cmd["archivo"].toString();
         if (path.isNotEmpty())
         {
-            ok = loadMelodyFile (juce::File (path));
+            ok = path.endsWithIgnoreCase (".flp")
+                     ? loadMelodyFromFlp (juce::File (path), (int) cmd.getProperty ("patron", -1), (int) cmd.getProperty ("canal", -1))
+                     : loadMelodyFile (juce::File (path));
         }
         else if (auto* notes = cmd["notas"].getArray())
         {
@@ -897,7 +936,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
     reply->setProperty ("ok", ok);
     if (! done.isEmpty()) reply->setProperty ("hecho", done.joinIntoString ("\n"));
     if (! errors.isEmpty()) reply->setProperty ("avisos", errors.joinIntoString ("\n"));
-    if (action != "estado" && action != "guardar" && action != "describir_opciones" && action != "presets")
+    if (action != "estado" && action != "guardar" && action != "describir_opciones" && action != "presets" && action != "leer_flp")
     {
         auto* brief = new juce::DynamicObject();
         juce::Array<juce::var> names;

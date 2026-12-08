@@ -477,6 +477,7 @@ private:
     void showPresetMenu();
     void presetChosen (int result, const juce::Array<juce::File>& files);
     void loadPresetFile (const juce::File&);
+    void loadFlp (const juce::File&);   // proyecto de FL: elegir pattern y canal → Tu melodía
     void saveAll();
 
     RhythmAIProcessor& proc;

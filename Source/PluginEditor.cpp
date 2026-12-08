@@ -2422,6 +2422,40 @@ void RhythmAIEditor::showPresetMenu()
                      [safe, files] (int r) { if (safe != nullptr && r > 0) safe->presetChosen (r, files); });
 }
 
+void RhythmAIEditor::loadFlp (const juce::File& file)
+{
+    Flp::Project project;
+    juce::String err;
+    if (! Flp::read (file, project, err))
+    {
+        proc.statusText = U ("No se pudo leer ") + file.getFileName() + ": " + err;
+        refresh();
+        return;
+    }
+    const auto parts = project.parts();
+    if (parts.size() == 1)
+    {
+        readGlobals();
+        proc.loadMelodyFromFlp (file, parts[0].pattern, parts[0].channel);
+        refresh();
+        return;
+    }
+    // Varios patterns o canales con notas: se elige cuál usar como melodía.
+    juce::PopupMenu m;
+    m.addSectionHeader (file.getFileNameWithoutExtension() + (project.bpm > 0 ? U (" · ") + juce::String (project.bpm, 0) + " BPM" : juce::String())
+                        + U (" · elige qué notas usar"));
+    for (int i = 0; i < (int) parts.size() && i < 60; ++i) m.addItem (i + 1, parts[(size_t) i].label);
+    auto safe = juce::Component::SafePointer<RhythmAIEditor> (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&melodyButton),
+                     [safe, file, parts] (int r)
+                     {
+                         if (safe == nullptr || r <= 0 || r > (int) parts.size()) return;
+                         safe->readGlobals();
+                         safe->proc.loadMelodyFromFlp (file, parts[(size_t) r - 1].pattern, parts[(size_t) r - 1].channel);
+                         safe->refresh();
+                     });
+}
+
 void RhythmAIEditor::loadPresetFile (const juce::File& f)
 {
     juce::String err;
@@ -2487,7 +2521,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.25 · 8 dic 2026\n"
+    return U ("v1.0.26 · 8 dic 2026\n"
+              "• Tu melodía acepta proyectos de FL (.flp): arrastra el .flp o elígelo en Cargar, escoge el pattern y el canal, y salen sus 8 variaciones con el tempo del proyecto.\n"
+              "• Solo se leen el tempo, los canales y las notas: un plugin no puede crear canales, efectos ni automatizaciones en FL.\n"
+              "• Claude también puede leerlo (leer_flp) y usarlo en Tu melodía.\n\n"
+              "v1.0.25 · 8 dic 2026\n"
               "• Botón Presets: guarda tu configuración (género, tempo, tonalidad, pistas, opciones y sonidos, con el preset de cada VST3) y cárgala en otro proyecto.\n"
               "• Los presets son archivos .rhythmai en Documentos\\Rhythm AI\\Presets: puedes arrastrar uno al plugin, copiarlo a otro PC o borrarlo desde el menú.\n\n"
               "v1.0.24 · 8 dic 2026\n"
@@ -2870,14 +2908,14 @@ MelodyPanel::MelodyPanel (RhythmAIProcessor& p, Actions a) : proc (p), actions (
     styleLabel (asL, "Es un");
     styleLabel (buildL, "Build");
     styleLabel (keyL, "Tonalidad");
-    help.setText (U ("También puedes arrastrar un .mid a cualquier parte de la ventana. Para grabar: en FL manda el MIDI a "
+    help.setText (U ("También puedes arrastrar un .mid (o un proyecto .flp, eligiendo pattern y canal) a cualquier parte de la ventana. Para grabar: en FL manda el MIDI a "
                      "Rhythm AI (o toca con su canal seleccionado), pulsa Grabar y dale al play; al parar FL se crean las variaciones."),
                   juce::dontSendNotification);
     help.setColour (juce::Label::textColourId, Palette::dim);
     help.setFont (juce::FontOptions (12.0f));
     help.setJustificationType (juce::Justification::topLeft);
 
-    loadButton.setButtonText (U ("Cargar .mid..."));
+    loadButton.setButtonText (U ("Cargar .mid o .flp..."));
     loadButton.onClick = [this] { if (actions.load) actions.load(); };
     recordButton.onClick = [this]
     {
@@ -3155,20 +3193,21 @@ void RhythmAIEditor::showMelodyPanel()
 
 void RhythmAIEditor::loadMelody()
 {
-    chooser = std::make_unique<juce::FileChooser> (U ("Elige tu melodía (.mid)"),
-                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.mid;*.midi");
+    chooser = std::make_unique<juce::FileChooser> (U ("Elige tu melodía (.mid) o un proyecto de FL (.flp)"),
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.mid;*.midi;*.flp");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
         [this] (const juce::FileChooser& fc)
         {
             auto file = fc.getResult();
-            if (file.existsAsFile()) { proc.loadMelodyFile (file); refresh(); }
+            if (file.hasFileExtension ("flp")) loadFlp (file);
+            else if (file.existsAsFile()) { proc.loadMelodyFile (file); refresh(); }
         });
 }
 
 bool RhythmAIEditor::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
-        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi") || f.endsWithIgnoreCase (".rhythmai")) return true;
+        if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi") || f.endsWithIgnoreCase (".rhythmai") || f.endsWithIgnoreCase (".flp")) return true;
     return false;
 }
 
@@ -3178,6 +3217,8 @@ void RhythmAIEditor::filesDropped (const juce::StringArray& files, int, int)
     repaint();
     for (auto& f : files)
         if (f.endsWithIgnoreCase (".rhythmai")) { loadPresetFile (juce::File (f)); return; }
+    for (auto& f : files)
+        if (f.endsWithIgnoreCase (".flp")) { loadFlp (juce::File (f)); return; }
     for (auto& f : files)
         if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi"))
         {

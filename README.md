@@ -126,7 +126,11 @@ Herramientas:
 - **escuchar:** Escuchar/Parar, qué pista se ve (o Todas) y Solo.
 - **sonido_de_pista:** Interno, sample, Canal de FL (con Probar) o VST3 (cargar, abrir su ventana); lista los VST3 recientes.
 - **presets:** guardar, cargar, listar o borrar presets de configuración (`Documentos\Rhythm AI\Presets\*.rhythmai`: ajustes, pistas y sonidos, con el preset de cada VST3).
+- **leer_flp:** tempo, canales y partes (pattern + canal) con notas de un proyecto .flp.
 - **instancias:** los Rhythm AI abiertos y su nombre.
+
+### Proyectos de FL (.flp) en Tu melodía
+Arrastra un `.flp` al plugin (o **Tu melodía > Cargar .mid o .flp...**). Si tiene varios patterns o canales con notas, eliges cuál ("Drop · Bass (48 notas)"); sus notas entran como tu melodía, con el tempo del proyecto, y salen sus 8 variaciones. Solo se leen el tempo, los nombres de los canales y las notas de los patterns: un plugin no puede crear canales, efectos ni automatizaciones dentro de FL, ni leer los audios o las automatizaciones del proyecto. Claude también puede hacerlo (`leer_flp` y `variaciones_de_melodia` con `archivo`, `patron` y `canal`).
 
 ### Presets de configuración (botón Presets)
 **Presets > Guardar la configuración como preset...** guarda género, tempo, tonalidad, acordes, pistas activas, todas sus opciones y el sonido de cada pista (samples y VST3 con su preset) en `Documentos\Rhythm AI\Presets\<nombre>.rhythmai`. En otro proyecto, elige el preset en el mismo menú (o arrastra el `.rhythmai` al plugin) y pulsa **Generar**. No guarda las variaciones (esas van con el proyecto de FL). Claude también puede guardarlos y cargarlos (herramienta `presets`).

@@ -471,11 +471,15 @@ private:
     juce::ComboBox followBox, scaleBox;
     juce::ToggleButton tipsToggle { U ("Consejos al pasar el ratón") };
     juce::ToggleButton liveToggle { U ("Cambios en una pista al momento (sin pulsar Generar)") };
+    juce::ToggleButton harmonyToggle { U ("Una pista fijada manda en la armonía (tonalidad, acordes y notas que no chocan)") };
     juce::TextButton guideButton { U ("Ver la guía otra vez") };
     // IA local
     juce::Label modelL, hostL, aiHelp;
     juce::TextEditor modelEd, hostEd;
     juce::TextButton saveAi { "Guardar" }, ollamaLink { "Descargar Ollama" };
+    juce::Label descL, claudeCodeL;
+    juce::ToggleButton claudeToggle { U ("Al generar con descripción, pedírsela también a Claude (si está conectado)") };
+    juce::ToggleButton claudeCodeToggle { U ("Si Claude Code está instalado, que la atienda él solo (sin ventana)") };
     // Novedades
     juce::TextEditor newsText;
     // Acerca de
@@ -500,6 +504,34 @@ private:
     std::function<void()> closed;
     int current = 0;
     juce::TextButton next { "Siguiente" }, skip { "Cerrar" };
+};
+
+// Lo que el plugin entiende de la descripción: etiquetas (clic en × para quitar una), sugerencias mientras
+// escribes (clic para completar la palabra) y quién la interpreta (palabras clave, IA local, Claude).
+class DescriptionChips : public juce::Component, public juce::TooltipClient
+{
+public:
+    explicit DescriptionChips (RhythmAIProcessor& p) : proc (p) {}
+    void update (const juce::String& text, bool ollama);
+    std::function<void (const juce::String& word)> onComplete;
+    std::function<void()> onChanged;
+    void paint (juce::Graphics&) override;
+    void resized() override { layoutChips(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    juce::String getTooltip() override;
+
+private:
+    struct Chip { juce::String text, key, tip; bool active = true, suggestion = false; juce::Rectangle<float> box; };
+    void layoutChips();
+    int chipAt (juce::Point<float>) const;
+    RhythmAIProcessor& proc;
+    std::vector<Chip> chips;
+    juce::String engines, currentText;
+    int hover = -1, hidden = 0;
+    bool ollamaOn = false, claudeOk = false;
+    juce::uint32 lastClaudeCheck = 0;
 };
 
 class RhythmAIEditor : public juce::AudioProcessorEditor,
@@ -569,6 +601,13 @@ private:
     juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
+    // Estilo: emoción (propias del género, "Al azar" o según género), variar estilo y energía.
+    juce::Label moodL, varyL, energyL;
+    juce::ComboBox moodBox, varyBox, energyBox;
+    juce::TextButton ideasButton { "Ideas" };
+    DescriptionChips descChips { proc };
+    void fillMoodBox (const juce::String& style, const juce::String& current);
+    void showIdeasMenu();
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
                      playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, newButton { "Nuevo" },
                      presetButton { "Presets" };

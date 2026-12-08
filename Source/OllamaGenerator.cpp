@@ -1,4 +1,5 @@
 #include "OllamaGenerator.h"
+#include "Mood.h"
 #include "Rhythm.h"
 
 namespace
@@ -137,6 +138,7 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
     user << U ("Si se pide una figura o agrupación (tresillos, galope, clave, fusas...), acércate con la rejilla de semicorcheas: "
                "el plugin la ajusta después.\n");
     if (s.description.isNotEmpty()) user << U ("Descripción: ") << s.description << "\n";
+    if (auto* mood = Mood::find (s.mood)) user << U ("Emoción: ") << mood->name << " (" << mood->hint << U (").\n");
     user << "Tempo: " << juce::roundToInt (s.bpm) << " BPM. Compases: " << s.bars
          << " (pasos 0 a " << s.bars * 16 - 1 << U ("; cada cadena de batería tiene ") << s.bars * 16 << " caracteres)\n"
          << "Tonalidad: " << s.key.toString() << "\n"
@@ -213,32 +215,36 @@ void OllamaGenerator::post (std::function<void()> fn)
 void OllamaGenerator::run()
 {
     juce::Random rng;
+    const auto moods = Mood::plan (settings, settings.variations, rng);
     int produced = 0;
     juce::String lastError;
 
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
     {
+        // Descripción (palabras clave), emoción y "Variar estilo", como en el motor de reglas.
+        const auto resolved = Mood::resolve (settings, rng.nextInt64(), moods[i]);
+        const SongSettings& s = resolved.settings;
         post ([this, i] { onStatus (U ("IA local: variación ") + juce::String (i + 1) + " de " + juce::String (settings.variations)
                                     + (i == 0 ? U (" (la primera vez tarda más mientras carga el modelo)...") : "..."), false); });
 
-        auto prog = RuleGenerator::progressionFor (settings, rng);
+        auto prog = Mood::progression (s, resolved.mood, rng);
 
         std::vector<Instrument> wanted;
         for (auto& info : allInstruments())
         {
-            auto& cfg = settings.instruments[(size_t) info.type];
+            auto& cfg = s.instruments[(size_t) info.type];
             if (info.type == Instrument::Drums)
             {
-                if (drumPiecesFor (settings).size() > 0) wanted.push_back (info.type);
+                if (drumPiecesFor (s).size() > 0) wanted.push_back (info.type);
             }
             else if (cfg.enabled && ! (cfg.locked && lockedSource && lockedSource->find (info.type)))
                 wanted.push_back (info.type);
         }
 
         Variation v;
-        v.bars = settings.bars;
-        v.swing = RuleGenerator::swingFor (settings);
-        v.key = settings.key.toString();
+        v.bars = s.bars;
+        v.swing = RuleGenerator::swingFor (s);
+        v.key = s.key.toString();
         v.chords = Theory::toText (prog);
 
         juce::String error;
@@ -246,7 +252,7 @@ void OllamaGenerator::run()
         if (! wanted.empty())
         {
             int status = 0;
-            auto url = juce::URL (hostUrl + "/api/chat").withPOSTData (buildRequestBody (settings, prog, modelName, wanted));
+            auto url = juce::URL (hostUrl + "/api/chat").withPOSTData (buildRequestBody (s, prog, modelName, wanted));
             auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
                                .withExtraHeaders ("Content-Type: application/json\r\n")
                                .withConnectionTimeoutMs (240000)
@@ -254,7 +260,7 @@ void OllamaGenerator::run()
                                .withHttpRequestCmd ("POST");
 
             if (auto stream = url.createInputStream (options))
-                ok = parseVariation (stream->readEntireStreamAsString(), settings, prog, wanted, v, error);
+                ok = parseVariation (stream->readEntireStreamAsString(), s, prog, wanted, v, error);
             else
                 error = "no se pudo conectar con Ollama";
 
@@ -270,32 +276,44 @@ void OllamaGenerator::run()
         // Lo que la IA no haya escrito (o los bloqueados) se completa con reglas.
         Variation full;
         full.bars = v.bars; full.swing = v.swing; full.key = v.key; full.chords = v.chords;
-        full.name = v.name.isNotEmpty() ? v.name : settings.style + " IA " + juce::String (i + 1);
+        full.name = v.name.isNotEmpty() ? v.name : s.style + " IA " + juce::String (i + 1);
+        if (resolved.mood.isNotEmpty()) full.name << U (" · ") << resolved.mood;
+        full.mood = resolved.mood;
         full.description = (v.description.isNotEmpty() ? v.description + U (" · ") : juce::String()) + v.key + U (" · ") + v.chords;
 
         const Variation* lockedPtr = lockedSource ? &*lockedSource : nullptr;
         for (auto& info : allInstruments())
         {
-            auto& cfg = settings.instruments[(size_t) info.type];
-            if (! RuleGenerator::isEnabled (settings, info.type)) continue;
+            auto& cfg = s.instruments[(size_t) info.type];
+            if (! RuleGenerator::isEnabled (s, info.type)) continue;
 
             if (info.type == Instrument::Drums)
             {
                 // Percusión: lo que escribió la IA + reglas para lo que falte (riser, elementos vacíos) + fijados.
-                auto rules = RuleGenerator::generateTrack (info.type, settings, prog, nullptr, rng);
+                auto rules = RuleGenerator::generateTrack (info.type, s, prog, nullptr, rng);
                 Track t = v.find (Instrument::Drums) ? *v.find (Instrument::Drums) : rules;
                 if (v.find (Instrument::Drums))
                     for (auto& n : rules.notes)
                         if (std::none_of (t.notes.begin(), t.notes.end(), [&] (const Note& o) { return o.pitch == n.pitch; }))
                             t.notes.push_back (n);
-                RuleGenerator::applyLockedPieces (t, settings, lockedPtr);
+                RuleGenerator::applyLockedPieces (t, s, lockedPtr);
                 full.tracks.push_back (std::move (t));
                 continue;
             }
             if (cfg.locked && lockedSource)
                 if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
             if (auto* ai = v.find (info.type)) { full.tracks.push_back (*ai); continue; }
-            full.tracks.push_back (RuleGenerator::generateTrack (info.type, settings, prog, full.find (Instrument::Drums), rng));
+            full.tracks.push_back (RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng));
+        }
+
+        // Las pistas fijadas mandan: lo demás no choca con ellas.
+        if (lockedSource)
+        {
+            const auto fixed = RuleGenerator::lockedMelodic (s, full);
+            if (! fixed.empty())
+                for (auto& t : full.tracks)
+                    if (t.type != Instrument::Drums && ! s.instruments[(size_t) t.type].locked)
+                        RuleGenerator::avoidClashes (t, fixed, prog, s);
         }
 
         if (ok) ++produced;

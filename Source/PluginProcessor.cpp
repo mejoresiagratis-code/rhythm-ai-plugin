@@ -49,12 +49,112 @@ void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locke
 {
     variations.clear();
     undoStack.clear();
-    for (int i = 0; i < juce::jlimit (1, 8, settings.variations); ++i)
-        variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr));
+    const int count = juce::jlimit (1, 8, settings.variations);
+    const auto moods = Mood::plan (settings, count, rng);   // "Al azar": una emoción distinta en cada variación
+    for (int i = 0; i < count; ++i)
+        variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr, moods[i]));
     selected = variations.empty() ? -1 : 0;
     statusText = status;
     publishSelected();
     sendChangeMessage();
+}
+
+juce::String RhythmAIProcessor::prepareForGeneration (const std::optional<Variation>& locked)
+{
+    juce::StringArray notes;
+    // 1. La descripción: tempo, tonalidad, compases y pistas pasan a los ajustes (una vez por texto,
+    //    para que luego se puedan cambiar a mano).
+    if (settings.description != lastDescriptionApplied)
+    {
+        lastDescriptionApplied = settings.description;
+        const auto changed = Description::applyGlobals (settings);
+        if (! changed.isEmpty()) { ++settingsVersion; notes.add (U ("De la descripción: ") + changed.joinIntoString (", ")); }
+    }
+    // 2. Las pistas fijadas mandan en la armonía: su tonalidad y sus acordes pasan a los ajustes.
+    if (locked && harmonizeWithLocked())
+    {
+        const auto h = RuleGenerator::harmonyFromLocked (settings, *locked);
+        if (h.found)
+        {
+            const bool changed = settings.key.root != h.key.root || settings.key.scale != h.key.scale || settings.chordsText != h.chords
+                                 || (h.bars > 0 && settings.bars != h.bars);
+            settings.key = h.key;
+            settings.chordsText = h.chords;
+            if (h.bars > 0) settings.bars = h.bars;
+            if (changed) ++settingsVersion;
+            notes.add (U ("Armonizado con ") + h.from.joinIntoString (" y ") + U (" fijado: ") + h.key.toString() + ", " + h.chords);
+        }
+    }
+    return notes.joinIntoString (". ");
+}
+
+bool RhythmAIProcessor::claudeAvailable() const
+{
+    if (claudeCodePath().isNotEmpty()) return true;
+    const auto a = mcp.getActivity();
+    if (a.clientTime != juce::Time()) return true;
+    return McpServer::checkClaudeDesktop().configured;
+}
+
+juce::String RhythmAIProcessor::claudeCodePath() const
+{
+    // Buscarlo cuesta poco, pero no en cada repintado: se recuerda un minuto.
+    const auto now = juce::Time::getMillisecondCounter();
+    if (cachedClaudeTime == 0 || now - cachedClaudeTime > 60000)
+    {
+        cachedClaudePath = ClaudeBridge::findClaudeCode().getFullPathName();
+        cachedClaudeTime = juce::jmax ((juce::uint32) 1, now);
+    }
+    return cachedClaudePath;
+}
+
+void RhythmAIProcessor::askClaude (const juce::String& understood)
+{
+    auto* r = new juce::DynamicObject();
+    r->setProperty ("descripcion", settings.description);
+    r->setProperty ("entendido_por_palabras_clave", understood);
+    r->setProperty ("variaciones", juce::jlimit (1, 8, settings.variations));
+    r->setProperty ("creada", juce::Time::getCurrentTime().toISO8601 (true));
+    r->setProperty ("instrucciones",
+        U ("El usuario escribió esta descripción en Rhythm AI y pulsó Generar. El plugin ya generó variaciones con reglas y palabras clave. "
+           "Lee estado_rhythm_ai (ajustes, pistas activas y fijadas, tonalidad y acordes) y crea tú las variaciones que mejor cumplan la "
+           "descripción con enviar_variaciones (reemplazar false: se añaden a las del plugin, con nombre que empiece por \"Claude\"). "
+           "Respeta las pistas fijadas (no las cambies), la tonalidad y los acordes. Si la descripción pide ajustes concretos (emoción, "
+           "movimiento del bajo, agrupaciones...), cámbialos también con ajustes_de_pista o cambiar_ajustes."));
+    claudeRequest = juce::var (r);
+
+    const auto exe = claudeCodePath();
+    if (exe.isNotEmpty() && ! getUserFlag ("sinClaudeCodeAuto") && mcp.getPort() > 0)
+    {
+        auto alive = aliveFlag;
+        if (ClaudeBridge::runHeadless (juce::File (exe), mcp.getPort(), 300,
+                [this, alive] (bool ok, juce::String out)
+                {
+                    if (! alive->load()) return;
+                    if (ok) statusText = U ("Claude: ") + (out.isNotEmpty() ? out : U ("listo."));
+                    else
+                    {
+                        // Sigue pendiente: Claude Desktop la puede atender.
+                        juce::SystemClipboard::copyTextToClipboard (ClaudeBridge::desktopPrompt());
+                        statusText = U ("Claude Code no pudo atenderla (") + out.upToFirstOccurrenceOf ("\n", false, false).substring (0, 120)
+                                   + U ("). En Claude Desktop dile «atiende Rhythm AI» (copiado).");
+                    }
+                    sendChangeMessage();
+                }))
+        {
+            statusText << U (" Claude Code está leyendo la descripción; sus variaciones se añadirán al final.");
+            return;
+        }
+    }
+    juce::SystemClipboard::copyTextToClipboard (ClaudeBridge::desktopPrompt());
+    statusText << U (" Para que Claude la interprete, dile en Claude Desktop: «atiende Rhythm AI» (copiado; pégalo con Ctrl+V).");
+}
+
+juce::var RhythmAIProcessor::takeClaudeRequest()
+{
+    auto r = claudeRequest;
+    claudeRequest = juce::var();
+    return r;
 }
 
 void RhythmAIProcessor::generate (bool useAI)
@@ -71,9 +171,21 @@ void RhythmAIProcessor::generate (bool useAI)
         return;
     }
 
+    auto notes = prepareForGeneration (locked);
+    const auto understood = Description::summary (settings);
+    const bool hasDescription = settings.description.isNotEmpty();
+    auto withNotes = [notes] (juce::String status)
+    {
+        if (notes.isNotEmpty()) status << " " << notes << ".";
+        return status;
+    };
+
     if (! useAI)
     {
-        generateWithRules (locked, "Generado con el motor de reglas.");
+        juce::String st = U ("Generado con el motor de reglas.");
+        if (hasDescription) st << " " << (understood.isNotEmpty() ? understood + "." : U ("De la descripción no reconocí palabras clave."));
+        generateWithRules (locked, withNotes (st));
+        if (hasDescription && sendDescriptionToClaude() && claudeAvailable()) { askClaude (understood); sendChangeMessage(); }
         return;
     }
 
@@ -82,18 +194,27 @@ void RhythmAIProcessor::generate (bool useAI)
     selected = -1;
     publishSelected();
 
+    const bool claude = hasDescription && sendDescriptionToClaude() && claudeAvailable();
     ollama.start (settings, getOllamaModel(), getOllamaHost(), locked,
         [this] (Variation v, int) { addVariation (std::move (v)); },
-        [this, locked] (juce::String status, bool finished)
+        [this, locked, withNotes, understood, hasDescription] (juce::String status, bool finished)
         {
             if (finished && variations.empty())
-                generateWithRules (locked, status);
+            {
+                // Ollama no respondió: reglas + palabras clave, y se dice claro.
+                juce::String st = status;
+                if (hasDescription)
+                    st << " " << (understood.isNotEmpty() ? U ("La descripción se aplicó con palabras clave (") + understood.fromFirstOccurrenceOf (": ", false, false) + ")."
+                                                          : U ("Sin la IA local la descripción solo usa palabras clave y no reconocí ninguna."));
+                generateWithRules (locked, withNotes (st));
+            }
             else
             {
-                statusText = status;
+                statusText = finished ? withNotes (status) : status;
                 sendChangeMessage();
             }
         });
+    if (claude) askClaude (understood);
     sendChangeMessage();
 }
 
@@ -918,6 +1039,9 @@ juce::var RhythmAIProcessor::stateForMcp (bool withSelectedNotes) const
     o->setProperty ("grabando", recordArmed.load());
     o->setProperty ("estado", statusText);
     o->setProperty ("vocabulario", McpFormat::vocabulary());
+    o->setProperty ("emociones_del_genero", Mood::namesFor (settings.style));
+    if (settings.description.isNotEmpty()) o->setProperty ("descripcion_entendida", Description::summary (settings));
+    if (claudeRequest.isObject()) o->setProperty ("peticion_pendiente", claudeRequest);
     return juce::var (o);
 }
 

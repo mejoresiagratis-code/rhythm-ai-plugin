@@ -40,6 +40,7 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 
 1. Añade **Rhythm AI** al Channel Rack como instrumento.
 2. Barra de arriba: **género** (o escribe el tuyo), tempo (50 a 300 BPM), compases, tónica, escala, variaciones, acordes (vacío = automático, o `Am F C G` / `Lam Fa Do Sol`) y una descripción opcional. Al elegir un género se proponen su tempo y su escala típicos.
+   Segunda fila: **Emoción** (las del género, "Al azar" o "Según género"), **Variar estilo** (No / Un poco / Mucho), **Energía**, **Ideas** y lo que el plugin entendió de la descripción (ver "Emoción, variar estilo y descripción").
 3. **Pistas** (columna izquierda): interruptor para activar o apagar cada una. Al pulsar una se abre en la rejilla y su barra de opciones aparece encima:
    - **Percusión:** cada elemento (kick, snare, clap, hat, open hat, hit/perc, shaker, tom, cymbal) es una pista propia con densidad, patrón (del género, simple o complejo), nota en FL, sample, **Más** y **Fijar**. **Kit completo** muestra todas juntas, con el swing y los redobles del kit.
    - **Melódicos:** bajo, acordes, pad, lead, pluck y synth, con densidad, octava, dos opciones propias, sample, un interruptor, **Más** y **Fijar**. Las opciones en **Según género** hacen lo típico del género (bajo a contratiempo en house, rodante en techno, 808 largo en trap...).
@@ -108,6 +109,16 @@ El plugin detecta la tonalidad y un acorde por compás (o usa la tónica y escal
 8. **Build 8 o 16 + drop:** adelanto suave, semicorcheas que suben, escala rápida, redoble de snare que acelera hasta fusas, kick que se corta y silencio antes del drop. El drop lleva tu melodía, acordes, kick, clap en 2 y 4 y crash. Con 16 compases añade antes una intro suave de 8.
 
 Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a FL pista a pista como las demás. Tu melodía se guarda con el proyecto.
+
+### Emoción, variar estilo y descripción
+
+- **Emoción**: cada género tiene las suyas (p. ej. Gabber 90s: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; Techno: Hipnótico, Oscuro, Industrial, Eufórico, Melancólico, Psicodélico). Cambia la progresión automática, el movimiento del bajo, el estilo y el contorno del lead, la dinámica, el humanizado y la densidad, solo en las opciones que siguen en "Según género". **Al azar** pone una emoción distinta en cada variación (sale en el nombre de la tarjeta).
+- **Variar estilo**: *Un poco* sortea, entre los valores que encajan en el género, el movimiento del bajo, el estilo del lead, el ritmo de los acordes, el patrón del pluck y el rol del synth. *Mucho* sortea además contorno, intervalos y forma del lead, frase, a veces una agrupación (galope, 3+3+2...) y extras de **Más** que el género deja libres. Lo elegido a mano en una pista queda fijo. La tarjeta dice qué salió.
+- **Energía**: según la emoción, baja, media, alta o máxima (más o menos notas y fuerza; las pistas fijadas no cambian).
+- **Pista fijada manda**: al generar con una pista melódica fijada (p. ej. tu lead de Tu melodía), su tonalidad y sus acordes pasan a Tónica, Escala, Acordes y Compases, y las demás pistas no ponen ninguna nota a semitono de la suya mientras suena; las melodías bajan un poco donde suena la frase fijada. Si todas sus notas caben en tu escala (p. ej. frigia), se respeta tu escala. Se apaga en Ajustes > General.
+- **Descripción**: funciona siempre, sin IA. Entiende palabras clave en español (y algunas en inglés): emociones, *bajo rodante*, *rumble*, *808*, *glide*, *acid*, *lead en galope*, *descendente*, *pregunta y respuesta*, *3+3+2*, *tresillos*, *dembow*, *cuatro al suelo*, *build-up*, *fantasmas*, *denso/minimal*, *swing*, *150 bpm*, *en fa menor*, *frigia*, *8 compases*, *sin pad*, *con hoovers*... Debajo enseña lo que entendió; clic en una etiqueta para quitarla (gris = no cambia nada porque ya lo elegiste a mano). Mientras escribes salen sugerencias (clic para completar) y **Ideas** trae ejemplos y todas las palabras por grupos. Tempo, tonalidad, compases y pistas encendidas o apagadas pasan a los ajustes al pulsar Generar; lo demás solo se aplica donde la opción está en "Según género".
+- Con **IA local** activa, Ollama lee además el texto entero (y la emoción). Si Ollama no responde, el plugin lo dice y aplica la descripción con palabras clave.
+- **Claude**: si hay descripción y Claude está disponible, el plugin deja una *petición pendiente*. Con **Claude Code** instalado la atiende él solo, sin ventana (`claude -p` conectado al servidor MCP de esa instancia) y añade sus variaciones al final. Si no, en Claude Desktop di **"atiende Rhythm AI"** (el plugin lo copia al portapapeles). Se configura en Ajustes > IA local.
 
 ### Pedírselo a Claude (MCP, integrado en el plugin)
 Rhythm AI lleva dentro un servidor MCP: mientras esté abierto en FL, Claude puede leer sus ajustes y cargarle variaciones. Escribe en el chat cosas como "hazme un build de 16 compases en Fa# menor a 132 BPM con redoble que acelere" o "pasa mi melodía a build de 16", y aparecen en la lista del plugin para escucharlas y arrastrarlas a FL. Usa tu plan de Claude: sin coste por generación ni clave de API.
@@ -190,6 +201,9 @@ Se oye al momento, y lo que arrastras a FL ya lleva el cambio. "Original" vuelve
 | `Source/Theory.*` | Escalas, progresiones de acordes, voicings y corrección de notas |
 | `Source/Generator.*` | Ajustes y motor de reglas (plantillas por estilo y generadores por instrumento) |
 | `Source/Melody.*` | Tu melodía: carga de .mid, grabación, análisis de tonalidad y acordes, variaciones |
+| `Source/Mood.*` | Emociones por género, energía y "Variar estilo" (Mood::resolve, con la semilla de cada variación) |
+| `Source/Description.*` | Descripción con palabras clave: lo que entiende, etiquetas, sugerencias e ideas |
+| `Source/ClaudeBridge.*` | Petición pendiente para Claude y Claude Code sin ventana |
 | `Source/McpFormat.*` | Formato JSON de las órdenes y variaciones de Claude |
 | `Source/McpServer.*` | Servidor MCP del plugin (HTTP en 127.0.0.1), herramientas e instalación en Claude Desktop |
 | `Source/OllamaGenerator.*` | IA local: petición a Ollama con esquema JSON y lectura de la respuesta |

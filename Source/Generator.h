@@ -7,7 +7,11 @@
 struct SongSettings
 {
     juce::String style = "Boom Bap";
-    juce::String description;               // texto libre para la IA
+    juce::String description;               // texto libre: lo leen las palabras clave, la IA local y Claude
+    juce::StringArray descriptionOff;       // cosas entendidas de la descripción que el usuario quitó (claves)
+    juce::String mood;                      // emoción: vacío = según género, "Al azar" o una de Mood::all()
+    int vary = 0;                           // Variar estilo: 0 no, 1 un poco, 2 mucho
+    int energy = 0;                         // 0 según la emoción, 1 baja, 2 media, 3 alta, 4 máxima
     double bpm = 90.0;
     int bars = 2;
     Theory::Key key;                        // La menor por defecto
@@ -77,7 +81,9 @@ namespace RuleGenerator
     void finish (Track& coarse, const SongSettings&, const Theory::Progression&, const Track* fineDrums, juce::Random&);
 
     // Crea una variación completa. Los instrumentos bloqueados se copian de 'locked'.
-    Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked);
+    // Se aplican la descripción, la emoción y "Variar estilo" (Mood::resolve). moodOverride: con "Al azar",
+    // la emoción que le toca a esta variación (vacío = la sortea su semilla).
+    Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked, const juce::String& moodOverride = {});
     // Rehace solo una pista (o una pieza de percusión) de una variación del motor de reglas, con la misma
     // semilla: el resto queda igual. Si la pista está apagada, la quita. false si la variación no es de reglas.
     bool regenerateTrack (Variation&, const SongSettings&, Instrument, int piece = -1);
@@ -85,6 +91,24 @@ namespace RuleGenerator
     bool isEnabled (const SongSettings&, Instrument);
     // Los elementos de percusión fijados conservan sus notas de la variación anterior.
     void applyLockedPieces (Track& drums, const SongSettings&, const Variation* locked);
+
+    // Armonía de las pistas melódicas fijadas (que mandan siempre): tonalidad y un acorde por compás.
+    struct LockedHarmony
+    {
+        bool found = false;
+        Theory::Key key;
+        juce::String chords;        // "Am C G E"
+        int bars = 0;
+        juce::StringArray from;     // pistas que la dan ("Lead")
+        bool keptKey = false;       // la tonalidad elegida ya encajaba con sus notas
+    };
+    LockedHarmony harmonyFromLocked (const SongSettings&, const Variation& locked);
+    // Las pistas fijadas de una variación (melódicas, con notas).
+    std::vector<const Track*> lockedMelodic (const SongSettings&, const Variation&);
+    // Que una pista no choque con las fijadas: las notas a semitono (o séptima mayor) de una nota fijada que suena
+    // a la vez pasan a la nota del acorde más cercana que no choca; las melodías bajan algo de volumen donde suena
+    // la frase fijada (le dejan hueco). Devuelve cuántas notas cambió.
+    int avoidClashes (Track& fine, const std::vector<const Track*>& fixed, const Theory::Progression&, const SongSettings&);
 
     // Ajusta notas (de la IA o editadas) a la escala, al rango y a la rejilla.
     void correct (Track&, const SongSettings&, int totalSteps);

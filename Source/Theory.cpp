@@ -135,20 +135,23 @@ Progression automatic (const Key& key, int bars, juce::Random& rng)
 {
     static const std::vector<std::vector<int>> minorProgs { { 0, 5, 2, 6 }, { 0, 3, 4, 0 }, { 0, 5, 3, 4 }, { 0, 6, 5, 6 }, { 0, 3, 6, 2 }, { 0, 0, 5, 4 } };
     static const std::vector<std::vector<int>> majorProgs { { 0, 4, 5, 3 }, { 0, 5, 3, 4 }, { 1, 4, 0, 0 }, { 0, 3, 0, 4 }, { 5, 3, 0, 4 }, { 0, 2, 3, 4 } };
+    const auto& options = scales()[(size_t) key.scale].minorHarmony ? minorProgs : majorProgs;
+    return fromDegrees (key, options[(size_t) rng.nextInt ((int) options.size())], bars);
+}
 
+Progression fromDegrees (const Key& key, std::vector<int> degrees, int bars)
+{
     const auto& sc = scales()[(size_t) key.scale];
-    // Las pentatónicas se armonizan con su escala de siete notas.
     std::vector<int> seven = sc.intervals.size() == 7 ? sc.intervals
                            : (sc.minorHarmony ? std::vector<int> { 0, 2, 3, 5, 7, 8, 10 } : std::vector<int> { 0, 2, 4, 5, 7, 9, 11 });
-
-    const auto& options = sc.minorHarmony ? minorProgs : majorProgs;
-    auto degrees = options[(size_t) rng.nextInt ((int) options.size())];
-    if (bars == 1) degrees.resize (2);
+    if (degrees.empty()) degrees = { 0 };
+    if (bars == 1 && degrees.size() > 2) degrees.resize (2);
     if (bars >= 8) { auto copy = degrees; degrees.insert (degrees.end(), copy.begin(), copy.end()); }
 
     Progression p;
     for (auto d : degrees)
     {
+        d = ((d % 7) + 7) % 7;
         Chord c;
         c.root = (key.root + seven[(size_t) d]) % 12;
         auto third = (seven[(size_t) (d + 2) % 7] - seven[(size_t) d] + 12) % 12;

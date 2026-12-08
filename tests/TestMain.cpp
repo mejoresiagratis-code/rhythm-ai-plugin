@@ -13,6 +13,8 @@
 #include "../Source/SamplePlayer.h"
 #include "../Source/McpServer.h"
 #include "../Source/FlpReader.h"
+#include "../Source/Mood.h"
+#include "../Source/Description.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -916,7 +918,7 @@ int main (int argc, char** argv)
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
     {
         const auto list = McpServer::toolList()["tools"];
-        CHECK (list.isArray() && list.size() == 17, U ("17 herramientas MCP (hay ") + juce::String (list.size()) + ")");
+        CHECK (list.isArray() && list.size() == 18, U ("18 herramientas MCP (hay ") + juce::String (list.size()) + ")");
         std::set<juce::String> names;
         bool schemas = true;
         for (int i = 0; i < list.size(); ++i)
@@ -930,6 +932,215 @@ int main (int argc, char** argv)
         for (auto* n : { "describir_opciones", "ajustes_de_pista", "ajustes_en_vivo", "editar_notas", "deshacer_o_nuevo", "escuchar",
                          "sonido_de_pista", "presets", "instancias", "leer_flp" })
             CHECK (names.count (n) == 1, U ("falta la herramienta ") + n);
+    }
+
+    // 15. Descripción con palabras clave (sin IA).
+    {
+        const auto in = Description::parse (U ("Oscuro, bajo rodante y lead en galope a 150 bpm en Fa menor, sin pad, 8 compases, hats con tresillos"));
+        auto has = [&in] (Description::Kind k) { for (auto& i : in) if (i.kind == k) return &i; return (const Description::Intent*) nullptr; };
+        CHECK (has (Description::Kind::Mood) && has (Description::Kind::Mood)->text == U ("Oscuro"), U ("descripción: emoción Oscuro"));
+        CHECK (has (Description::Kind::Tempo) && (int) has (Description::Kind::Tempo)->number == 150, U ("descripción: tempo 150"));
+        CHECK (has (Description::Kind::Key) && has (Description::Kind::Key)->value == 5 && (int) has (Description::Kind::Key)->number == 1, U ("descripción: Fa menor"));
+        CHECK (has (Description::Kind::Bars) && (int) has (Description::Kind::Bars)->number == 8, U ("descripción: 8 compases"));
+        CHECK (has (Description::Kind::TrackOff) && has (Description::Kind::TrackOff)->targets.front().instrument == (int) Instrument::Pad, U ("descripción: sin pad"));
+        bool bassRolling = false, leadGallop = false, hatTriplets = false;
+        for (auto& i : in)
+        {
+            if (i.kind == Description::Kind::OptionB && i.value == 5 && i.targets.front().instrument == (int) Instrument::Bass) bassRolling = true;
+            if (i.kind == Description::Kind::Rhythm && i.field == RGrouping && RhythmOptions::common()[RGrouping].values[i.value].startsWith ("Galope (")) leadGallop = true;
+            if (i.kind == Description::Kind::Rhythm && i.field == RTriplet && i.targets.front().instrument == 0) hatTriplets = true;
+        }
+        CHECK (bassRolling, U ("descripción: bajo rodante"));
+        CHECK (leadGallop, U ("descripción: galope"));
+        CHECK (hatTriplets, U ("descripción: tresillos en los hats"));
+        if (! hatTriplets) for (auto& i : in) std::cout << "  intent: " << i.label << " kind " << (int) i.kind << " field " << i.field << std::endl;
+
+        SongSettings s;
+        s.style = "Techno";
+        applyGenreTracks (s);
+        s.instruments[(size_t) Instrument::Pad].enabled = true;
+        s.instruments[(size_t) Instrument::Lead].enabled = true;
+        s.description = U ("oscuro, bajo rodante, lead en galope a 150 bpm en fa menor, sin pad, 8 compases");
+        const auto changed = Description::applyGlobals (s);
+        CHECK (juce::roundToInt (s.bpm) == 150 && s.key.root == 5 && s.key.scale == 1 && s.bars == 8 && ! s.instruments[(size_t) Instrument::Pad].enabled,
+               U ("applyGlobals: tempo, tonalidad, compases y pistas (") + changed.joinIntoString (", ") + ")");
+        CHECK (Description::applyGlobals (s).isEmpty(), U ("applyGlobals no repite cambios"));
+
+        s.instruments[(size_t) Instrument::Bass].optionB = 2;   // elegido a mano: manda
+        auto copy = s;
+        Description::applyToCopy (copy);
+        CHECK (copy.instruments[(size_t) Instrument::Bass].optionB == 2, U ("la descripción no pisa lo elegido a mano"));
+        CHECK (copy.mood == U ("Oscuro"), U ("la descripción pone la emoción"));
+        CHECK (copy.instruments[(size_t) Instrument::Lead].rhythm[RGrouping] > 0, U ("la descripción pone el galope al lead"));
+        s.instruments[(size_t) Instrument::Bass].optionB = 0;
+        copy = s;
+        Description::applyToCopy (copy);
+        CHECK (copy.instruments[(size_t) Instrument::Bass].optionB == 5, U ("bajo rodante con el bajo en Según género"));
+        s.descriptionOff.add (U ("Bajo: rodante"));
+        copy = s;
+        Description::applyToCopy (copy);
+        CHECK (copy.instruments[(size_t) Instrument::Bass].optionB == 0, U ("quitar una etiqueta la desactiva"));
+        CHECK (Description::summary (s).contains ("Oscuro") && ! Description::summary (s).contains ("rodante"), U ("resumen sin lo quitado"));
+        CHECK (Description::parse ("").empty() && Description::parse (U ("la la la")).empty(), U ("texto sin palabras clave"));
+
+        // Variaciones válidas con descripciones variadas en varios géneros.
+        juce::Random rr (77);
+        int k = 0;
+        for (auto& d : Description::examples())
+            for (auto* g : { "Techno", "Gabber 90s", "Trap", "House" })
+            {
+                SongSettings t;
+                t.style = g;
+                applyGenreTracks (t);
+                for (auto in2 : { Instrument::Bass, Instrument::Chords, Instrument::Pad, Instrument::Lead, Instrument::Pluck, Instrument::Synth })
+                    t.instruments[(size_t) in2].enabled = true;
+                t.description = d;
+                Description::applyGlobals (t);
+                auto v = RuleGenerator::generateVariation (t, k++ % 8, rr, nullptr);
+                checkVariation (v, Mood::resolve (t, v.seed, v.mood).settings, U ("descripción \"") + d + "\" en " + g);
+            }
+    }
+
+    // 16. Emociones por género, "Al azar", energía y "Variar estilo".
+    {
+        juce::Random rr (2026);
+        int count = 0;
+        for (auto& style : availableStyles())
+        {
+            const auto names = Mood::namesFor (style);
+            CHECK (names.size() >= 4, style + U (": al menos 4 emociones"));
+            for (auto& m : names)
+            {
+                CHECK (Mood::find (m) != nullptr, U ("emoción sin perfil: ") + m);
+                SongSettings s;
+                s.style = style;
+                applyGenreTracks (s);
+                for (auto in2 : { Instrument::Bass, Instrument::Chords, Instrument::Pad, Instrument::Lead, Instrument::Pluck, Instrument::Synth })
+                    s.instruments[(size_t) in2].enabled = true;
+                s.key.scale = genreFor (style).minor ? 1 : 0;
+                s.mood = m;
+                s.vary = count % 3;
+                s.energy = count % 5;
+                auto v = RuleGenerator::generateVariation (s, count % 8, rr, nullptr);
+                CHECK (v.mood == m && v.name.contains (m), style + U (": la variación lleva la emoción ") + m);
+                checkVariation (v, Mood::resolve (s, v.seed, v.mood).settings, style + " / " + m);
+                ++count;
+            }
+        }
+        CHECK (count > 80, U ("emociones probadas: ") + juce::String (count));
+
+        // "Al azar": una distinta en cada variación.
+        SongSettings s;
+        s.style = "Gabber 90s";
+        applyGenreTracks (s);
+        s.mood = Mood::randomName();
+        const auto plan = Mood::plan (s, 4, rr);
+        std::set<juce::String> distinct;
+        for (auto& p : plan) distinct.insert (p);
+        CHECK (distinct.size() == 4, U ("Al azar: 4 emociones distintas en 4 variaciones"));
+        for (auto& p : plan) CHECK (Mood::namesFor (s.style).contains (p), U ("Al azar elige emociones del género: ") + p);
+
+        // La emoción cambia la progresión: Hipnótico en menor apenas cambia de acorde.
+        SongSettings h;
+        h.style = "Techno";
+        h.bars = 4;
+        h.mood = U ("Hipnótico");
+        for (int i = 0; i < 10; ++i)
+        {
+            juce::Random pr (i);
+            std::set<int> roots;
+            for (auto& c : Mood::progression (h, h.mood, pr)) roots.insert (c.root);
+            CHECK (roots.size() <= 2, U ("Hipnótico: 1 o 2 acordes"));
+        }
+
+        // Variar estilo: sortea entre lo del género, nunca toca lo elegido a mano y rehacer una pista da lo mismo.
+        SongSettings t;
+        t.style = "Techno";
+        applyGenreTracks (t);
+        t.instruments[(size_t) Instrument::Lead].enabled = true;
+        t.instruments[(size_t) Instrument::Lead].optionB = 3;   // a mano: espaciado
+        t.vary = 2;
+        std::set<int> moves;
+        for (int i = 0; i < 24; ++i)
+        {
+            const auto res = Mood::resolve (t, 1000 + i * 7919);
+            moves.insert (res.settings.instruments[(size_t) Instrument::Bass].optionB);
+            CHECK (res.settings.instruments[(size_t) Instrument::Lead].optionB == 3, U ("Variar estilo respeta lo elegido a mano"));
+            const int mv = res.settings.instruments[(size_t) Instrument::Bass].optionB - 1;
+            CHECK (mv == 4 || mv == 3 || mv == 6 || mv == 8, U ("Variar estilo en techno: movimiento del género (") + juce::String (mv) + ")");
+        }
+        CHECK (moves.size() >= 3, U ("Variar estilo sortea varios movimientos del bajo (") + juce::String ((int) moves.size()) + ")");
+        t.vary = 0;
+        const auto fixedRes = Mood::resolve (t, 5);
+        CHECK (fixedRes.settings.instruments[(size_t) Instrument::Bass].optionB == 0 && fixedRes.picks.isEmpty(), U ("sin Variar ni emoción todo queda según género"));
+        t.vary = 2;
+        t.mood = Mood::randomName();
+        auto v = RuleGenerator::generateVariation (t, 2, rr, nullptr);
+        auto again = v;
+        CHECK (RuleGenerator::regenerateTrack (again, t, Instrument::Bass), U ("rehacer el bajo"));
+        const auto* b1 = v.find (Instrument::Bass);
+        const auto* b2 = again.find (Instrument::Bass);
+        bool same = b1 != nullptr && b2 != nullptr && b1->notes.size() == b2->notes.size();
+        if (same) for (size_t i = 0; i < b1->notes.size(); ++i) same &= b1->notes[i].step == b2->notes[i].step && b1->notes[i].pitch == b2->notes[i].pitch;
+        CHECK (same, U ("rehacer una pista con Variar y Al azar da lo mismo"));
+    }
+
+    // 17. Una pista fijada manda en la armonía y las demás no chocan con ella.
+    {
+        SongSettings s;
+        s.style = "Hardstyle";
+        applyGenreTracks (s);
+        for (auto in2 : { Instrument::Bass, Instrument::Chords, Instrument::Pad, Instrument::Lead, Instrument::Synth })
+            s.instruments[(size_t) in2].enabled = true;
+        s.key.root = 0; s.key.scale = 0;     // Do mayor elegido; el lead está en La menor con Sol#
+        s.bars = 4;
+        Variation locked;
+        locked.bars = 4;
+        Track lead { Instrument::Lead, {}, false };
+        // Am C G E (con Sol# en el compás 4), como su "Medievalbueno".
+        const int bar[4][4] = { { 57, 72, 76, 72 }, { 60, 76, 79, 76 }, { 55, 71, 74, 71 }, { 56, 71, 76, 69 } };
+        for (int b = 0; b < 4; ++b)
+            for (int i = 0; i < 4; ++i) lead.notes.push_back ({ b * kStepsPerBar + i * kStepsPerBeat, kStepsPerBeat, bar[b][i], 100 });
+        locked.tracks.push_back (lead);
+        s.instruments[(size_t) Instrument::Lead].locked = true;
+
+        const auto h = RuleGenerator::harmonyFromLocked (s, locked);
+        CHECK (h.found && h.key.root == 9 && h.key.scale == 1, U ("armonía de la pista fijada: La menor (") + h.key.toString() + ")");
+        CHECK (h.chords.startsWith ("Am") && h.chords.contains ("E"), U ("acordes de la pista fijada: ") + h.chords);
+        s.key = h.key;
+        s.chordsText = h.chords;
+        juce::Random rr (5);
+        int clashes = 0, checked = 0;
+        for (int i = 0; i < 8; ++i)
+        {
+            auto v = RuleGenerator::generateVariation (s, i, rr, &locked);
+            const auto* l = v.find (Instrument::Lead);
+            CHECK (l != nullptr && l->notes.size() == lead.notes.size(), U ("el lead fijado no cambia"));
+            for (auto& t : v.tracks)
+            {
+                if (t.type == Instrument::Drums || t.type == Instrument::Lead) continue;
+                for (auto& n : t.notes)
+                    for (auto& f : lead.notes)
+                        if (f.step < n.step + n.length && n.step < f.step + f.length)
+                        {
+                            ++checked;
+                            const int d = ((n.pitch - f.pitch) % 12 + 12) % 12;
+                            if (d == 1 || d == 11) ++clashes;
+                        }
+            }
+        }
+        CHECK (checked > 50 && clashes == 0, U ("ninguna nota a semitono del lead fijado (") + juce::String (clashes) + " de " + juce::String (checked) + ")");
+
+        // Si la tonalidad elegida ya le encaja (Frigia, p. ej.), se respeta.
+        SongSettings f = s;
+        f.key.root = 9; f.key.scale = 1;
+        Variation lk2;
+        lk2.bars = 2;
+        Track l2 { Instrument::Lead, {}, false };
+        for (int i = 0; i < 8; ++i) l2.notes.push_back ({ i * kStepsPerBeat, kStepsPerBeat, pick ({ 69, 72, 76, 74, 71, 69, 67, 69 }, i), 100 });
+        lk2.tracks.push_back (l2);
+        const auto h2 = RuleGenerator::harmonyFromLocked (f, lk2);
+        CHECK (h2.found && h2.keptKey && h2.key.root == 9 && h2.key.scale == 1, U ("respeta la tonalidad elegida si encaja"));
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

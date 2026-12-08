@@ -3230,7 +3230,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.36 · 8 dic 2026\n"
+    return U ("v1.0.37 · 8 dic 2026\n"
               "• Pasos por compás: desplegable encima de la rejilla (4, 8, 12, 16, 24, 32, 48 o 96). Cambia las líneas y el paso al poner, mover y alargar notas, y el patrón base al generar (12 y 24 = tresillos; 32 o más añaden algún golpe doble de charles). La IA local también escribe en esa rejilla. Se recuerda la última.\n\n"
               "v1.0.35 · 8 dic 2026\n"
               "• Emoción: cada género tiene las suyas (Gabber: Agresivo, Oscuro, Rave 90s, Eufórico, Industrial, Festivo, Épico; 20 en total). Cambia los acordes automáticos, el movimiento del bajo, el contorno del lead, la fuerza y la densidad. \"Al azar\" pone una distinta en cada variación y la tarjeta dice cuál.\n"

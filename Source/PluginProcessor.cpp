@@ -266,6 +266,23 @@ void RhythmAIProcessor::setLiveSwing (int choice)
     sendChangeMessage();
 }
 
+void RhythmAIProcessor::setSongSwing (int choice)
+{
+    settings.swing = juce::jlimit (-1, swingChoices() - 1, choice);
+    for (auto& v : variations)
+    {
+        if (v.seed != 0)
+        {
+            // Del motor de reglas: su swing pasa a ser el elegido (o el del género).
+            v.swing = RuleGenerator::swingFor (settings);
+            v.liveSwing = -1;
+        }
+        else v.liveSwing = settings.swing;   // IA, Claude, Tu melodía: -1 = el suyo
+    }
+    publishSelected();
+    sendChangeMessage();
+}
+
 int RhythmAIProcessor::getLiveDensity (Instrument type) const
 {
     return juce::isPositiveAndBelow (selected, (int) variations.size()) ? variations[(size_t) selected].liveDensity[(size_t) type] : 0;
@@ -990,7 +1007,19 @@ int RhythmAIProcessor::regenerateTracksNow()
     juce::StringArray names;
     for (auto& v : variations)
     {
-        if (v.seed == 0 || v.bars != settings.bars) { ++skipped; continue; }
+        const int wantBars = v.part == Arrange::Song ? Arrange::songBars (settings.bars) : settings.bars;
+        if (v.seed == 0 || v.bars != wantBars)
+        {
+            // No es del motor de reglas (IA, Claude, Tu melodía) o cambió el largo: la densidad se aplica igual,
+            // al momento y sin tocar las notas (como los antiguos botones de densidad de la barra).
+            auto shiftFor = [] (float d) { return juce::jlimit (-2, 2, juce::roundToInt ((d - 0.5f) / 0.225f)); };
+            for (int t = 1; t < kNumInstruments; ++t)
+                if (tracks[(size_t) t]) v.liveDensity[(size_t) t] = shiftFor (settings.instruments[(size_t) t].density);
+            for (int p = 0; p < DrumMap::kNumPieces; ++p)
+                if (pieces[(size_t) p]) v.livePieceDensity[(size_t) p] = shiftFor (settings.pieces[(size_t) p].density);
+            ++skipped;
+            continue;
+        }
         bool any = false;
         for (int t = 0; t < kNumInstruments; ++t)
         {
@@ -998,12 +1027,13 @@ int RhythmAIProcessor::regenerateTracksNow()
             if (! tracks[(size_t) t]) continue;
             // Una pista fijada no cambia (como al regenerar).
             if (type != Instrument::Drums && settings.instruments[(size_t) t].locked && RuleGenerator::isEnabled (settings, type)) continue;
-            any |= RuleGenerator::regenerateTrack (v, settings, type);
+            // La densidad la lleva ya la pista rehecha: fuera el ajuste "en vivo" antiguo (botones de la barra).
+            if (RuleGenerator::regenerateTrack (v, settings, type)) { any = true; if (t > 0) v.liveDensity[(size_t) t] = 0; }
         }
         if (! tracks[(size_t) Instrument::Drums])
             for (int p = 0; p < DrumMap::kNumPieces; ++p)
                 if (pieces[(size_t) p] && ! (settings.pieces[(size_t) p].locked && settings.pieces[(size_t) p].enabled))
-                    any |= RuleGenerator::regenerateTrack (v, settings, Instrument::Drums, p);
+                    if (RuleGenerator::regenerateTrack (v, settings, Instrument::Drums, p)) { any = true; v.livePieceDensity[(size_t) p] = 0; }
         changed += any ? 1 : 0;
     }
     if (changed == 0 && ! undoStack.empty()) undoStack.pop_back();
@@ -1014,7 +1044,7 @@ int RhythmAIProcessor::regenerateTracksNow()
                    + (changed == 1 ? U (" variación") : U (" variaciones")) + U (" (lo demás no cambia; Deshacer lo devuelve).");
     if (skipped > 0)
         statusText = (changed > 0 ? statusText + " " : juce::String())
-                   + juce::String (skipped) + U (" variaciones no son del motor de reglas o cambió el número de compases: pulsa Generar para aplicarlo.");
+                   + juce::String (skipped) + U (" variaciones no son del motor de reglas o cambió el número de compases: la densidad ya se aplica; lo demás, con Generar.");
     publishSelected();
     sendChangeMessage();
     return changed;

@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <set>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
@@ -32,32 +33,47 @@ public:
     int getTabButtonBestWidth (juce::TabBarButton&, int) override { return 130; }
 };
 
-// Ventana del botón "Más": opciones rítmicas comunes + las propias del instrumento o elemento.
+// "Más" de una pista, dentro de su panel: pestañas Ritmo, Expresión y Propio de la pista.
+// Sin repetidos: lo que ya está arriba (voicing, rol, patrón del kick) o en otra opción (Forma del lead = Frase,
+// Seguir kick + Evitar el kick = Relación con el kick) no sale dos veces. Los datos no cambian (MCP y presets igual).
 class MoreOptionsPanel : public juce::Component
 {
 public:
     MoreOptionsPanel (RhythmAIProcessor&, Instrument, int pieceIndex, std::function<void()> onChange);
     void paint (juce::Graphics&) override;
     void resized() override;
+    int idealHeight() const;
+    void load();
+    std::function<void()> onLayoutChange;
 
-    // Abre la ventana apuntando al botón.
-    static void launch (juce::Component& button, RhythmAIProcessor&, Instrument, int pieceIndex, std::function<void()> onChange);
     static juce::String buttonText (const RhythmAIProcessor&, Instrument, int pieceIndex);
+    static bool hasOptions (Instrument, int pieceIndex);   // el kit y el riser no tienen "Más"
 
 private:
+    struct Field
+    {
+        int tab;
+        std::unique_ptr<juce::Label> label;
+        std::unique_ptr<juce::ComboBox> box;
+        std::function<int()> get;
+        std::function<void (int)> set;
+    };
     RhythmValues& rhythm();
     ExtraValues& extra();
-    void load();
+    void addField (int tab, const juce::String& name, const juce::StringArray& values, const juce::String& help,
+                   std::function<int()> get, std::function<void (int)> set);
+    void setTab (int);
+    int rowsOf (int tab) const;
 
     RhythmAIProcessor& proc;
     Instrument type;
     int piece;
     std::function<void()> changed;
-    juce::Label title, rhythmHeader, extraHeader;
-    juce::OwnedArray<juce::Label> rhythmLabels, extraLabels;
-    juce::OwnedArray<juce::ComboBox> rhythmBoxes, extraBoxes;
+    std::vector<Field> fields;
+    juce::OwnedArray<juce::TextButton> tabs;
     juce::TextButton reset;
-    static constexpr int rowH = 26, labelW = 132, boxW = 190;
+    int tab = 0;
+    static constexpr int columns = 4, tabsH = 30, rowH = 46;
 };
 
 // Ventana del botón "Tu melodía": cargar o grabar un MIDI propio y crear variaciones.
@@ -171,14 +187,20 @@ public:
     juce::Component& dropComponent() override { return *this; }
     void resized() override;
     void refresh();
-    std::function<void()> onChange;
+    void setMoreOpen (bool);
+    std::function<void()> onChange, onMore;
 
 private:
     void store();
+    // Voicing (acordes) y Rol (synth) juntan la opción de arriba con su "extra" de Más: una sola lista.
+    bool mergedA() const { return type == Instrument::Chords || type == Instrument::Synth; }
+    int mergedAIndex() const;
+    void setMergedA (int index);
     RhythmAIProcessor& proc;
     Instrument type;
-    juce::ToggleButton toggle;
-    juce::TextButton lock, more;
+    juce::ToggleButton toggle;   // su opción está ahora en Más > Propio
+    juce::TextButton lock, more, mono { "Mono" };
+    bool moreOpen = false;
     SampleButton sample;
     juce::Slider density;
     juce::ComboBox octave, optionA, optionB;
@@ -195,10 +217,13 @@ public:
     juce::Component& dropComponent() override { return *this; }
     void resized() override;
     void refresh();
-    std::function<void()> onChange;
+    void setMoreOpen (bool);
+    std::function<void()> onChange, onMore;
 
 private:
     void store();
+    bool isKick = false;     // Patrón del kick: une "Según género / Simple / Complejo" con el Patrón de Más
+    bool moreOpen = false;
     RhythmAIProcessor& proc;
     int index;
     juce::TextButton lock, more;
@@ -212,7 +237,7 @@ private:
     juce::Label lengthL, endL;
 };
 
-// Opciones de todo el kit de percusión: swing y redobles.
+// Opciones de todo el kit de percusión: densidad al momento y sonido.
 class KitStrip : public juce::Component
 {
 public:
@@ -222,9 +247,8 @@ public:
 
 private:
     RhythmAIProcessor& proc;
-    juce::Label swingL, hint;
-    juce::ComboBox swingBox;
-    juce::ToggleButton fillsToggle;
+    juce::Label densityL, hint;
+    juce::Slider density;
     juce::Label soundL;
     SampleButton sound;
 };
@@ -245,9 +269,17 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     std::function<void()> onChange, onClose, onFocus;
+    std::function<void()> onLayoutChange;               // cambia su alto (Más abierto o cerrado, otra pestaña)
+    int idealHeight() const;
+    static constexpr int stripH = 62;
 
 private:
     juce::Component* stripFor (Instrument, int piece);   // se crean al abrirlas por primera vez
+    void toggleMore();
+    void rebuildMore();
+    void moreChanged();
+    std::unique_ptr<MoreOptionsPanel> more;
+    bool moreOpen = false;
     RhythmAIProcessor& proc;
     Instrument type = Instrument::Drums;
     int piece = -1;
@@ -273,8 +305,6 @@ public:
     void setSelected (Instrument, int piece);
     int idealHeight() const;
     std::function<void (Instrument, int)> onSelect;
-    std::function<void (Instrument, int)> onEye;          // ojo: añadir o quitar la pista de la vista
-    std::function<bool (Instrument, int)> isEyeOn;
     std::function<void()> onChange;
     std::function<void()> onLayoutChange;      // cambia la altura (pistas que se ocultan o se muestran)
     bool isTrackOn (Instrument, int piece) const;
@@ -288,9 +318,7 @@ private:
     struct Row { bool header = false; juce::String label; Instrument type = Instrument::Drums; int piece = -1; bool hasSwitch = true; };
     int rowAt (int y) const;
     int rowY (int index) const;
-    juce::Rectangle<int> eyeBounds (int index) const;
     juce::Rectangle<int> muteBounds (int index) const;   // "M": mute de la pista (solo para escuchar)
-    static void paintEye (juce::Graphics&, juce::Rectangle<float>, juce::Colour, bool on);
     int slotFor (const Row&) const;
     bool isEnabled (const Row&) const;
     bool usedByGenre (const Row&) const;
@@ -368,6 +396,9 @@ public:
     void setToolsVisible (bool);                         // zoom y Todas solo en la primera rejilla
     void setFocused (bool);
     void notifyHorizontal();                             // avisa de su zoom en el tiempo
+    // Ver de fondo: otras pistas en transparente detrás de la que se edita (solo para mirar).
+    struct Ghost { Instrument type; int piece; };
+    void setGhosts (std::vector<Ghost> g) { ghosts = std::move (g); repaint(); }
 
 private:
     void ensureReadableRows (const std::vector<int>& rowList, const Track&);
@@ -433,6 +464,31 @@ private:
     juce::ScrollBar hbar { false }, vbar { true };
     juce::TextButton allButton { "Todas" }, zoomOut { "-" }, zoomIn { "+" }, fitButton { "Ajustar" };
     juce::ComboBox gridBox;   // pasos por compás
+    std::vector<Ghost> ghosts;
+    void paintGhosts (juce::Graphics&, const Variation&, const Geo&, const std::vector<int>& rowList);
+};
+
+// "Ver de fondo": una etiqueta por pista activa; las encendidas se ven en transparente en la rejilla.
+class GhostChips : public juce::Component
+{
+public:
+    explicit GhostChips (RhythmAIProcessor& p) : proc (p) {}
+    void setCurrent (Instrument, int piece);          // la pista que se edita no sale
+    void refresh();                                   // pistas activas cambiadas
+    std::vector<TrackView::Ghost> selected() const;
+    std::function<void()> onChange;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    struct Chip { Instrument type; int piece; juce::String label; juce::Rectangle<float> box; };
+    void layout();
+    static int key (Instrument t, int piece) { return (int) t * 100 + piece + 1; }
+    RhythmAIProcessor& proc;
+    Instrument curType = Instrument::Drums;
+    int curPiece = -1;
+    std::vector<Chip> chips;
+    std::set<int> on;
 };
 
 // Zona desde la que se arrastra el .mid del instrumento visible al canal de FL.
@@ -646,6 +702,8 @@ private:
     juce::OwnedArray<juce::TextButton> densityButtons;
     juce::ComboBox swingLiveBox;
     TrackList trackList { proc };
+    GhostChips ghostChips { proc };
+    void applyGhosts();
     juce::Viewport trackViewport;
     VariationsPanel variations { proc };
     DragToDawArea dragArea { proc, [this] { return focusedTrack(); } };

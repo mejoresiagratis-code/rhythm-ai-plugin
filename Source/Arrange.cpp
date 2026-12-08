@@ -168,6 +168,7 @@ SongSettings partSettings (const SongSettings& user, int part)
             pieceExtra (s, "snare", 2, s.bars >= 2 ? 3 : 2);
             pieceExtra (s, "clap", 2, s.bars >= 2 ? 3 : 2);
             pieceExtra (s, "kick", 2, 2);
+            s.instruments[(size_t) Instrument::Drums].toggle = true;   // redoble de caja o toms al final de frase
             if (riser >= 0) setIfGenre (s.pieces[(size_t) riser].extra[0], s.bars >= 4 ? 4 : s.bars >= 2 ? 3 : 2);
             for (auto& c : s.instruments) setIfGenre (c.rhythm[(size_t) RDynamics], 6);   // creciente
             for (auto& p : s.pieces)      setIfGenre (p.rhythm[(size_t) RDynamics], 6);

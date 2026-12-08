@@ -74,6 +74,8 @@ public:
     // Ajustes en vivo sobre la variación elegida (no hace falta regenerar).
     void setLiveDensity (Instrument, int shift);   // -2..+2
     void setLiveSwing (int choice);                // -1 = original
+    // Swing de la barra: el de los ajustes (-1 = según género) y, al momento, el de todas las variaciones.
+    void setSongSwing (int choice);
     int getLiveDensity (Instrument) const;
     void setLivePieceDensity (int piece, int shift);   // se suma a la de toda la percusión
     int getLivePieceDensity (int piece) const;

@@ -291,6 +291,44 @@ int main (int argc, char** argv)
         CHECK (RhythmOptions::effectiveExtra (s, Instrument::Bass, -1, 1) == 2, "acid techno: 303 por defecto");
     }
 
+    // 3d. Variedad: con una sola pista activa, las 8 variaciones no salen iguales.
+    {
+        auto key = [] (const Track& t) { juce::String k; for (auto& n : t.notes) k << n.step << ":" << n.pitch << ":" << n.length << ","; return k; };
+        int worst = 99; juce::String worstName;
+        for (auto& style : availableStyles())
+        {
+            // cada pieza de percusión sola
+            for (int p = 0; p < DrumMap::kNumPieces; ++p)
+            {
+                const juce::String pid (DrumMap::all()[(size_t) p].id);
+                if (pid == "riser") continue;                                                         // FX: una nota larga a propósito
+                if (style == "Gabber 90s" && (pid == "open_hat" || pid == "cymbal")) continue;   // fijos en gabber por su opción "Según género"
+                SongSettings s; s.style = style; s.bars = 8; s.variations = 8;
+                for (auto& pc : s.pieces) pc.enabled = false;
+                for (auto& in : s.instruments) in.enabled = false;
+                s.instruments[(size_t) Instrument::Drums].enabled = true;
+                s.pieces[(size_t) p].enabled = true;
+                std::set<juce::String> distinct;
+                for (int i = 0; i < 8; ++i) { auto v = RuleGenerator::generateVariation (s, i, rng, nullptr); if (auto* t = v.find (Instrument::Drums)) distinct.insert (key (*t)); }
+                if (std::getenv ("RHYTHMAI_VARIEDAD")) std::cout << "  variedad " << style << " / " << DrumMap::all()[(size_t) p].id << ": " << distinct.size() << std::endl;
+                if ((int) distinct.size() < worst) { worst = (int) distinct.size(); worstName = style + " / " + DrumMap::all()[(size_t) p].id; }
+            }
+            for (auto& info : allInstruments())
+            {
+                if (info.type == Instrument::Drums) continue;
+                SongSettings s; s.style = style; s.bars = 8; s.variations = 8;
+                for (auto& pc : s.pieces) pc.enabled = false;
+                for (auto& in : s.instruments) in.enabled = false;
+                s.instruments[(size_t) info.type].enabled = true;
+                std::set<juce::String> distinct;
+                for (int i = 0; i < 8; ++i) { auto v = RuleGenerator::generateVariation (s, i, rng, nullptr); if (auto* t = v.find (info.type)) distinct.insert (key (*t)); }
+                if (std::getenv ("RHYTHMAI_VARIEDAD")) std::cout << "  variedad " << style << " / " << info.id << ": " << distinct.size() << std::endl;
+                if ((int) distinct.size() < worst) { worst = (int) distinct.size(); worstName = style + " / " + info.id; }
+            }
+        }
+        CHECK (worst >= 5, "variedad: el peor caso da " << worst << " de 8 distintas (" << worstName << ")");
+    }
+
     // 4. Bloqueo: un instrumento fijado se conserva al regenerar.
     {
         SongSettings s;

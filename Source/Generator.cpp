@@ -882,7 +882,262 @@ void finish (Track& t, const SongSettings& s, const Theory::Progression& prog, c
     correct (t, s, s.bars * kStepsPerBar);
 }
 
-Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progression& prog, const Track* drumTrack, juce::Random& rng)
+}
+
+// ============================================================================= Variedad entre variaciones
+// Cada variación (1-8) aplica una "receta" distinta sobre el patrón base, para que no salgan iguales
+// cuando el estilo es muy fijo (kick a negras, rumble, clap en 2 y 4...). La 1 es siempre el patrón base.
+namespace
+{
+    enum Recipe { RBase, RFill, RSync, RBreak, RResponse, RGhosts, RRoll, RFillSync, kNumRecipes };
+
+    juce::String recipeName (int r)
+    {
+        switch (r)
+        {
+            case RFill:     return "relleno al final de frase";
+            case RSync:     return U ("síncopas");
+            case RBreak:    return "corte al final";
+            case RResponse: return "pregunta y respuesta";
+            case RGhosts:   return "acentos y fantasmas";
+            case RRoll:     return "redoble";
+            case RFillSync: return U ("relleno y síncopas");
+            default:        return {};
+        }
+    }
+
+    bool hasStep (const std::vector<Note>& lane, int st)
+    {
+        return std::any_of (lane.begin(), lane.end(), [st] (const Note& n) { return n.step == st; });
+    }
+    void addHit (std::vector<Note>& lane, int st, int pitch, int vel, int total)
+    {
+        if (st >= 0 && st < total && ! hasStep (lane, st)) lane.push_back ({ st, 1, pitch, juce::jlimit (20, 127, vel) });
+    }
+
+    // Una pieza de percusión (pasos de semicorchea).
+    void varyDrumLane (std::vector<Note>& lane, const juce::String& id, int pitch, int recipe, int bars, juce::Random& rng)
+    {
+        const int total = bars * 16;
+        const int phrase = juce::jmin (4, bars) * 16;
+        const bool kick = id == "kick", backbeat = id == "snare" || id == "clap";
+        const bool hats = id == "hat" || id == "shaker";
+        const int vel = lane.empty() ? 100 : lane.front().velocity;
+
+        auto fill = [&]
+        {
+            for (int end = phrase; end <= total; end += phrase)
+            {
+                const int b = end - 4;   // último tiempo de la frase
+                if (kick)          { addHit (lane, b + 2, pitch, vel - 10, total); addHit (lane, b + 3, pitch, vel - 5, total); }
+                else if (backbeat) for (int k = 0; k < 4; ++k) addHit (lane, b + k, pitch, 70 + k * 12, total);
+                else if (hats)     for (int k = 0; k < 4; ++k) addHit (lane, b + k, pitch, vel - 10 + k * 5, total);
+                else               { addHit (lane, b + 1, pitch, vel, total); addHit (lane, b + 3, pitch, vel, total); }
+            }
+        };
+        auto sync = [&]
+        {
+            for (int bar = 0; bar < bars; ++bar)
+            {
+                const int b = bar * 16;
+                if (kick)          { if (bar % 2 == 1) addHit (lane, b + 10, pitch, vel - 15, total); else addHit (lane, b + 14, pitch, vel - 20, total); }
+                else if (backbeat) addHit (lane, b + (bar % 2 == 0 ? 7 : 15), pitch, 60, total);
+                else if (hats)
+                {
+                    const auto before = lane.size();
+                    addHit (lane, b + 3, pitch, vel - 15, total);
+                    addHit (lane, b + 11, pitch, vel - 15, total);
+                    if (lane.size() == before && bar % 2 == 1)   // ya estaban todas: se abre aire en los compases pares
+                        lane.erase (std::remove_if (lane.begin(), lane.end(), [b] (const Note& n) { return n.step == b + 5 || n.step == b + 13; }), lane.end());
+                }
+                else               addHit (lane, b + (bar % 2 == 0 ? 6 : 11), pitch, vel, total);
+            }
+        };
+
+        switch (recipe)
+        {
+            case RFill:     fill(); break;
+            case RSync:     sync(); break;
+            case RFillSync: fill(); sync(); break;
+            case RBreak:
+            {
+                // Silencio en la segunda mitad del último compás (el último tiempo si es un loop de 1 compás).
+                const int from = total - (bars > 1 ? 8 : 4);
+                lane.erase (std::remove_if (lane.begin(), lane.end(), [from] (const Note& n) { return n.step >= from; }), lane.end());
+                if (backbeat || hats) addHit (lane, total - 1, pitch, 110, total + 1);   // golpe de vuelta
+                break;
+            }
+            case RResponse:
+            {
+                // Compases impares: respuesta con el patrón desplazado una corchea en el último tiempo.
+                for (int bar = 1; bar < bars; bar += 2)
+                {
+                    const int b = bar * 16;
+                    if (kick) { addHit (lane, b + 6, pitch, vel - 20, total); addHit (lane, b + 15, pitch, vel - 25, total); }
+                    else
+                    {
+                        lane.erase (std::remove_if (lane.begin(), lane.end(), [b] (const Note& n) { return n.step >= b + 12 && n.step < b + 16; }), lane.end());
+                        addHit (lane, b + 13, pitch, vel, total);
+                        addHit (lane, b + 14, pitch, vel - 10, total);
+                    }
+                }
+                if (bars == 1) sync();
+                break;
+            }
+            case RGhosts:
+            {
+                // Acentos en el tiempo y notas fantasma una semicorchea antes de los golpes (kick: antes del 2 y del 4).
+                for (auto& n : lane) n.velocity = juce::jlimit (20, 127, n.step % 4 == 0 ? vel + 10 : vel - 18);
+                for (int bar = 0; bar < bars; ++bar)
+                {
+                    const int b = bar * 16;
+                    if (kick)          { addHit (lane, b + 3, pitch, 55, total); addHit (lane, b + 11, pitch, 55, total); }
+                    else if (backbeat) { addHit (lane, b + 3, pitch, 45, total); addHit (lane, b + 9, pitch, 45, total); }
+                    else               for (int k = 1; k < 16; k += 4) if (rng.nextFloat() < 0.5f) addHit (lane, b + k, pitch, 45, total);
+                }
+                break;
+            }
+            case RRoll:
+            {
+                // Redoble en el último compás que va creciendo.
+                const int b = total - 16;
+                if (kick)          for (int k = 8; k < 16; k += 2) addHit (lane, b + k, pitch, vel - 10, total);
+                else if (backbeat) for (int k = 8; k < 16; ++k) addHit (lane, b + k, pitch, 60 + (k - 8) * 8, total);
+                else if (hats)
+                {
+                    const auto before = lane.size();
+                    for (int k = 0; k < 16; ++k) addHit (lane, b + k, pitch, 55 + k * 3, total);
+                    if (lane.size() == before)   // ya era continuo: el último compás va a corcheas
+                        lane.erase (std::remove_if (lane.begin(), lane.end(), [b] (const Note& n) { return n.step >= b && n.step % 2 == 1; }), lane.end());
+                }
+                else               for (int k = 12; k < 16; ++k) addHit (lane, b + k, pitch, vel, total);
+                break;
+            }
+            default: break;
+        }
+        std::sort (lane.begin(), lane.end(), [] (const Note& a, const Note& c) { return a.step < c.step; });
+    }
+
+    void varyDrums (Track& t, const SongSettings& s, int recipe, juce::Random& rng)
+    {
+        std::vector<Note> out;
+        for (size_t i = 0; i < DrumMap::all().size(); ++i)
+        {
+            auto& piece = DrumMap::all()[i];
+            std::vector<Note> lane;
+            for (auto& n : t.notes) if (n.pitch == piece.note) lane.push_back (n);
+            const juce::String id (piece.id);
+            if (s.pieces[i].enabled && ! s.pieces[i].locked && id != "riser")
+            {
+                if (id == "cymbal")
+                {
+                    // Crash: al empezar, cada 2 compases o cada 4, y en algunas recetas al final.
+                    lane.clear();
+                    const int every = recipe % 3 == 0 ? s.bars : (recipe % 3 == 1 ? 2 : 4);
+                    for (int b = 0; b < s.bars; b += juce::jmax (1, every)) lane.push_back ({ b * 16, 1, piece.note, 105 });
+                    if (recipe == RFill || recipe == RRoll) addHit (lane, s.bars * 16 - 1, piece.note, 95, s.bars * 16);
+                }
+                else
+                    varyDrumLane (lane, id, piece.note, recipe, s.bars, rng);
+            }
+            out.insert (out.end(), lane.begin(), lane.end());
+        }
+        std::sort (out.begin(), out.end(), [] (const Note& a, const Note& c) { return a.step < c.step; });
+        t.notes = out;
+    }
+
+    // Instrumentos melódicos (pasos de semicorchea): variaciones que no cambian la armonía.
+    void varyMelodic (Track& t, const SongSettings& s, int recipe)
+    {
+        if (t.notes.empty()) return;
+        const int total = s.bars * 16;
+        const int phrase = juce::jmin (4, s.bars) * 16;
+        const bool sustained = t.type == Instrument::Chords || t.type == Instrument::Pad;
+        auto byStep = [] (const Note& a, const Note& c) { return a.step < c.step || (a.step == c.step && a.pitch < c.pitch); };
+        std::sort (t.notes.begin(), t.notes.end(), byStep);
+
+        auto octaveAnswer = [&]
+        {
+            int k = 0;
+            for (auto& n : t.notes)
+                if (n.step % 16 >= 8 && (n.step / 16) % 2 == 1 && k++ % 2 == 0) n.pitch += sustained ? 0 : 12;
+            if (sustained)   // acordes y pads: segunda mitad de los compases pares, una inversión arriba
+                for (auto& n : t.notes) if ((n.step / 16) % 2 == 1 && n.pitch == std::min_element (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& c) { return a.pitch < c.pitch; })->pitch) n.pitch += 12;
+        };
+        auto fill = [&]
+        {
+            for (int end = phrase; end <= total; end += phrase)
+            {
+                // Última nota antes del final de frase: se repite en semicorcheas subiendo por la escala.
+                const Note* last = nullptr;
+                for (auto& n : t.notes) if (n.step < end - 4) last = &n;
+                if (last == nullptr) continue;
+                const Note base = *last;
+                t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [end] (const Note& n) { return n.step >= end - 4 && n.step < end; }), t.notes.end());
+                for (int k = 0; k < 4; ++k)
+                    t.notes.push_back ({ end - 4 + k, 1, sustained ? base.pitch : scaleStep (base.pitch, k, s.key), 80 + k * 10 });
+            }
+        };
+
+        switch (recipe)
+        {
+            case RFill:     fill(); break;
+            case RSync:
+            {
+                // Anticipa a la semicorchea anterior las notas que caen en el tiempo 1 de los compases pares.
+                bool moved = false;
+                for (auto& n : t.notes) if (n.step % 16 == 0 && (n.step / 16) % 2 == 1 && n.step > 0) { n.step -= 1; n.length += 1; moved = true; }
+                if (! moved && ! sustained)   // nada en el 1: la última nota de cada compás par sube una octava
+                    for (int bar = 1; bar < s.bars; bar += 2)
+                    {
+                        Note* last = nullptr;
+                        for (auto& n : t.notes) if (n.step >= bar * 16 && n.step < bar * 16 + 16) last = &n;
+                        if (last != nullptr) last->pitch += 12;
+                    }
+                break;
+            }
+            case RFillSync: fill(); octaveAnswer(); break;
+            case RBreak:
+            {
+                const int from = total - (s.bars > 1 ? 8 : 4);
+                t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [from] (const Note& n) { return n.step >= from; }), t.notes.end());
+                for (auto& n : t.notes) n.length = juce::jmin (n.length, from - n.step);
+                break;
+            }
+            case RResponse: octaveAnswer(); break;
+            case RGhosts:
+                for (auto& n : t.notes) n.velocity = juce::jlimit (30, 127, n.step % 4 == 0 ? 112 : (n.step % 2 == 0 ? 88 : 64));
+                if (! sustained)
+                {
+                    for (auto& n : t.notes) n.length = 1;
+                    if ((int) t.notes.size() >= s.bars * 8)   // línea muy llena: se quitan las semicorcheas "e" de los compases pares
+                        t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [] (const Note& n) { return n.step % 4 == 1 && (n.step / 16) % 2 == 1; }), t.notes.end());
+                }
+                break;
+            case RRoll:
+                if (sustained)   // acordes y pads: el último compás repite el acorde en corcheas
+                {
+                    std::vector<Note> lastChord;
+                    for (auto& n : t.notes) if (n.step <= total - 16 && n.step + n.length > total - 16) lastChord.push_back (n);
+                    t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [total] (const Note& n) { return n.step >= total - 16; }), t.notes.end());
+                    for (auto& n : t.notes) n.length = juce::jmin (n.length, total - 16 - n.step);
+                    for (int st = total - 16; st < total; st += 2)
+                        for (auto n : lastChord) { n.step = st; n.length = 1; n.velocity = 70 + (st - total + 16) * 3; t.notes.push_back (n); }
+                }
+                else             // legato: cada nota dura hasta la siguiente
+                    for (size_t i = 0; i + 1 < t.notes.size(); ++i)
+                        if (t.notes[i + 1].step > t.notes[i].step) t.notes[i].length = t.notes[i + 1].step - t.notes[i].step;
+                break;
+            default: break;
+        }
+        t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [total] (const Note& n) { return n.step < 0 || n.step >= total || n.length <= 0; }), t.notes.end());
+        std::sort (t.notes.begin(), t.notes.end(), byStep);
+    }
+}
+
+namespace RuleGenerator
+{
+Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progression& prog, const Track* drumTrack, juce::Random& rng, int variation)
 {
     // Los generadores piensan en semicorcheas; luego se pasa a la rejilla fina y se aplican las opciones rítmicas.
     std::optional<Track> coarseDrums;
@@ -900,6 +1155,12 @@ Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progr
         case Instrument::Pluck:  t = pluck (s, prog, rng); break;
         case Instrument::Synth:  t = synth (s, prog, rng); break;
     }
+    const int recipe = variation % kNumRecipes;
+    if (recipe != RBase)
+    {
+        if (type == Instrument::Drums) varyDrums (t, s, recipe, rng);
+        else if (! s.instruments[(size_t) type].locked) varyMelodic (t, s, recipe);
+    }
     finish (t, s, prog, drumTrack, rng);
     return t;
 }
@@ -914,6 +1175,7 @@ Variation generateVariation (const SongSettings& s, int index, juce::Random& rng
     v.chords = Theory::toText (prog);
     v.name = s.style + " " + juce::String (index + 1);
     v.description = v.key + U (" · ") + v.chords + U (" · reglas");
+    if (auto r = recipeName (index % kNumRecipes); r.isNotEmpty()) v.description << U (" · ") << r;
 
     for (auto& info : allInstruments())
     {
@@ -921,7 +1183,7 @@ Variation generateVariation (const SongSettings& s, int index, juce::Random& rng
         auto& cfg = s.instruments[(size_t) info.type];
         if (info.type != Instrument::Drums && cfg.locked && locked != nullptr)
             if (auto* keep = locked->find (info.type)) { v.tracks.push_back (*keep); continue; }
-        auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), rng);
+        auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), rng, index);
         if (info.type == Instrument::Drums) applyLockedPieces (t, s, locked);
         v.tracks.push_back (std::move (t));
     }

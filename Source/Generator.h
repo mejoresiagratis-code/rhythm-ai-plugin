@@ -57,7 +57,7 @@ namespace RuleGenerator
     float swingFor (const SongSettings&);
 
     // Pista lista en rejilla fina (con las opciones rítmicas aplicadas). drums, si se pasa, en rejilla fina.
-    Track generateTrack (Instrument, const SongSettings&, const Theory::Progression&, const Track* drums, juce::Random&);
+    Track generateTrack (Instrument, const SongSettings&, const Theory::Progression&, const Track* drums, juce::Random&, int variation = 0);
 
     // Rejilla de semicorcheas (generadores e IA) <-> rejilla fina.
     Track toFine (const Track& coarse);

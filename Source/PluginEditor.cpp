@@ -1854,7 +1854,10 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.18 · 8 dic 2026\n"
+    return U ("v1.0.19 · 8 dic 2026\n"
+              "• Las variaciones ya no salen iguales: cada tarjeta aplica una idea distinta (relleno al final de frase, síncopas, corte, pregunta y respuesta, fantasmas, redoble). La 1 es el patrón base.\n"
+              "• La tarjeta dice qué idea lleva. Sirve también con una sola pieza (p. ej. solo el kick en gabber).\n\n"
+              "v1.0.18 · 8 dic 2026\n"
               "• Subgéneros de techno: Hard techno (150), Melodic techno (123), Progressive techno (127) y Acid techno (135), con su batería, tempo y opciones.\n"
               "• Bajo: movimientos nuevos Rumble (hard), Arpegio de acorde (melodic) e Hipnótico en pedal (progressive).\n"
               "• Bajo rodante: la densidad elige 1, 2 o 3 semicorcheas por tiempo y el acento va a contratiempo. \"Largas\" ya liga también en Contratiempo y Rodante.\n\n"

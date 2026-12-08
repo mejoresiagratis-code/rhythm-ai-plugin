@@ -262,6 +262,7 @@ public:
     int idealHeight() const;
     std::function<void (Instrument, int)> onSelect;
     std::function<void()> onChange;
+    std::function<void()> onLayoutChange;      // cambia la altura (pistas que se ocultan o se muestran)
 
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void fileDragMove (const juce::StringArray&, int, int y) override { hoverRow = rowAt (y); repaint(); }
@@ -274,12 +275,18 @@ private:
     int rowY (int index) const;
     int slotFor (const Row&) const;
     bool isEnabled (const Row&) const;
+    bool usedByGenre (const Row&) const;
+    void updateVisibility();
     RhythmAIProcessor& proc;
     std::vector<Row> rows;
+    std::vector<bool> visible;                       // el género elegido solo enseña sus pistas
+    bool showAll = false;
+    int hiddenCount = 0;
+    juce::TextButton showAllButton;
     juce::OwnedArray<juce::ToggleButton> switches;   // uno por fila (nullptr en cabeceras)
     Instrument selType = Instrument::Drums;
     int selPiece = -1, hoverRow = -1;
-    static constexpr int rowH = 30, headerH = 28;
+    static constexpr int rowH = 30, headerH = 28, buttonH = 30;
 };
 
 // Variaciones en tarjetas horizontales con una miniatura del ritmo.

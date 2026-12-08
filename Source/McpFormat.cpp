@@ -91,12 +91,10 @@ juce::StringArray applySettings (SongSettings& s, const juce::var& v, juce::Stri
             auto& profile = genreFor (s.style);
             if (! v.hasProperty ("bpm")) { s.bpm = profile.bpm; changed.add (juce::String (s.bpm, 0) + U (" BPM (del género)")); }
             if (! v.hasProperty ("escala")) s.key.scale = profile.minor ? 1 : 0;
-            if (RhythmOptions::isGabber (s.style) && ! v.hasProperty ("instrumentos"))
-            {
-                s.instruments[(size_t) Instrument::Bass].enabled = false;
-                s.instruments[(size_t) Instrument::Pad].enabled = false;
-                changed.add (U ("bajo y pad apagados (el kick hace de bajo)"));
-            }
+            // Como en el plugin: se encienden las pistas del género y se apagan las que no usa
+            // ("instrumentos" y "percusion", si vienen, mandan después).
+            applyGenreTracks (s);
+            changed.add (U ("pistas del género activadas"));
         }
     }
     if (v.hasProperty ("bpm"))

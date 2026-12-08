@@ -286,6 +286,13 @@ namespace
                 { "snare", {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,.15f}, 115 },
                 { "hat",   {1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0}, 85 },
                 { "crash", {.25f,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0}, 100 } } },
+            // Familia hardcore: Hardcore (padre), Gabber 90s y sus subgéneros Hardstyle y Uptempo hardcore.
+            { "Hardcore", 0.0f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 127 },
+                { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 110 },
+                { "snare", {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,.15f,0,.25f}, 95 },
+                { "open_hat", {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 95 },
+                { "hat",   {.3f,.5f,0,.5f, .3f,.5f,0,.5f, .3f,.5f,0,.5f, .3f,.5f,0,.5f}, 62 } } },
             { "Gabber 90s", 0.0f, {
                 { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 127 },
                 { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 110 },
@@ -294,8 +301,26 @@ namespace
                 { "hat",   {.3f,.5f,0,.5f, .3f,.5f,0,.5f, .3f,.5f,0,.5f, .3f,.5f,0,.5f}, 60 },
                 { "rim",   {0,0,0,0, 0,0,.25f,0, 0,0,0,0, 0,0,.25f,0}, 90 },
                 { "shaker",{.5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f, .5f,.5f,.5f,.5f}, 55 } } },
+            { "Hardstyle", 0.0f, {
+                { "kick",  {1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0}, 127 },
+                { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 108 },
+                { "snare", {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,.2f}, 92 },
+                { "open_hat", {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 90 },
+                { "hat",   {0,.4f,0,.5f, 0,.4f,0,.5f, 0,.4f,0,.5f, 0,.4f,0,.5f}, 65 } } },
+            { "Uptempo hardcore", 0.0f, {
+                { "kick",  {1,0,0,0, 1,0,0,.12f, 1,0,0,0, 1,0,.3f,.15f}, 127 },
+                { "clap",  {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0}, 112 },
+                { "snare", {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,.3f,0,.3f}, 100 },
+                { "hat",   {0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0}, 82 },
+                { "rim",   {0,0,0,.2f, 0,0,0,0, 0,0,0,.2f, 0,0,0,0}, 85 } } },
         };
         return t;
+    }
+
+    const StyleTemplate* templateNamed (const char* name)
+    {
+        for (auto& t : styleTemplates()) if (juce::String (t.name) == name) return &t;
+        return nullptr;
     }
 
     const StyleTemplate& templateFor (const juce::String& style)
@@ -308,7 +333,8 @@ namespace
         if (best != nullptr) return *best;
         if (style.containsIgnoreCase ("hip")) return styleTemplates()[0];
         if (style.containsIgnoreCase ("lofi")) return styleTemplates()[1];
-        if (RhythmOptions::isGabber (style)) return styleTemplates().back();
+        if (style.containsIgnoreCase ("uptempo")) return *templateNamed ("Uptempo hardcore");
+        if (RhythmOptions::isGabber (style)) return *templateNamed ("Gabber 90s");
         return styleTemplates()[0];
     }
 
@@ -491,6 +517,15 @@ namespace
             for (auto b : beats)
                 for (int k = 1; k <= tail && b + k < total; ++k) hits.push_back (b + k);
         }
+        else if (move == 9)     // reverse bass (hardstyle): bum-ba-ba, la cola del kick a contratiempo en cada tiempo
+        {
+            for (int st = 0; st < total; st += 4)
+            {
+                if (cfg.density > 0.75f) hits.push_back (st + 1);
+                hits.push_back (st + 2);
+                if (cfg.density > 0.25f) hits.push_back (st + 3);
+            }
+        }
         else if (move == 8)     // hipnótico (progressive): corchea a contratiempo en pedal
         {
             for (int st = 2; st < total; st += 4) hits.push_back (st);
@@ -523,6 +558,12 @@ namespace
                 const int k = st % 4;
                 const int vel = k == 1 ? 104 : (k == 2 ? 88 : 72);
                 t.notes.push_back ({ st, 1, tonic, humanize (vel, rng) });
+                continue;
+            }
+            if (move == 9)      // reverse bass: raíz del acorde, fuerte en la corchea y cayendo en la semicorchea
+            {
+                const int k = st % 4;
+                t.notes.push_back ({ st, 1, pitch, humanize (k == 2 ? 112 : (k == 3 ? 96 : 84), rng) });
                 continue;
             }
             if (move == 7)      // arpegio de acorde: raíz, octava, quinta (y tercera con más densidad)
@@ -791,43 +832,127 @@ namespace
 
 const GenreProfile& genreFor (const juce::String& style)
 {
+    // Familias del desplegable.
+    static const juce::String urb = U ("Hip-hop y urbano"), tec = "House y techno", hc = "Hardcore", otros = "Otros";
     static const std::vector<GenreProfile> g {
-        { "Boom Bap",    90,  true,  0, 0, 0, 0, 0, 2, U ("Hip-hop de los 90: kick y snare con swing, bajo que sigue al kick, acordes jazzy de séptima, melodías de sample de soul.") },
-        { "Lo-fi",       80,  true,  0, 1, 0, 2, 0, 2, U ("Lo-fi hip-hop: tempo lento, mucho swing, acordes de séptima y novena suaves, melodía espaciada y nostálgica.") },
-        { "Trap",        140, true,  5, 1, 0, 0, 0, 0, U ("Trap: 808 largo que sigue al kick con saltos de octava, hats en semicorcheas con redobles, snare en el 3, melodía oscura tipo campanas.") },
-        { "Drill",       142, true,  5, 1, 0, 2, 0, 2, U ("Drill: hats en patrón deslizado, snare en el 3, 808 con glides, melodías oscuras en escala menor o frigia.") },
-        { "Reggaeton",   95,  true,  0, 0, 1, 1, 1, 1, U ("Reggaetón: ritmo dembow (kick en negras, snare en 3+ y 4), bajo con el kick, acordes y stabs cortos, melodía pegadiza.") },
-        { "House",       124, true,  3, 0, 1, 1, 1, 1, U ("House: kick a negras, clap en 2 y 4, open hat a contratiempo, bajo a contratiempo, stabs de acordes con groove.") },
-        { "Techno",      132, true,  4, 0, 1, 1, 1, 0, U ("Techno: kick a negras constante, bajo rodante en semicorcheas entre kicks, plucks cortos repetitivos, riffs hipnóticos de una o dos notas.") },
+        { "Boom Bap",    90,  true,  0, 0, 0, 0, 0, 2, U ("Hip-hop de los 90: kick y snare con swing, bajo que sigue al kick, acordes jazzy de séptima, melodías de sample de soul."),
+          urb, "kick snare hat open_hat hit cymbal bajo acordes pad lead" },
+        { "Lo-fi",       80,  true,  0, 1, 0, 2, 0, 2, U ("Lo-fi hip-hop: tempo lento, mucho swing, acordes de séptima y novena suaves, melodía espaciada y nostálgica."),
+          urb, "kick snare hat hit shaker bajo acordes pad lead pluck" },
+        { "Trap",        140, true,  5, 1, 0, 0, 0, 0, U ("Trap: 808 largo que sigue al kick con saltos de octava, hats en semicorcheas con redobles, snare en el 3, melodía oscura tipo campanas."),
+          urb, "kick snare clap hat open_hat cymbal riser bajo pad lead pluck" },
+        { "Drill",       142, true,  5, 1, 0, 2, 0, 2, U ("Drill: hats en patrón deslizado, snare en el 3, 808 con glides, melodías oscuras en escala menor o frigia."),
+          urb, "kick snare hat hit cymbal riser bajo pad lead pluck" },
+        { "Reggaeton",   95,  true,  0, 0, 1, 1, 1, 1, U ("Reggaetón: ritmo dembow (kick en negras, snare en 3+ y 4), bajo con el kick, acordes y stabs cortos, melodía pegadiza."),
+          urb, "kick snare hat hit shaker bajo acordes pad lead pluck" },
+        { "Afrobeat",    105, true,  2, 0, 1, 0, 1, 0, U ("Afrobeats: percusión sincopada con shaker y hits, bajo melódico con groove, acordes cortos, plucks rítmicos."),
+          urb, "kick snare hat hit shaker tom bajo acordes lead pluck" },
+        { "House",       124, true,  3, 0, 1, 1, 1, 1, U ("House: kick a negras, clap en 2 y 4, open hat a contratiempo, bajo a contratiempo, stabs de acordes con groove."),
+          tec, "kick clap hat open_hat hit shaker cymbal riser bajo acordes pad lead pluck synth" },
+        { "Techno",      132, true,  4, 0, 1, 1, 1, 0, U ("Techno: kick a negras constante, bajo rodante en semicorcheas entre kicks, plucks cortos repetitivos, riffs hipnóticos de una o dos notas."),
+          tec, "kick clap hat open_hat hit cymbal riser bajo pad pluck synth" },
         { "Hard techno",        150, true, 6, 0, 1, 1, 1, 1, U ("Hard techno (subgénero de techno): 145-160 BPM, kick a negras muy fuerte y distorsionado, bajo rumble (tres golpes cortos de la tónica tras cada kick "
-                                                                   "que caen de volumen, como la cola del kick), open hat a contratiempo, clap en 2 y 4, stabs y riffs cortos y agresivos, escala menor o frigia, sin swing.") },
+                                                                   "que caen de volumen, como la cola del kick), open hat a contratiempo, clap en 2 y 4, stabs y riffs cortos y agresivos, escala menor o frigia, sin swing."),
+          tec, "kick clap hat open_hat hit cymbal riser bajo pad pluck synth" },
         { "Melodic techno",     123, true, 7, 0, 0, 0, 0, 2, U ("Melodic techno (subgénero de techno): 120-126 BPM, kick a negras, bajo rodante o arpegiado en semicorcheas que sigue la raíz de cada acorde "
-                                                                   "(raíz, octava y quinta), acordes menores largos que cambian cada 2 compases, pads amplios, lead melódico y emotivo, arpegios de pluck.") },
+                                                                   "(raíz, octava y quinta), acordes menores largos que cambian cada 2 compases, pads amplios, lead melódico y emotivo, arpegios de pluck."),
+          tec, "kick clap hat shaker hit cymbal riser bajo acordes pad lead pluck" },
         { "Progressive techno", 127, true, 8, 0, 0, 2, 0, 0, U ("Progressive techno (subgénero de techno): 124-130 BPM, groove hipnótico que evoluciona despacio, bajo a contratiempo en pedal sobre la raíz "
-                                                                   "con respuesta de octava al final de la frase, pocos cambios de acorde, lead espaciado, arpegios largos que se repiten.") },
+                                                                   "con respuesta de octava al final de la frase, pocos cambios de acorde, lead espaciado, arpegios largos que se repiten."),
+          tec, "kick clap hat shaker hit cymbal riser bajo pad lead pluck" },
         { "Acid techno",        135, true, 4, 0, 1, 1, 1, 0, U ("Acid techno (subgénero de techno): 130-140 BPM, línea de 303 en semicorcheas con acentos, slides y saltos de octava, "
-                                                                   "kick a negras, hats rápidos, riffs de una nota, escala menor o frigia.") },
-        { "Drum & Bass", 174, true,  1, 1, 0, 2, 0, 0, U ("Drum & bass: break rápido con snare en 2 y 4, bajo largo y profundo, pads amplios, melodía espaciada.") },
-        { "Afrobeat",    105, true,  2, 0, 1, 0, 1, 0, U ("Afrobeats: percusión sincopada con shaker y hits, bajo melódico con groove, acordes cortos, plucks rítmicos.") },
-        { "Funk",        105, false, 2, 0, 1, 1, 1, 1, U ("Funk: bajo sincopado y caminante con notas fantasma, acordes staccato en semicorcheas, hats continuos.") },
-        { "Pop",         120, false, 0, 1, 0, 0, 0, 2, U ("Pop: estructura clara, acordes sostenidos, bajo en raíces, melodía cantable y repetitiva.") },
-        { "Rock",        120, false, 1, 0, 1, 0, 0, 0, U ("Rock: batería directa, bajo en raíz y octava, acordes rítmicos tipo power chord, riffs.") },
-        { "Gabber 90s",  180, true,  3, 0, 1, 1, 1, 1, U ("Gabber de Rotterdam de los 90 (hardcore): 170-190 BPM, kick distorsionado a negras que hace de bajo y se afina con la raíz del acorde, "
+                                                                   "kick a negras, hats rápidos, riffs de una nota, escala menor o frigia."),
+          tec, "kick clap hat open_hat hit cymbal riser bajo synth pluck" },
+        { "Hardcore",    170, true,  3, 0, 1, 0, 1, 1, U ("Hardcore (género padre de gabber, hardstyle y uptempo): 160-200 BPM, kick distorsionado a negras que hace de bajo y se afina con la raíz "
+                                                          "del acorde, clap en 2 y 4, open hat a contratiempo, stabs de rave y hoovers, lead melódico en menor (mainstream), breakdown con pad "
+                                                          "y build con redoble antes del drop, frases de 8 y 16 compases, sin swing."),
+          hc, "kick clap snare hat open_hat cymbal riser acordes pad lead synth" },
+        { "Gabber 90s",  180, true,  3, 0, 1, 1, 1, 1, U ("Gabber de Rotterdam de los 90 (subgénero de hardcore): 170-190 BPM, kick distorsionado a negras que hace de bajo y se afina con la raíz del acorde, "
                                                           "open hat a contratiempo, clap en 2 y 4, redobles de kick y snare al final de frase, stabs menores con quinta y hoovers, "
-                                                          "melodías cortas y agresivas en semicorcheas, escala menor o frigia, sin swing, todo con mucha fuerza.") },
-        { "Libre",       110, true,  0, 0, 0, 0, 0, 0, U ("Estilo libre: sigue la descripción del usuario.") },
+                                                          "melodías cortas y agresivas en semicorcheas, escala menor o frigia, sin swing, todo con mucha fuerza."),
+          hc, "kick clap snare hat open_hat hit shaker cymbal riser acordes lead synth" },
+        { "Hardstyle",   150, true,  9, 0, 0, 0, 0, 0, U ("Hardstyle (subgénero de gabber, dentro de hardcore): 150-160 BPM, kick largo y afinado que sigue la raíz del acorde y hace de bajo, "
+                                                          "reverse bass a contratiempo (bum-ba-ba: la cola del kick en la corchea y semicorchea siguientes de cada tiempo, en la raíz), "
+                                                          "clap en 2 y 4, open hat a contratiempo; lead euphoric con supersaw, melodía emotiva tipo pregunta y respuesta en menor, "
+                                                          "progresiones como i-VI-III-VII, acordes sostenidos y pad en el breakdown, screeches en rawstyle, sin swing."),
+          hc, "kick clap snare hat open_hat cymbal riser bajo acordes pad lead synth" },
+        { "Uptempo hardcore", 200, true, 3, 0, 1, 1, 1, 0, U ("Uptempo hardcore (subgénero de gabber, dentro de hardcore): 190-220 BPM o más, kick piep muy distorsionado a negras con golpes "
+                                                              "de kick extra a contratiempo y redobles de kick al final de frase, bajo a contratiempo entre kicks (como el frenchcore), "
+                                                              "clap en 2 y 4, hats a contratiempo, screeches y riffs rítmicos cortos de una o dos notas, pocas melodías, menor o frigia, sin swing."),
+          hc, "kick clap snare hat hit cymbal riser bajo lead synth" },
+        { "Drum & Bass", 174, true,  1, 1, 0, 2, 0, 0, U ("Drum & bass: break rápido con snare en 2 y 4, bajo largo y profundo, pads amplios, melodía espaciada."),
+          otros, "kick snare hat cymbal riser bajo pad lead pluck" },
+        { "Funk",        105, false, 2, 0, 1, 1, 1, 1, U ("Funk: bajo sincopado y caminante con notas fantasma, acordes staccato en semicorcheas, hats continuos."),
+          otros, "kick snare hat open_hat bajo acordes lead synth" },
+        { "Pop",         120, false, 0, 1, 0, 0, 0, 2, U ("Pop: estructura clara, acordes sostenidos, bajo en raíces, melodía cantable y repetitiva."),
+          otros, "kick snare clap hat cymbal riser bajo acordes pad lead pluck" },
+        { "Rock",        120, false, 1, 0, 1, 0, 0, 0, U ("Rock: batería directa, bajo en raíz y octava, acordes rítmicos tipo power chord, riffs."),
+          otros, "kick snare hat open_hat tom cymbal bajo acordes lead" },
+        { "Libre",       110, true,  0, 0, 0, 0, 0, 0, U ("Estilo libre: sigue la descripción del usuario."), otros, {} },
+    };
+    auto named = [] (const char* n) -> const GenreProfile&
+    {
+        for (auto& p : g) if (p.name == n) return p;
+        return g.back();
     };
     const GenreProfile* best = nullptr;      // el nombre más largo gana: "Hard techno" antes que "Techno"
     for (auto& p : g)
         if (style.containsIgnoreCase (p.name) && (best == nullptr || p.name.length() > best->name.length())) best = &p;
     if (best != nullptr) return *best;
-    if (style.containsIgnoreCase ("hardtechno")) return g[7];
-    if (style.containsIgnoreCase ("hip")) return g[0];
-    if (style.containsIgnoreCase ("lofi")) return g[1];
-    if (style.containsIgnoreCase ("reggaet") || style.containsIgnoreCase ("dembow")) return g[4];
-    if (style.containsIgnoreCase ("dnb")) return g[11];
-    if (RhythmOptions::isGabber (style)) return g[g.size() - 2];
+    if (style.containsIgnoreCase ("hardtechno")) return named ("Hard techno");
+    if (style.containsIgnoreCase ("hip")) return named ("Boom Bap");
+    if (style.containsIgnoreCase ("lofi")) return named ("Lo-fi");
+    if (style.containsIgnoreCase ("reggaet") || style.containsIgnoreCase ("dembow")) return named ("Reggaeton");
+    if (style.containsIgnoreCase ("dnb")) return named ("Drum & Bass");
+    if (style.containsIgnoreCase ("uptempo")) return named ("Uptempo hardcore");
+    if (style.containsIgnoreCase ("rawstyle") || style.containsIgnoreCase ("euphoric")) return named ("Hardstyle");
+    if (RhythmOptions::isGabber (style)) return named ("Gabber 90s");
     return g.back();
+}
+
+std::vector<std::pair<juce::String, juce::StringArray>> styleFamilies()
+{
+    std::vector<std::pair<juce::String, juce::StringArray>> out;
+    for (auto& name : availableStyles())
+    {
+        const auto& p = genreFor (name);
+        auto it = std::find_if (out.begin(), out.end(), [&p] (const std::pair<juce::String, juce::StringArray>& f) { return f.first == p.family; });
+        if (it == out.end()) { out.push_back ({ p.family, {} }); it = out.end() - 1; }
+        it->second.add (name);
+    }
+    static const char* const order[] = { "Hip-hop y urbano", "House y techno", "Hardcore", "Otros" };
+    auto rank = [] (const juce::String& f) { for (int i = 0; i < 4; ++i) if (f == U (order[i])) return i; return 4; };
+    std::stable_sort (out.begin(), out.end(), [&rank] (const std::pair<juce::String, juce::StringArray>& x, const std::pair<juce::String, juce::StringArray>& y)
+                      { return rank (x.first) < rank (y.first); });
+    return out;
+}
+
+bool genreUses (const juce::String& style, Instrument t, int piece)
+{
+    const auto& p = genreFor (style);
+    if (p.uses.isEmpty()) return true;
+    const auto ids = juce::StringArray::fromTokens (p.uses, " ", {});
+    if (t == Instrument::Drums)
+    {
+        if (piece < 0)      // el kit: si usa alguna pieza
+        {
+            for (auto& pc : DrumMap::all()) if (ids.contains (pc.id)) return true;
+            return false;
+        }
+        return ids.contains (DrumMap::all()[(size_t) piece].id);
+    }
+    return ids.contains (infoFor (t).id);
+}
+
+int applyGenreTracks (SongSettings& s)
+{
+    int on = 0;
+    for (int i = 0; i < DrumMap::kNumPieces; ++i)
+        on += (s.pieces[(size_t) i].enabled = genreUses (s.style, Instrument::Drums, i)) ? 1 : 0;
+    for (auto& info : allInstruments())
+        if (info.type != Instrument::Drums)
+            on += (s.instruments[(size_t) info.type].enabled = genreUses (s.style, info.type)) ? 1 : 0;
+    return on;
 }
 
 juce::StringArray availableStyles()

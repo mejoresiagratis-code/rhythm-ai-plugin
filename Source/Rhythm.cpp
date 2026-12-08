@@ -210,7 +210,7 @@ namespace
     // Lo que hace "Según género" en cada opción común. 0 en las de ritmo = conservar lo generado.
     int genreRhythm (const juce::String& style, Instrument type, int piece, int option)
     {
-        const bool gabber = isGabber (style);
+        const bool gabber = isGabber (style) || style.containsIgnoreCase ("hardstyle");   // misma fuerza en hardstyle
         const juce::String id = piece >= 0 ? juce::String (DrumMap::all()[(size_t) piece].id) : juce::String();
         switch (option)
         {
@@ -236,10 +236,11 @@ namespace
     int genreExtra (const juce::String& style, Instrument type, int piece, int option)
     {
         const bool gabber = isGabber (style);
+        const bool hardstyle = style.containsIgnoreCase ("hardstyle");
         if (type == Instrument::Drums && piece >= 0)
         {
             const juce::String id (DrumMap::all()[(size_t) piece].id);
-            if (gabber)
+            if (gabber || hardstyle)     // la batería de toda la familia hardcore
             {
                 if (id == "kick" && option == 1) return 2;          // afinado a la raíz
                 if (id == "kick" && option == 2) return 2;          // redoble antes del cambio
@@ -256,6 +257,12 @@ namespace
             if (type == Instrument::Lead && option == 2) return 2;      // AAAB
             if (type == Instrument::Pluck && option == 1) return 3;     // gate corto
             if (type == Instrument::Synth && option == 0) return 2;     // hoover
+        }
+        if (hardstyle)
+        {
+            if (type == Instrument::Bass && option == 2) return 2;      // el reverse bass no pisa el kick
+            if (type == Instrument::Lead && option == 2) return 4;      // pregunta y respuesta (euphoric)
+            if (type == Instrument::Pad && option == 2) return 2;       // capa de octava arriba (supersaw ancho)
         }
         if (style.containsIgnoreCase ("techno") || style.containsIgnoreCase ("house"))
             if (type == Instrument::Bass && option == 2) return 2;      // el bajo deja sitio al kick

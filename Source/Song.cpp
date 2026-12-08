@@ -8,7 +8,7 @@ const std::array<InstrumentInfo, kNumInstruments>& allInstruments()
         { Instrument::Bass,   "bajo",    "Bajo",    28, 52, 1,
           "Notas", { U ("Según género"), "Cortas", "Largas" }, "Movimiento",
           { U ("Según género"), U ("Raíces"), U ("Raíz y octava"), "Caminante", "Contratiempo", "Rodante 1/16", "808 largo",
-            "Rumble (hard)", "Arpegio de acorde", U ("Hipnótico (pedal)") }, "Seguir kick" },
+            "Rumble (hard)", "Arpegio de acorde", U ("Hipnótico (pedal)"), "Reverse bass (hardstyle)" }, "Seguir kick" },
         { Instrument::Chords, "acordes", "Acordes", 48, 72, 2,
           "Voicing", { U ("Tríada"), U ("Séptima"), "Novena" }, "Ritmo", { U ("Según género"), "Sostenido", "Staccato", "Arpegiado" }, "Inversiones" },
         { Instrument::Pad,    "pad",     "Pad",     48, 76, 3,

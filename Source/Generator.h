@@ -40,15 +40,24 @@ struct GenreProfile
     double bpm;
     bool minor;
     int bassMove;      // 0 raíces, 1 raíz y octava, 2 caminante, 3 contratiempo, 4 rodante 1/16, 5 808 largo,
-                       // 6 rumble, 7 arpegio de acorde, 8 hipnótico
+                       // 6 rumble, 7 arpegio de acorde, 8 hipnótico, 9 reverse bass
     int bassLong;      // 0 cortas, 1 largas
     int chordRhythm;   // 0 sostenido, 1 staccato, 2 arpegiado
     int leadStyle;     // 0 melódico, 1 rítmico, 2 espaciado
     int pluckPattern;  // 0 arpegio, 1 rítmico
     int synthRole;     // 0 riff, 1 stab, 2 contramelodía
     juce::String hint; // descripción para la IA
+    juce::String family;   // familia del desplegable ("Hardcore", "Techno"...)
+    juce::String uses;     // pistas del género (ids de instrumento y de pieza); vacío = todas
 };
 const GenreProfile& genreFor (const juce::String& style);
+
+// Géneros agrupados por familia, en el orden del desplegable.
+std::vector<std::pair<juce::String, juce::StringArray>> styleFamilies();
+// ¿Usa este género la pista? Libre o un género escrito a mano: todas.
+bool genreUses (const juce::String& style, Instrument, int piece = -1);
+// Enciende las pistas del género y apaga las que no usa. Devuelve cuántas quedan encendidas.
+int applyGenreTracks (SongSettings&);
 
 // Generador por reglas y azar (instantáneo, sin internet) y corrector de teoría.
 namespace RuleGenerator

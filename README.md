@@ -98,9 +98,16 @@ Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a
 ### Pedírselo a Claude (MCP, integrado en el plugin)
 Rhythm AI lleva dentro un servidor MCP: mientras esté abierto en FL, Claude puede leer sus ajustes y cargarle variaciones. Escribe en el chat cosas como "hazme un build de 16 compases en Fa# menor a 132 BPM con redoble que acelere" o "pasa mi melodía a build de 16", y aparecen en la lista del plugin para escucharlas y arrastrarlas a FL. Usa tu plan de Claude: sin coste por generación ni clave de API.
 
-Conectar (una vez): botón **Claude** (arriba) > **Conectar con Claude Desktop**. Después cierra Claude Desktop del todo (también desde la bandeja junto al reloj) y ábrelo otra vez. En el chat, el botón de herramientas mostrará "rhythm-ai".
+Conectar (una vez): **Ajustes > Claude > Conectar con Claude Desktop**. Después cierra Claude Desktop del todo (también desde la bandeja junto al reloj) y ábrelo otra vez. En el chat, el botón de herramientas mostrará "rhythm-ai".
 
-Lo que hace el botón: guarda un puente mínimo en `%APPDATA%\RhythmAI\mcp\rhythm-ai-mcp.ps1` (PowerShell, incluido en Windows) y añade la entrada `rhythm-ai` a `claude_desktop_config.json` (guarda antes una copia `.antes-de-rhythm-ai`). Claude Desktop solo arranca servidores locales por stdio; el puente pasa cada mensaje al plugin, que escucha en `http://127.0.0.1:37645/mcp` (solo el propio PC; se rechazan peticiones de páginas web). Si el plugin está cerrado, Claude lo dice. Solo un Rhythm AI abierto atiende a Claude a la vez.
+La pestaña **Claude** comprueba de verdad la conexión, con un punto verde o rojo en cada paso:
+1. **Servidor del plugin:** el plugin escucha y responde a una petición de prueba.
+2. **Configurado en Claude Desktop:** la entrada `rhythm-ai` está en su configuración y el puente existe.
+3. **Claude conectado de verdad:** se pone en verde cuando llega algo de Claude, con la hora y la última herramienta usada. Si está en rojo con 1 y 2 en verde, escribe en Claude "lee el estado de Rhythm AI".
+
+Lo que hace el botón: guarda un puente mínimo en `%APPDATA%\RhythmAI\mcp\rhythm-ai-mcp.ps1` (PowerShell, incluido en Windows) y añade la entrada `rhythm-ai` a `claude_desktop_config.json` (guarda antes una copia `.antes-de-rhythm-ai`). Claude Desktop solo arranca servidores locales por stdio; el puente pasa cada mensaje al plugin, que escucha en `http://127.0.0.1:37645/mcp` (solo el propio PC; se rechazan peticiones de páginas web). Si el plugin está cerrado, Claude lo dice. Al actualizar el plugin, el puente se pone al día solo.
+
+**Varios Rhythm AI abiertos** (uno por canal): cada uno usa el primer puerto libre entre 37645 y 37652 y tiene un nombre (Ajustes > Claude; vacío = el nombre del canal de FL si FL lo da, o "Rhythm AI 2"...). Claude entra por el primero y este reenvía la orden al que se nombre en el argumento `instancia` ("en el Rhythm AI del bajo, ..."). La herramienta `instancias` los lista.
 
 Con Claude Code: `claude mcp add --transport http rhythm-ai http://127.0.0.1:37645/mcp`
 
@@ -111,6 +118,15 @@ Herramientas:
 - **enviar_variaciones:** cargar variaciones escritas por Claude (hasta 64 compases; semicorcheas, tresillos o fusas).
 - **variaciones_de_melodia:** un .mid del PC o notas dictadas → variaciones de "Tu melodía" (build 8 o 16).
 - **elegir_variacion** y **guardar_midis**.
+- **describir_opciones:** todo lo que se puede ajustar en una pista, con los valores válidos.
+- **ajustes_de_pista:** lo mismo que el panel de la pista: activa, fijada, densidad, octava, desplegables, interruptor, patrón y nota de salida de las piezas y las opciones de "Más". Con `regenerar` genera al momento.
+- **ajustes_en_vivo:** densidad (-2 a +2) por pista y swing, sin regenerar.
+- **editar_notas:** poner, quitar, mover, cambiar fuerza o duración y vaciar; todo el lote se deshace de una vez.
+- **deshacer_o_nuevo:** Deshacer, o Nuevo (todo en blanco; pide confirmación).
+- **escuchar:** Escuchar/Parar, qué pista se ve (o Todas) y Solo.
+- **sonido_de_pista:** Interno, sample, Canal de FL (con Probar) o VST3 (cargar, abrir su ventana); lista los VST3 recientes.
+- **presets:** guardar, cargar, listar o borrar presets de configuración (`Documentos\Rhythm AI\Presets\*.rhythmai`: ajustes, pistas y sonidos, con el preset de cada VST3).
+- **instancias:** los Rhythm AI abiertos y su nombre.
 
 ### Sonido de cada pista (botón Sonido)
 Cada pista tiene un botón **Sonido** en su barra (y el kit, **Sonido del kit**). Elige con qué suena al pulsar **Escuchar**:

@@ -10,6 +10,7 @@
 #include "../Source/Melody.h"
 #include "../Source/McpFormat.h"
 #include "../Source/SamplePlayer.h"
+#include "../Source/McpServer.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -562,6 +563,25 @@ int main (int argc, char** argv)
         juce::FileInputStream in (f);
         juce::MidiFile mf;
         CHECK (mf.readFrom (in) && mf.getNumTracks() == 3, U ("kit con pista de tempo + una por pieza"));
+    }
+
+    // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
+    {
+        const auto list = McpServer::toolList()["tools"];
+        CHECK (list.isArray() && list.size() == 16, U ("16 herramientas MCP (hay ") + juce::String (list.size()) + ")");
+        std::set<juce::String> names;
+        bool schemas = true;
+        for (int i = 0; i < list.size(); ++i)
+        {
+            const auto t = list[i];
+            names.insert (t["name"].toString());
+            schemas &= t["inputSchema"]["type"].toString() == "object" && t["description"].toString().isNotEmpty();
+            if (t["name"].toString() != "instancias") schemas &= t["inputSchema"]["properties"].hasProperty ("instancia");
+        }
+        CHECK (schemas, U ("cada herramienta con descripción, esquema e \"instancia\""));
+        for (auto* n : { "describir_opciones", "ajustes_de_pista", "ajustes_en_vivo", "editar_notas", "deshacer_o_nuevo", "escuchar",
+                         "sonido_de_pista", "presets", "instancias" })
+            CHECK (names.count (n) == 1, U ("falta la herramienta ") + n);
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

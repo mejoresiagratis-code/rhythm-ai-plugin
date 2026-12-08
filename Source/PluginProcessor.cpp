@@ -837,14 +837,15 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
     }
     else
     {
-        ok = false;
-        errors.add (U ("acción desconocida: ") + action);
+        const auto extra = handleMcpTool (cmd, done, errors, ok);
+        if (auto* e = extra.getDynamicObject())
+            for (auto& prop : e->getProperties()) reply->setProperty (prop.name, prop.value);
     }
 
     reply->setProperty ("ok", ok);
     if (! done.isEmpty()) reply->setProperty ("hecho", done.joinIntoString ("\n"));
     if (! errors.isEmpty()) reply->setProperty ("avisos", errors.joinIntoString ("\n"));
-    if (action != "estado" && action != "guardar")
+    if (action != "estado" && action != "guardar" && action != "describir_opciones" && action != "presets")
     {
         auto* brief = new juce::DynamicObject();
         juce::Array<juce::var> names;
@@ -1088,22 +1089,10 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("seleccion", selected);
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
-    juce::Array<juce::var> sources;
-    for (auto& c : soundSource) sources.add (c.load());
-    root->setProperty ("sonidos", sources);
-    root->setProperty ("vst3", hosted.toVar());
+    if (auto* snd = soundsToVar().getDynamicObject())
+        for (auto& prop : snd->getProperties()) root->setProperty (prop.name, prop.value);
     if (! melody.empty()) root->setProperty ("melodia", melody.toVar());
-    juce::Array<juce::var> sampleList;
-    for (int i = 0; i < Samples::kNumSlots; ++i)
-        if (auto& sm = samples[(size_t) i]; sm != nullptr)
-        {
-            auto* o = new juce::DynamicObject();
-            o->setProperty ("slot", i);
-            o->setProperty ("archivo", sm->path);
-            o->setProperty ("raiz", getSampleRoot (i));
-            sampleList.add (juce::var (o));
-        }
-    root->setProperty ("samples", sampleList);
+    root->setProperty ("nombre_instancia", mcp.getCustomName());
     root->setProperty ("melodia_es", (int) melodyOptions.as);
     root->setProperty ("melodia_build", melodyOptions.buildBars);
     root->setProperty ("melodia_tono_detectado", melodyOptions.useDetectedKey);
@@ -1123,6 +1112,48 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     followHost = (bool) root.getProperty ("seguir_play_fl", false);
 
     juce::StringArray missing;
+    soundsFromVar (root, missing);
+    mcp.setInstanceName (root["nombre_instancia"].toString());
+    melody = Melody::Source::fromVar (root["melodia"]);
+    melodyOptions.as = static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, (int) root.getProperty ("melodia_es", (int) Instrument::Lead)));
+    if (melodyOptions.as == Instrument::Drums) melodyOptions.as = Instrument::Lead;
+    melodyOptions.buildBars = (int) root.getProperty ("melodia_build", 8) == 16 ? 16 : 8;
+    melodyOptions.useDetectedKey = (bool) root.getProperty ("melodia_tono_detectado", true);
+
+    variations.clear();
+    undoStack.clear();
+    if (auto* arr = root["variaciones"].getArray())
+        for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
+    selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
+    statusText = missing.isEmpty() ? U ("Sesión restaurada.")
+                                   : U ("Sesión restaurada. No encuentro estos archivos o plugins: ") + missing.joinIntoString (", ");
+    publishSelected();
+    sendChangeMessage();
+}
+
+juce::var RhythmAIProcessor::soundsToVar() const
+{
+    auto* root = new juce::DynamicObject();
+    juce::Array<juce::var> sources;
+    for (auto& c : soundSource) sources.add (c.load());
+    root->setProperty ("sonidos", sources);
+    root->setProperty ("vst3", hosted.toVar());
+    juce::Array<juce::var> sampleList;
+    for (int i = 0; i < Samples::kNumSlots; ++i)
+        if (auto& sm = samples[(size_t) i]; sm != nullptr)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("slot", i);
+            o->setProperty ("archivo", sm->path);
+            o->setProperty ("raiz", getSampleRoot (i));
+            sampleList.add (juce::var (o));
+        }
+    root->setProperty ("samples", sampleList);
+    return juce::var (root);
+}
+
+void RhythmAIProcessor::soundsFromVar (const juce::var& root, juce::StringArray& missing)
+{
     for (auto& sm : samples) sm = nullptr;
     if (auto* list = root["samples"].getArray())
         for (auto& o : *list)
@@ -1146,21 +1177,6 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     for (int i = 0; i < Samples::kNumSlots; ++i)
         if (soundSource[(size_t) i].load() == SoundVst && ! hosted.has (i)) soundSource[(size_t) i] = SoundInternal;
     for (auto& m : vstMissing) missing.add (m);
-    melody = Melody::Source::fromVar (root["melodia"]);
-    melodyOptions.as = static_cast<Instrument> (juce::jlimit (0, kNumInstruments - 1, (int) root.getProperty ("melodia_es", (int) Instrument::Lead)));
-    if (melodyOptions.as == Instrument::Drums) melodyOptions.as = Instrument::Lead;
-    melodyOptions.buildBars = (int) root.getProperty ("melodia_build", 8) == 16 ? 16 : 8;
-    melodyOptions.useDetectedKey = (bool) root.getProperty ("melodia_tono_detectado", true);
-
-    variations.clear();
-    undoStack.clear();
-    if (auto* arr = root["variaciones"].getArray())
-        for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
-    selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
-    statusText = missing.isEmpty() ? U ("Sesión restaurada.")
-                                   : U ("Sesión restaurada. No encuentro estos archivos o plugins: ") + missing.joinIntoString (", ");
-    publishSelected();
-    sendChangeMessage();
 }
 
 void RhythmAIProcessor::resetAll()

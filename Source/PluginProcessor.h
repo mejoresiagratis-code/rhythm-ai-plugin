@@ -107,6 +107,21 @@ public:
     // --- Claude (servidor MCP dentro del plugin, en 127.0.0.1) ---
     juce::var handleMcpCommand (const juce::var&);  // devuelve la respuesta
     juce::String mcpStatus() const { return mcp.statusText(); }
+    McpServer& getMcp() { return mcp; }
+    // Nombre de esta instancia para Claude (vacío = el del canal de FL o "Rhythm AI N"); se guarda con el proyecto.
+    void setInstanceName (const juce::String& name) { mcp.setInstanceName (name); }
+    void updateTrackProperties (const TrackProperties& props) override { mcp.setHostName (props.name); }
+
+    // Lo que Claude pide ver en la interfaz (pista a la vista, vista Todas). La interfaz lo recoge.
+    struct ViewRequest { int instrument = -1, piece = -1; bool all = false; };
+    std::atomic<int> viewRequestVersion { 0 };
+    ViewRequest viewRequest;
+
+    // --- Presets de configuración (ajustes, pistas y sonidos; sin variaciones) ---
+    static juce::File presetFolder();               // Documentos\Rhythm AI\Presets
+    juce::Array<juce::File> listPresets() const;
+    bool savePreset (const juce::String& name, juce::File& written, juce::String& error);
+    bool loadPreset (const juce::File&, juce::String& error);
     std::atomic<int> settingsVersion { 0 };         // sube cuando los ajustes cambian desde fuera (para la interfaz)
 
     bool getUserFlag (const juce::String& key) const;          // preferencias del usuario en este PC (p. ej. guía vista)
@@ -145,7 +160,11 @@ public:
     std::atomic<double> hostBpm { 0.0 };
 
 private:
-    void timerCallback() override;                  // recoge las notas grabadas y las órdenes de Claude
+    void timerCallback() override;
+    juce::var soundsToVar() const;                  // fuentes, samples y VST3 (con su preset)
+    void soundsFromVar (const juce::var&, juce::StringArray& missing);
+    juce::var handleMcpTool (const juce::var& cmd, juce::StringArray& done, juce::StringArray& errors, bool& ok);   // herramientas v1.0.23
+    bool applyNoteEdits (Instrument, int piece, const juce::var& changes, int stepsPerBar, juce::StringArray& done, juce::StringArray& errors);                  // recoge las notas grabadas y las órdenes de Claude
     void drainRecording();
     juce::var stateForMcp (bool withSelectedNotes) const;
     void finishRecording();

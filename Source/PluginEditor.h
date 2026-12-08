@@ -80,7 +80,8 @@ private:
     juce::ComboBox asBox, buildBox, keyBox;
 };
 
-// Ventana del botón "Claude": conexión MCP integrada en el plugin.
+// Pestaña "Claude" de Ajustes: conexión MCP integrada en el plugin, con tres comprobaciones reales
+// (servidor activo, configurado en Claude Desktop y Claude conectado de verdad) y el nombre de la instancia.
 class ClaudePanel : public juce::Component, private juce::Timer
 {
 public:
@@ -88,12 +89,25 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    struct Result
+    {
+        bool ping = false;
+        McpServer::ConfigCheck config;
+        juce::Array<juce::var> instances;
+    };
+
 private:
-    void timerCallback() override { status.setText (proc.mcpStatus(), juce::dontSendNotification); }
+    void timerCallback() override { runChecks(); }
+    void runChecks();
+    void apply (const Result&);
     RhythmAIProcessor& proc;
-    juce::Label title, status, report, codeL, examples;
-    juce::TextButton install, copy;
-    juce::TextEditor code;
+    struct Check { int state = 0; juce::String title; juce::Rectangle<int> dot; };   // 0 = comprobando, 1 = bien, 2 = falta
+    std::array<Check, 3> checks;
+    std::array<juce::Label, 3> details;
+    juce::Label nameL, nameHint, instancesL, examples, codeL, report;
+    juce::TextEditor nameEd, code;
+    juce::TextButton recheck { "Comprobar ahora" }, install { "Conectar con Claude Desktop" }, copy { "Copiar" };
+    std::shared_ptr<std::atomic<bool>> busy = std::make_shared<std::atomic<bool>> (false);
 };
 
 // Botón del sample de un instrumento o pieza: muestra el audio que se usa para escuchar.
@@ -389,6 +403,7 @@ private:
     Actions actions;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
     juce::Component general, ai, news, about;
+    std::unique_ptr<ClaudePanel> claude;
     // General
     juce::Label followL, scaleL, tipsL;
     juce::ComboBox followBox, scaleBox;
@@ -446,10 +461,10 @@ public:
 
 private:
     void showMelodyPanel();
-    juce::TextButton claudeButton { "Claude" };
     void loadMelody();
     bool fileHover = false;
     int seenSettingsVersion = 0;
+    int seenViewRequest = 0;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
 

@@ -1979,7 +1979,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         proc.generate (engineBox.getSelectedId() == 1);
         refresh();
     };
-    for (auto* b : { &settingsButton, &newButton, &melodyButton, &claudeButton })
+    for (auto* b : { &settingsButton, &newButton, &melodyButton })
         b->setColour (juce::TextButton::buttonColourId, Palette::panel);
     settingsButton.onClick = [this] { showSettings(); };
     newButton.setTooltip (U ("Empieza de cero: ajustes, variaciones, samples y melodía como recién instalado."));
@@ -2002,12 +2002,6 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     melodyButton.setTooltip (U ("Carga o graba tu propia melodía MIDI y crea variaciones: humanizada, corregida, segunda voz, pad, final, troceada, build + drop."));
     melodyButton.onClick = [this] { showMelodyPanel(); };
     addAndMakeVisible (melodyButton);
-    claudeButton.setTooltip (U ("Conecta Rhythm AI con Claude para pedirle ritmos, builds y variaciones desde el chat."));
-    claudeButton.onClick = [this]
-    {
-        juce::CallOutBox::launchAsynchronously (std::make_unique<ClaudePanel> (proc), claudeButton.getBounds(), this);
-    };
-    addAndMakeVisible (claudeButton);
     saveAllButton.onClick = [this] { saveAll(); };
     saveAllButton.setTooltip (U ("Guarda un .mid por instrumento de la variación elegida en una carpeta."));
 
@@ -2072,7 +2066,6 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelp (settingsButton, U ("Ajustes"), U ("Modelo de Ollama y cuándo suena el plugin (solo con Escuchar o también con el play de FL)."));
     setHelpOnly (newButton, U ("Empieza de cero. Útil si FL abre el plugin con la configuración de otro proyecto."));
     setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
-    setHelpOnly (claudeButton, U ("Conecta con Claude Desktop para pedirle builds, drops o variaciones escritas en el chat."));
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
     setHelpOnly (saveAllButton, U ("Guarda un .mid por pista (y uno por pieza de percusión) en la carpeta que elijas."));
     setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
@@ -2329,6 +2322,19 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
     {
         seenSettingsVersion = v;   // Claude (o Nuevo) cambió los ajustes: se muestran
         loadGlobals();
+        inspector.show (view.getInstrument(), view.getPiece());
+    }
+    soloButton.setToggleState (proc.soloInstrument.load() >= 0, juce::dontSendNotification);
+    if (const int v = proc.viewRequestVersion.load(); v != seenViewRequest)
+    {
+        seenViewRequest = v;       // Claude pidió ver una pista o todas
+        const auto r = proc.viewRequest;
+        if (r.all) view.setAllMode (true);
+        else if (r.instrument >= 0)
+        {
+            view.setAllMode (false);
+            selectTrack (static_cast<Instrument> (r.instrument), r.piece);
+        }
     }
     refresh();
 }
@@ -2358,7 +2364,7 @@ void RhythmAIEditor::showSettings()
     act.changed = [this] { status.setText (proc.statusText, juce::dontSendNotification); };
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (new SettingsPanel (proc, std::move (act)));
-    o.content->setSize (620, 470);
+    o.content->setSize (680, 540);
     o.dialogTitle = "Ajustes de Rhythm AI";
     o.dialogBackgroundColour = Palette::bg;
     o.componentToCentreAround = this;
@@ -2372,7 +2378,12 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.22 · 8 dic 2026\n"
+    return U ("v1.0.23 · 8 dic 2026\n"
+              "• La conexión con Claude pasa a Ajustes > Claude, con 3 comprobaciones en verde o rojo: servidor activo, configurado en Claude Desktop y Claude conectado de verdad (hora y última orden).\n"
+              "• Claude maneja ya todo el plugin: opciones de cada pista (también las de \"Más\"), densidad y swing en vivo, editar notas, Deshacer, Escuchar, Solo, vista Todas, sonido de cada pista (sample, Canal de FL, VST3) y presets de configuración.\n"
+              "• Varios Rhythm AI abiertos: cada uno con su nombre; dile a Claude con cuál hablar.\n"
+              "• El botón Claude de arriba desaparece (está en Ajustes).\n\n"
+              "v1.0.22 · 8 dic 2026\n"
               "• Sonido > VST3 dentro del plugin: carga Serum 2, Sylenth1 o cualquier VST3 en cada pista (o en el kit) y elige el preset en su ventana. Varias pistas a la vez, cada una con su sinte.\n"
               "• El sinte y su preset se guardan con el proyecto de FL. Los últimos VST3 usados salen en el menú.\n\n"
               "v1.0.21 · 8 dic 2026\n"
@@ -2523,6 +2534,8 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     tabs.setColour (juce::TabbedComponent::backgroundColourId, Palette::bg);
     tabs.addTab ("General", Palette::panel, &general, false);
     tabs.addTab ("IA local", Palette::panel, &ai, false);
+    claude = std::make_unique<ClaudePanel> (proc);
+    tabs.addTab ("Claude", Palette::panel, claude.get(), false);
     tabs.addTab ("Novedades", Palette::panel, &news, false);
     tabs.addTab ("Acerca de", Palette::panel, &about, false);
     addAndMakeVisible (tabs);
@@ -2650,8 +2663,6 @@ void RhythmAIEditor::resized()
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (6);
     engineBox.setBounds (top.removeFromRight (170));
-    top.removeFromRight (6);
-    claudeButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (6);
     melodyButton.setBounds (top.removeFromRight (130));
     top.removeFromRight (6);
@@ -2821,60 +2832,192 @@ void MelodyPanel::resized()
 
 // ----------------------------------------------------------------------------- Claude (MCP)
 
+namespace
+{
+    juce::String agoText (juce::int64 ms)
+    {
+        if (ms <= 0) return {};
+        const auto secs = (juce::Time::currentTimeMillis() - ms) / 1000;
+        if (secs < 60) return U ("hace unos segundos");
+        if (secs < 3600) return U ("hace ") + juce::String ((int) (secs / 60)) + " min";
+        if (secs < 86400) return U ("hace ") + juce::String ((int) (secs / 3600)) + " h";
+        return juce::Time (ms).formatted ("%d/%m %H:%M");
+    }
+}
+
 ClaudePanel::ClaudePanel (RhythmAIProcessor& p) : proc (p)
 {
-    title.setText (U ("Pídeselo a Claude"), juce::dontSendNotification);
-    title.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-    title.setColour (juce::Label::textColourId, Palette::text);
-    status.setColour (juce::Label::textColourId, Palette::text);
-    for (auto* l : { &report, &examples, &codeL })
+    checks[0].title = U ("1. Servidor del plugin");
+    checks[1].title = U ("2. Configurado en Claude Desktop");
+    checks[2].title = U ("3. Claude conectado de verdad");
+    for (auto& d : details)
+    {
+        d.setColour (juce::Label::textColourId, Palette::dim);
+        d.setFont (juce::FontOptions (12.5f));
+        d.setJustificationType (juce::Justification::topLeft);
+        d.setText (U ("Comprobando..."), juce::dontSendNotification);
+        addAndMakeVisible (d);
+    }
+    for (auto* l : { &nameHint, &instancesL, &examples, &codeL, &report })
     {
         l->setColour (juce::Label::textColourId, Palette::dim);
-        l->setFont (juce::FontOptions (12.5f));
+        l->setFont (juce::FontOptions (12.0f));
         l->setJustificationType (juce::Justification::topLeft);
     }
     report.setColour (juce::Label::textColourId, Palette::text);
-    examples.setText (U ("La conexión va dentro del plugin: mientras Rhythm AI esté abierto en FL, Claude puede leer sus ajustes y "
-                         "cargar variaciones. Ejemplos: \"hazme un build de 16 compases con redoble que acelere\", "
-                         "\"pasa mi melodía a build de 16\", \"cambia a gabber y genera\". Usa tu plan de Claude: sin coste por generación."),
-                      juce::dontSendNotification);
-    install.setButtonText ("Conectar con Claude Desktop");
+
+    styleLabel (nameL, U ("Nombre de este Rhythm AI para Claude"));
+    nameEd.setText (proc.getMcp().getCustomName(), false);
+    nameEd.setTextToShowWhenEmpty (proc.getMcp().getInstanceName(), Palette::faint);
+    nameEd.onTextChange = [this] { proc.setInstanceName (nameEd.getText()); };
+    nameEd.setTooltip (U ("Si abres varios Rhythm AI (uno por canal), dile a Claude con cuál hablar: \"en el del bajo, ...\"."));
+    nameHint.setText (U ("Vacío = el nombre del canal de FL (si lo da) o \"Rhythm AI N\"."), juce::dontSendNotification);
+
+    recheck.onClick = [this] { runChecks(); };
     install.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    install.setColour (juce::TextButton::textColourOffId, Palette::bg);
     install.onClick = [this]
     {
         juce::String r;
         McpServer::installForClaudeDesktop (r);
         report.setText (r, juce::dontSendNotification);
+        resized();
+        runChecks();
     };
+    examples.setText (U ("Pídele en el chat: \"lee el estado de Rhythm AI\", \"hazme un build de 16 compases\", \"pon el bajo en Rumble y regenera\", "
+                         "\"carga mi Serum 2 en el lead\", \"guarda esto como preset Hard 150\". Usa tu plan de Claude: sin coste por generación."),
+                      juce::dontSendNotification);
     codeL.setText (U ("Con Claude Code (u otro cliente MCP por HTTP):"), juce::dontSendNotification);
     code.setReadOnly (true);
     code.setText (McpServer::claudeCodeCommand(), false);
-    copy.setButtonText ("Copiar");
-    copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (code.getText()); };
-    for (auto* c : std::initializer_list<juce::Component*> { &title, &status, &report, &codeL, &examples, &install, &copy, &code })
+    copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (code.getText()); copy.setButtonText ("Copiado"); };
+    for (auto* c : std::initializer_list<juce::Component*> { &nameL, &nameEd, &nameHint, &instancesL, &examples, &codeL, &report,
+                                                             &code, &recheck, &install, &copy })
         addAndMakeVisible (c);
-    timerCallback();
-    setSize (600, 330);
-    startTimerHz (2);
+    runChecks();
+    startTimer (3000);
 }
 
-void ClaudePanel::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+void ClaudePanel::runChecks()
+{
+    if (busy->exchange (true)) return;
+    const int port = proc.getMcp().getPort();
+    auto safe = juce::Component::SafePointer<ClaudePanel> (this);
+    auto flag = busy;
+    // Las pruebas abren conexiones locales: van en otro hilo para no congelar la interfaz.
+    juce::Thread::launch ([safe, flag, port]
+    {
+        auto r = std::make_shared<Result>();
+        r->ping = port > 0 && McpServer::postLocal (port, McpServer::infoRequest(), 1500)["result"].isObject();
+        r->config = McpServer::checkClaudeDesktop();
+        r->instances = McpServer::findInstances (500);
+        juce::MessageManager::callAsync ([safe, flag, r]
+        {
+            flag->store (false);
+            if (safe != nullptr) safe->apply (*r);
+        });
+    });
+}
+
+void ClaudePanel::apply (const Result& r)
+{
+    auto& mcp = proc.getMcp();
+    // 1. Servidor: escucha y responde a una petición de prueba.
+    const bool serverOk = mcp.isListening() && r.ping;
+    checks[0].state = serverOk ? 1 : 2;
+    details[0].setText (mcp.statusText() + (mcp.isListening() && ! r.ping ? U (". No responde a la prueba: algo del PC bloquea 127.0.0.1.") : juce::String()),
+                        juce::dontSendNotification);
+
+    // 2. Claude Desktop: entrada "rhythm-ai" en su configuración y el puente en su sitio.
+    checks[1].state = r.config.configured && r.config.bridgeOk ? 1 : 2;
+    details[1].setText (r.config.detail, juce::dontSendNotification);
+
+    // 3. Claude conectado: ha llegado algo de Claude (a esta instancia o a la principal, que reenvía).
+    auto a = McpServer::activityToVar (mcp.getActivity());
+    if (! mcp.isPrimary())
+        for (auto& i : r.instances)
+            if ((bool) i["principal"])
+            {
+                const auto pa = i["actividad"];
+                if ((juce::int64) pa["contacto_ms"] > (juce::int64) a["contacto_ms"]) a = pa;
+            }
+    const auto clientMs = (juce::int64) a["cliente_ms"];
+    const auto toolMs = (juce::int64) a["herramienta_ms"];
+    juce::String t;
+    if (clientMs > 0 || toolMs > 0)
+    {
+        checks[2].state = 1;
+        if (clientMs > 0) t << U ("Se conectó ") << a["cliente"].toString() << " " << agoText (clientMs) << ". ";
+        if (toolMs > 0) t << U ("Última orden: ") << a["herramienta"].toString() << " " << agoText (toolMs)
+                          << " (" << a["llamadas"].toString() << U (" en total).");
+        else t << U ("Aún no ha usado ninguna herramienta.");
+    }
+    else
+    {
+        checks[2].state = 2;
+        t = U ("Claude todavía no ha hablado con este plugin. Con 1 y 2 en verde, abre Claude Desktop y escribe: "
+               "\"lee el estado de Rhythm AI\". Se pondrá en verde en cuanto llegue la orden.");
+    }
+    details[2].setText (t, juce::dontSendNotification);
+
+    // Instancias abiertas.
+    juce::StringArray names;
+    for (auto& i : r.instances)
+    {
+        auto n = i["nombre"].toString();
+        juce::StringArray tags;
+        if ((bool) i["principal"]) tags.add ("principal");
+        if ((int) i["puerto"] == mcp.getPort()) tags.add ("este");
+        if (! tags.isEmpty()) n << " (" << tags.joinIntoString (", ") << ")";
+        names.add (n);
+    }
+    instancesL.setText (names.isEmpty() ? juce::String() : U ("Abiertos ahora: ") + names.joinIntoString (" · "), juce::dontSendNotification);
+    nameEd.setTextToShowWhenEmpty (mcp.getInstanceName(), Palette::faint);
+    install.setButtonText (r.config.configured && r.config.bridgeOk ? U ("Volver a conectar") : U ("Conectar con Claude Desktop"));
+    repaint();
+}
+
+void ClaudePanel::paint (juce::Graphics& g)
+{
+    g.fillAll (Palette::panel);
+    for (auto& c : checks)
+    {
+        const auto colour = c.state == 1 ? juce::Colour (0xff3cc97a) : c.state == 2 ? juce::Colour (0xffe5534b) : Palette::faint;
+        g.setColour (colour);
+        g.fillEllipse (c.dot.toFloat().withSizeKeepingCentre (12.0f, 12.0f));
+        g.setColour (Palette::text);
+        g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        g.drawText (c.title + (c.state == 1 ? U ("  ·  bien") : c.state == 2 ? U ("  ·  falta") : juce::String()),
+                    c.dot.withX (c.dot.getRight() + 6).withWidth (getWidth() - c.dot.getRight() - 20), juce::Justification::centredLeft);
+    }
+}
 
 void ClaudePanel::resized()
 {
-    auto r = getLocalBounds().reduced (12);
-    title.setBounds (r.removeFromTop (24));
-    status.setBounds (r.removeFromTop (22));
-    examples.setBounds (r.removeFromTop (64));
+    auto r = getLocalBounds().reduced (18, 14);
+    auto row = r.removeFromTop (44);
+    placeField (row, nameL, nameEd, 260);
+    nameHint.setBounds (row.withTrimmedTop (14));
+    r.removeFromTop (8);
+    for (size_t i = 0; i < checks.size(); ++i)
+    {
+        checks[i].dot = r.removeFromTop (20).withWidth (16);
+        details[i].setBounds (r.removeFromTop (i == 2 ? 46 : 34).withTrimmedLeft (22));
+        r.removeFromTop (4);
+    }
+    auto buttons = r.removeFromTop (30);
+    install.setBounds (buttons.removeFromLeft (230));
+    buttons.removeFromLeft (8);
+    recheck.setBounds (buttons.removeFromLeft (140));
     r.removeFromTop (6);
-    install.setBounds (r.removeFromTop (30).removeFromLeft (240));
-    r.removeFromTop (6);
-    report.setBounds (r.removeFromTop (92));
-    codeL.setBounds (r.removeFromTop (20));
-    auto row = r.removeFromTop (26);
-    copy.setBounds (row.removeFromRight (80));
-    row.removeFromRight (6);
-    code.setBounds (row);
+    report.setBounds (r.removeFromTop (report.getText().isEmpty() ? 0 : 48));
+    instancesL.setBounds (r.removeFromTop (20));
+    examples.setBounds (r.removeFromTop (48));
+    codeL.setBounds (r.removeFromTop (18));
+    auto c = r.removeFromTop (26);
+    copy.setBounds (c.removeFromRight (80));
+    c.removeFromRight (6);
+    code.setBounds (c);
 }
 
 void RhythmAIEditor::showMelodyPanel()

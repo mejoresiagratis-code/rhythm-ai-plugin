@@ -66,7 +66,10 @@ Cada push a `main` compila en GitHub Actions (`.github/workflows/build-windows.y
 - **Deshacer** (o Ctrl+Z) quita la última edición. Las notas se nombran como en FL (C5 = 60). Editar a mano fija la densidad en vivo que tuvieras puesta.
 
 ### Guardar todo
-**Guardar todo** escribe un .mid por instrumento en la carpeta que elijas. Con varias piezas de percusión, además del .mid de percusión completo escribe uno por pieza (kick, snare...) en su nota.
+**Guardar todo** pregunta cómo guardar la variación elegida y recuerda lo último que elegiste:
+- **Pistas separadas:** un .mid por instrumento. Con varias piezas de percusión, además del .mid de percusión completo escribe uno por pieza (kick, snare...) en su nota.
+- **Un .mid multipista:** un solo archivo `..._multipista.mid` con una pista por instrumento y por pieza de percusión, cada una con su nombre. Al arrastrarlo a FL se abre una pista por canal.
+- **Las dos cosas.**
 
 ### Más opciones (botón "Más" de cada instrumento y elemento)
 Todas empiezan en "Según género"; si cambias alguna, el botón pasa a "Más •". Se aplican al pulsar Generar, tanto con la IA como con reglas.
@@ -128,7 +131,7 @@ Herramientas:
 - **generar_en_plugin:** generar con el motor de reglas (o con Ollama).
 - **enviar_variaciones:** cargar variaciones escritas por Claude (hasta 64 compases; semicorcheas, tresillos o fusas).
 - **variaciones_de_melodia:** un .mid del PC o notas dictadas → variaciones de "Tu melodía" (build 8 o 16).
-- **elegir_variacion** y **guardar_midis**.
+- **elegir_variacion** y **guardar_midis** (formato: `separadas`, `multipista` o `ambas`).
 - **describir_opciones:** todo lo que se puede ajustar en una pista, con los valores válidos.
 - **ajustes_de_pista:** lo mismo que el panel de la pista: activa, fijada, densidad, octava, desplegables, interruptor, patrón y nota de salida de las piezas y las opciones de "Más". Con `regenerar` genera al momento.
 - **ajustes_en_vivo:** densidad (-2 a +2) por pista y swing, sin regenerar.

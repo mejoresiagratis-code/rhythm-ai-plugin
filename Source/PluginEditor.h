@@ -387,7 +387,7 @@ private:
     struct Hit { bool found = false; Note note; int row = -1; juce::Rectangle<float> rect; };
     struct Geo { juce::Rectangle<int> area; double colW = 1; float rowH = 1; float x0 = 0, y0 = 0; };
     struct Lane { Instrument type; int piece; juce::String label; float y = 0, h = 0; };
-    struct Zoom { double x = 1, y = 1, scrollX = 0, scrollY = 0; };
+    struct Zoom { double x = 1, y = 1, scrollX = 0, scrollY = 0; bool autoY = false; };   // autoY: alto puesto solo para que se lea
 
     Geo geometry (int cols, int nrows) const;
     std::vector<Lane> lanes (const Variation&, const Geo&) const;
@@ -466,7 +466,7 @@ private:
     juce::Component general, ai, news, about;
     std::unique_ptr<ClaudePanel> claude;
     // General
-    juce::Label followL, scaleL, tipsL;
+    juce::Label followL, scaleL, tipsL, liveL;
     juce::ComboBox followBox, scaleBox;
     juce::ToggleButton tipsToggle { U ("Consejos al pasar el ratón") };
     juce::ToggleButton liveToggle { U ("Cambios en una pista al momento (sin pulsar Generar)") };
@@ -527,6 +527,7 @@ private:
     bool fileHover = false;
     int seenSettingsVersion = 0;
     int seenViewRequest = 0;
+    juce::String seenVariation;          // al cambiar de variación, si la pista a la vista no está, se abre una que sí
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
 
@@ -539,7 +540,8 @@ private:
     void presetChosen (int result, const juce::Array<juce::File>& files);
     void loadPresetFile (const juce::File&);
     void loadFlp (const juce::File&);   // proyecto de FL: elegir pattern y canal → Tu melodía
-    void saveAll();
+    void saveAll();                     // menú: pistas separadas, multipista o las dos
+    void saveAllAs (int choice);
 
     RhythmAIProcessor& proc;
     juce::SharedResourcePointer<ModernLook> look;

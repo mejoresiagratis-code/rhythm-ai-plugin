@@ -89,7 +89,10 @@ public:
     static Track pieceOnly (const Track& drums, int piece);
     static Track kitOnly (const Track& drums);      // percusión sin el riser (que va en el grupo FX, aparte)
     bool writePercussion (const Variation&, const Track& drums, const juce::File& folder, juce::File& written) const;
-    juce::File exportAll (const juce::File& folder) const;
+    // Guardar todo: pistas separadas (un .mid por pista y por pieza), un solo .mid multipista o las dos cosas.
+    enum class SaveMode { separate, multitrack, both };
+    juce::File exportAll (const juce::File& folder, SaveMode mode = SaveMode::separate) const;
+    bool exportMultitrack (const Variation&, const juce::File& file) const;
     double getExportBpm() const;
 
     // --- Tu melodía: cargar o grabar un MIDI propio y sacar variaciones ---

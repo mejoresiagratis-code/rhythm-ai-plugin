@@ -1668,6 +1668,7 @@ void TrackView::zoomBy (double fx, double fy, juce::Point<int> anchor)
     const double contentY = (z.scrollY + ay) / juce::jmax (1.0, before.getHeight() * z.y);
     z.x = juce::jlimit (1.0, 32.0, z.x * fx);
     z.y = juce::jlimit (1.0, 8.0, z.y * fy);
+    if (std::abs (fy - 1.0) > 1.0e-9) z.autoY = false;   // el alto lo elige el usuario
     resized();                                       // las barras aparecen o desaparecen y cambian el área
     auto after = gridArea();
     z.scrollX = contentX * after.getWidth() * z.x - ax;
@@ -1964,8 +1965,18 @@ void TrackView::ensureReadableRows (const std::vector<int>& rowList, const Track
     constexpr double minRow = 7.0;
     auto& z = zoom();
     const double needed = minRow * (double) rowList.size() / area.getHeight();
+    if (z.autoY && needed <= 1.0)
+    {
+        // Vuelve a haber sitio (p. ej. se quitó otra rejilla): se quita el acercamiento automático.
+        z.y = 1.0;
+        z.scrollY = 0.0;
+        z.autoY = false;
+        resized();
+        return;
+    }
     if (z.y + 1.0e-6 >= needed) return;
     z.y = juce::jmin (8.0, needed);
+    z.autoY = true;
     resized();
     const auto after = gridArea();
     const double rowH = after.getHeight() * z.y / (double) rowList.size();
@@ -2385,7 +2396,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     melodyButton.onClick = [this] { showMelodyPanel(); };
     addAndMakeVisible (melodyButton);
     saveAllButton.onClick = [this] { saveAll(); };
-    saveAllButton.setTooltip (U ("Guarda un .mid por instrumento de la variación elegida en una carpeta."));
+    saveAllButton.setTooltip (U ("Guarda la variación elegida: pistas separadas, un .mid multipista o las dos cosas."));
 
     playButton.setClickingTogglesState (true);
     playButton.setColour (juce::TextButton::buttonColourId, Palette::text);
@@ -2451,7 +2462,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (newButton, U ("Empieza de cero. Útil si FL abre el plugin con la configuración de otro proyecto."));
     setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
-    setHelpOnly (saveAllButton, U ("Guarda un .mid por pista (y uno por pieza de percusión) en la carpeta que elijas."));
+    setHelpOnly (saveAllButton, U ("Guarda la variación elegida: pistas separadas, un .mid multipista o las dos cosas. El multipista lleva una pista por instrumento y por pieza, y FL la abre en un canal por pista."));
     setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
     setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
     setHelpOnly (swingLiveBox, U ("Cambia el swing al momento, sin regenerar. Ej.: 16 % para un shuffle suave."));
@@ -2507,7 +2518,9 @@ void RhythmAIEditor::updateHelpBar()
         if (tip.isNotEmpty()) ++depth;
     }
     if (tip.isEmpty() && more.isEmpty()) return;
-    helpBar.setText (more.isEmpty() ? tip : (tip.isNotEmpty() && ! more.startsWith (tip) ? tip + ". " + more : more), juce::dontSendNotification);
+    // Si el consejo ya es una frase completa, la explicación lo cubre: no se repite. Solo se antepone si es una etiqueta corta.
+    const bool label = tip.isNotEmpty() && tip.length() < 48 && ! tip.trimEnd().endsWithChar ('.') && ! more.startsWith (tip);
+    helpBar.setText (more.isEmpty() ? tip : (label ? tip + ". " + more : more), juce::dontSendNotification);
 }
 
 void RhythmAIEditor::showGuide()
@@ -2731,7 +2744,7 @@ void RhythmAIEditor::rebuildStacks()
         auto& e = eyes[(size_t) i];
         auto* v = views[i];
         if (v->isAllMode() || v->getInstrument() != e.type || v->getPiece() != e.piece) v->setInstrument (e.type, e.piece);
-        v->setToolsVisible (i == 0);
+        v->setToolsVisible (true);   // zoom y Todas en cada rejilla: la primera puede quedar fuera de la vista
         auto* p = panels[i];
         if (p->getType() != e.type || p->getPiece() != e.piece) p->show (e.type, e.piece);
         p->setClosable (eyes.size() > 1);
@@ -2827,6 +2840,18 @@ void RhythmAIEditor::refreshPanels()
 
 void RhythmAIEditor::refresh()
 {
+    if (auto* v = proc.getSelected())
+    {
+        const auto key = v->name + "|" + juce::String ((int) proc.getVariations().size());
+        if (key != seenVariation)
+        {
+            seenVariation = key;
+            const auto f = focusedTrack();
+            const bool allMode = ! views.isEmpty() && views[0]->isAllMode();
+            if (eyes.size() == 1 && ! allMode && v->find (f.first) == nullptr && ! v->tracks.empty())
+                selectTrack (v->tracks.front().type, -1);   // p. ej. Tu melodía solo trae el lead
+        }
+    }
     status.setText (proc.statusText, juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     variations.refresh();
@@ -3048,7 +3073,13 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.30 · 8 dic 2026\n"
+    return U ("v1.0.31 · 8 dic 2026\n"
+              "• Guardar todo pregunta cómo guardar: pistas separadas (un .mid por pista y por pieza), un solo .mid multipista (una pista con nombre por instrumento y pieza) o las dos cosas. Recuerda lo último que elegiste. Claude también puede (guardar_midis, formato).\n"
+              "• Zoom y Todas en cada rejilla apilada (antes solo en la primera, que podía quedar fuera de la vista).\n"
+              "• Si una rejilla se acercó sola para que se lean las notas y vuelve a haber sitio, recupera su tamaño.\n"
+              "• Al cargar Tu melodía (o elegir una variación sin la pista que estabas viendo) se abre una pista que sí tiene notas.\n"
+              "• La barra de ayuda ya no repite el consejo dos veces. En Ajustes, \"Cambios al momento\" tiene su propio apartado (Edición).\n\n"
+              "v1.0.30 · 8 dic 2026\n"
               "• Ojo junto a cada pista activa: enciéndelo para ver varias pistas a la vez. Cada una añade su panel de opciones (apilados) y su rejilla (una debajo de otra, con el mismo zoom en el tiempo).\n"
               "• Pulsar el nombre de una pista la deja sola, como antes. \"× ocultar\" en un panel apaga su ojo.\n"
               "• La pista activa (resaltada) es la que usan la densidad y el swing en vivo, Solo y Arrastrar a FL. Un clic en su panel o en su rejilla la cambia.\n"
@@ -3149,6 +3180,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
         if (actions.scale) actions.scale (v / 100.0f);
     };
     styleLabel (tipsL, "Ayuda");
+    styleLabel (liveL, U ("Edición"));
     tipsToggle.setToggleState (! proc.getUserFlag ("sinConsejos"), juce::dontSendNotification);
     tipsToggle.onClick = [this]
     {
@@ -3163,7 +3195,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
         if (actions.guide) actions.guide();
         if (auto* dw = findParentComponentOfClass<juce::DialogWindow>()) dw->exitModalState (0);
     };
-    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &liveToggle, &guideButton })
+    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &liveL, &liveToggle, &guideButton })
         general.addAndMakeVisible (c);
 
     // IA local
@@ -3262,10 +3294,12 @@ void SettingsPanel::resized()
         tipsL.setBounds (r.removeFromTop (14));
         r.removeFromTop (4);
         tipsToggle.setBounds (r.removeFromTop (28).withWidth (300));
+        r.removeFromTop (6);
+        guideButton.setBounds (r.removeFromTop (32).withWidth (200));
+        r.removeFromTop (16);
+        liveL.setBounds (r.removeFromTop (14));
         r.removeFromTop (4);
         liveToggle.setBounds (r.removeFromTop (28).withWidth (520));
-        r.removeFromTop (16);
-        guideButton.setBounds (r.removeFromTop (32).withWidth (200));
     }
     {
         auto r = area;
@@ -3299,15 +3333,36 @@ void SettingsPanel::resized()
 
 void RhythmAIEditor::saveAll()
 {
-    if (proc.getSelected() == nullptr) return;
+    if (proc.getSelected() == nullptr)
+    {
+        proc.statusText = U ("No hay ninguna variación que guardar: pulsa Generar primero.");
+        refresh();
+        return;
+    }
+    juce::PopupMenu m;
+    const int last = (int) proc.getUserNumber ("formatoGuardar", 1);
+    m.addSectionHeader (U ("Guardar la variación elegida"));
+    m.addItem (1, U ("Pistas separadas (un .mid por pista y por pieza)"), true, last == 1);
+    m.addItem (2, U ("Un .mid multipista (todas las pistas en un archivo)"), true, last == 2);
+    m.addItem (3, U ("Las dos cosas"), true, last == 3);
+    juce::Component::SafePointer<RhythmAIEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&saveAllButton),
+        [safe] (int r) { if (safe != nullptr && r > 0) safe->saveAllAs (r); });
+}
+
+void RhythmAIEditor::saveAllAs (int choice)
+{
+    proc.setUserNumber ("formatoGuardar", choice);
+    const auto mode = choice == 2 ? RhythmAIProcessor::SaveMode::multitrack
+                    : choice == 3 ? RhythmAIProcessor::SaveMode::both : RhythmAIProcessor::SaveMode::separate;
     chooser = std::make_unique<juce::FileChooser> ("Carpeta donde guardar los .mid",
                                                    juce::File::getSpecialLocation (juce::File::userDocumentsDirectory));
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-        [this] (const juce::FileChooser& fc)
+        [this, mode] (const juce::FileChooser& fc)
         {
             auto folder = fc.getResult();
             if (folder == juce::File()) return;
-            auto dir = proc.exportAll (folder);
+            auto dir = proc.exportAll (folder, mode);
             proc.statusText = dir.isDirectory() ? "Guardado en " + dir.getFullPathName() : "No se pudo guardar.";
             if (dir.isDirectory()) dir.revealToUser();
             refresh();

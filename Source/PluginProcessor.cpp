@@ -373,12 +373,36 @@ juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type, int piece) con
     return MidiExport::write (*v, *t, getExportBpm(), file) ? file : juce::File();
 }
 
-juce::File RhythmAIProcessor::exportAll (const juce::File& folder) const
+bool RhythmAIProcessor::exportMultitrack (const Variation& v, const juce::File& file) const
+{
+    // Una pista MIDI por instrumento y por pieza de percusión, con su nombre (FL la abre en un canal por pista).
+    std::vector<std::pair<juce::String, Track>> parts;
+    for (auto& info : allInstruments())
+    {
+        auto* t = v.find (info.type);
+        if (t == nullptr || t->notes.empty()) continue;
+        if (info.type != Instrument::Drums) { parts.emplace_back (info.label, *t); continue; }
+        for (int p = 0; p < DrumMap::kNumPieces; ++p)
+        {
+            auto only = pieceOnly (*t, p);
+            if (only.notes.empty()) continue;
+            for (auto& n : only.notes) { n.pitch = juce::jlimit (0, 127, settings.outputNoteFor (p, false) + n.tune); n.tune = 0; }
+            parts.emplace_back (DrumMap::all()[(size_t) p].label, std::move (only));
+        }
+    }
+    if (parts.empty()) return false;
+    return MidiExport::writeKit (v, parts, getExportBpm(), file);
+}
+
+juce::File RhythmAIProcessor::exportAll (const juce::File& folder, SaveMode mode) const
 {
     auto* v = getSelected();
     if (v == nullptr) return {};
     auto dir = folder.getChildFile (juce::File::createLegalFileName (v->name));
     dir.createDirectory();
+    if (mode != SaveMode::separate && ! exportMultitrack (*v, dir.getChildFile (MidiExport::fileNameFor (*v, "multipista"))))
+        return {};
+    if (mode == SaveMode::multitrack) return dir;
     for (auto& t : v->tracks)
     {
         if (t.type == Instrument::Drums)
@@ -915,7 +939,9 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         auto folder = cmd["carpeta"].toString().isNotEmpty() ? juce::File (cmd["carpeta"].toString())
                                                              : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Rhythm AI");
         folder.createDirectory();
-        auto dir = exportAll (folder);
+        const auto formato = cmd["formato"].toString();
+        const auto mode = formato == "multipista" ? SaveMode::multitrack : formato == "ambas" ? SaveMode::both : SaveMode::separate;
+        auto dir = exportAll (folder, mode);
         if (dir.isDirectory())
         {
             juce::StringArray names;
@@ -1288,7 +1314,7 @@ void RhythmAIProcessor::resetAll()
     undoStack.clear();
     variations.clear();
     selected = -1;
-    generateWithRules ({}, U ("Proyecto nuevo: todo en blanco. Elige instrumentos y pulsa Generar."));
+    generateWithRules ({}, U ("Proyecto nuevo: ajustes de fábrica y unos ejemplos con reglas. Elige instrumentos y pulsa Generar."));
     ++settingsVersion;
     sendChangeMessage();
 }

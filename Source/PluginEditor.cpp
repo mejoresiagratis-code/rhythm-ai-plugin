@@ -851,10 +851,11 @@ KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p), sound (p, Samples::slotFor
     addAndMakeVisible (soundL);
     addAndMakeVisible (sound);
     styleLabel (swingL, "Swing del kit");
-    swingBox.addItemList (infoFor (Instrument::Drums).optionB, 1);
+    swingBox.addItem (U ("Según género"), 1);
+    for (int i = 1; i < LiveTweaks::swingLabels().size(); ++i) swingBox.addItem (LiveTweaks::swingLabels()[i], i + 1);
     swingBox.onChange = [this]
     {
-        proc.settings.instruments[(size_t) Instrument::Drums].optionB = juce::jmax (0, swingBox.getSelectedItemIndex());
+        proc.settings.swing = juce::jmax (0, swingBox.getSelectedItemIndex()) - 1;
         proc.trackSettingsChanged (Instrument::Drums);
     };
     fillsToggle.setButtonText ("Redobles al final de frase");
@@ -863,7 +864,7 @@ KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p), sound (p, Samples::slotFor
         proc.settings.instruments[(size_t) Instrument::Drums].toggle = fillsToggle.getToggleState();
         proc.trackSettingsChanged (Instrument::Drums);
     };
-    setHelp (swingBox, U ("Swing de toda la percusión"), U ("Retrasa los contratiempos para que groove más. Ej.: Ligero en house, Fuerte en boom bap."));
+    setHelp (swingBox, U ("Swing de toda la variación"), U ("Retrasa las semicorcheas débiles de todas las pistas. \"Según género\": el típico del género (0 % en techno y hardcore). Ej.: 16 % en house."));
     setHelp (fillsToggle, U ("Redoble al final de cada frase"), U ("Añade un fill de caja o toms en el último compás de cada 4 u 8."));
     hint.setText (U ("Elige una pieza a la izquierda para ver sus opciones. Aquí ves y arrastras el kit entero."), juce::dontSendNotification);
     hint.setColour (juce::Label::textColourId, Palette::faint);
@@ -875,7 +876,7 @@ KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p), sound (p, Samples::slotFor
 void KitStrip::refresh()
 {
     auto& d = proc.settings.instruments[(size_t) Instrument::Drums];
-    swingBox.setSelectedItemIndex (d.optionB, juce::dontSendNotification);
+    swingBox.setSelectedItemIndex (proc.settings.swing + 1, juce::dontSendNotification);
     fillsToggle.setToggleState (d.toggle, juce::dontSendNotification);
     sound.refresh();
 }

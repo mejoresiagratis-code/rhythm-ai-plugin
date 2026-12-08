@@ -12,6 +12,9 @@ struct SongSettings
     juce::String mood;                      // emoción: vacío = según género, "Al azar" o una de Mood::all()
     int vary = 0;                           // Variar estilo: 0 no, 1 un poco, 2 mucho
     int energy = 0;                         // 0 según la emoción, 1 baja, 2 media, 3 alta, 4 máxima
+    // Swing de toda la variación: -1 = según el género; si no, índice en LiveTweaks::swingValues()
+    // (0 = recto, 8 %, 16 %...). Sustituye al antiguo "Swing del kit" (percusión, opción B), que se migra al cargar.
+    int swing = -1;
     int stepsPerBar = kCoarseStepsPerBar;   // rejilla elegida: la de edición y la del patrón base (kGridChoices)
     int gridCell() const { return kStepsPerBar / validStepsPerBar (stepsPerBar); }   // en pasos finos
     double bpm = 90.0;
@@ -39,6 +42,11 @@ struct SongSettings
 };
 
 juce::StringArray availableStyles();
+
+// Swing: el propio del género (fracción de semicorchea) y las opciones fijas (las de LiveTweaks::swingValues()).
+float genreSwing (const juce::String& style);
+int swingChoices();
+int nearestSwing (float amount);   // la opción fija más cercana
 
 // Cómo suena cada género: guía a todos los instrumentos cuando su opción está en "Según género"
 // y se le describe a la IA en la petición.

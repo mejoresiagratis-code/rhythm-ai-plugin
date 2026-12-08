@@ -656,9 +656,11 @@ namespace
                 return true;
             case Kind::Swing:
             {
-                auto& d = s.instruments[(size_t) Instrument::Drums];
-                if (d.optionB == in.value) return false;
-                if (! dry) d.optionB = in.value;
+                // 0 sin swing, 1 ligero (el del género + 8 %), 2 marcado (el del género + 18 %).
+                const float g = genreSwing (s.style);
+                const int want = in.value == 0 ? 0 : nearestSwing (in.value == 1 ? juce::jmax (0.08f, g + 0.08f) : juce::jmax (0.16f, g + 0.18f));
+                if (s.swing == want) return false;
+                if (! dry) s.swing = want;
                 return true;
             }
             case Kind::Tempo:

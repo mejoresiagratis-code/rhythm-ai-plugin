@@ -2,6 +2,7 @@
 #include "Mood.h"
 #include "Melody.h"
 #include "Rhythm.h"
+#include "Tweaks.h"
 #include <optional>
 
 // ============================================================================= Ajustes
@@ -34,7 +35,6 @@ SongSettings::SongSettings()
     instruments[(size_t) Instrument::Bass].enabled = true;
     instruments[(size_t) Instrument::Chords].enabled = true;
     instruments[(size_t) Instrument::Bass].toggle = true;          // seguir al bombo
-    instruments[(size_t) Instrument::Drums].optionB = 1;           // swing ligero
     instruments[(size_t) Instrument::Lead].toggle = true;          // repetir motivo
     instruments[(size_t) Instrument::Pad].toggle = true;           // movimiento suave
     instruments[(size_t) Instrument::Pluck].optionB = 1;           // pluck techno: semicorcheas cortas
@@ -116,6 +116,7 @@ juce::var SongSettings::toVar() const
     o->setProperty ("emocion", mood);
     o->setProperty ("variarEstilo", vary);
     o->setProperty ("energia", energy);
+    o->setProperty ("swing", swing);
     o->setProperty ("pasosPorCompas", stepsPerBar);
     o->setProperty ("tempo", bpm);
     o->setProperty ("compases", bars);
@@ -200,6 +201,15 @@ void SongSettings::fromVar (const juce::var& v)
             arrayFromVar (c.rhythm, iv["ritmo"]);
             arrayFromVar (c.extra, iv["extra"]);
         }
+    if (v.hasProperty ("swing"))
+        swing = juce::jlimit (-1, (int) swingChoices() - 1, (int) v["swing"]);
+    else if (auto* arr = v["instrumentos"].getArray(); arr != nullptr && arr->size() > 0)
+    {
+        // Ajustes de antes de v1.0.38: "Swing del kit" Recto / Ligero / Marcado. Ligero (el de por defecto) sumaba
+        // un 8 % también a los géneros sin swing: pasa a "según el género". Marcado = el del género + 18 %.
+        const int old = (int) (*arr)[0].getProperty ("b", 1);
+        swing = old <= 0 ? 0 : old == 1 ? -1 : nearestSwing (genreSwing (style) + 0.18f);
+    }
 }
 
 // ============================================================================= Plantillas de batería
@@ -447,7 +457,7 @@ namespace
             {
                 // Al empezar la frase y, con más densidad, cada 2 compases.
                 for (int b = 0; b < s.bars; ++b)
-                    if (b == 0 || (cfg.density > 0.5f && b % 2 == 0) || (cfg.pattern == 2 && rng.nextBool()))
+                    if (b == 0 || (cfg.pattern != 1 && ((cfg.density > 0.5f && b % 2 == 0) || (cfg.pattern == 2 && rng.nextBool()))))
                         t.notes.push_back ({ b * 16, 1, piece.note, humanize (105, rng) });
                 continue;
             }
@@ -467,6 +477,9 @@ namespace
             for (auto& lt : tmpl.lanes)
                 if (DrumMap::noteFor (lt.piece) == piece.note) { prob = lt.prob; baseVel = lt.vel; }
 
+            int firstAnchor = -1;
+            for (int k = 0; k < 16 && firstAnchor < 0; ++k) if (prob[(size_t) k] >= 0.99f) firstAnchor = k;
+            const bool hasAnchors = firstAnchor >= 0;
             for (int st = 0; st < total; ++st)
             {
                 const int pos = st % 16;
@@ -478,6 +491,12 @@ namespace
                 else if (cfg.pattern == 2 && ! anchor) p = p * 1.3f + (pos % 2 == 1 ? 0.12f : 0.04f); // complejo
                 if (! anchor) p *= 0.3f + cfg.density * 1.4f;
                 else if (cfg.density < 0.2f && pos % 4 != 0) p = 0.4f;
+                // Golpes fijos del patrón (kick a negras, snare en 2 y 4): la densidad también se nota.
+                // Poca: se cae alguno (nunca el primero del compás). Mucha: anticipaciones antes del tiempo.
+                if (anchor && cfg.density < 0.3f && pos != firstAnchor)
+                    p = juce::jmin (p, 0.25f + cfg.density * 2.5f);
+                if (! anchor && cfg.density > 0.7f && p < 0.05f && hasAnchors && pos % 4 == 3)
+                    p = (cfg.density - 0.7f) * 1.2f;
 
                 if (global.toggle && lastBar && pos >= 12 && (id == "snare" || id == "tom")) p = juce::jmax (p, 0.6f);
 
@@ -559,7 +578,17 @@ namespace
         }
         else
         {
-            if (cfg.toggle || move == 5) hits = kicks;
+            if (cfg.toggle || move == 5)
+            {
+                hits = kicks;
+                // Siguiendo al kick la densidad también se nota: poca = solo algunos kicks; mucha = corcheas entre kicks.
+                if (! hits.empty() && cfg.density < 0.3f)
+                    hits.erase (std::remove_if (hits.begin(), hits.end(), [&] (int st) { return st % 16 != 0 && rng.nextFloat() < (0.3f - cfg.density) * 2.5f; }), hits.end());
+                if (! hits.empty() && cfg.density > 0.6f)
+                    for (int st = 2; st < total; st += 4)
+                        if (std::find (kicks.begin(), kicks.end(), st) == kicks.end() && rng.nextFloat() < (cfg.density - 0.6f) * 2.0f)
+                            hits.push_back (st);
+            }
             if (hits.empty())
             {
                 auto bar = rhythm (cfg.density, rng, true);
@@ -665,7 +694,11 @@ namespace
             const int rhythmType = eff (cfg.optionB, genreFor (s.style).chordRhythm);
             if (rhythmType == 0)                 // sostenido
             {
-                for (auto p : notes) t.notes.push_back ({ c.start, c.length, p, humanize (80, rng) });
+                // Densidad: poca = acorde corto al empezar; mucha = se vuelve a tocar cada medio compás o cada tiempo.
+                const int every = cfg.density > 0.85f ? 4 : cfg.density > 0.65f ? 8 : c.length;
+                const int len = cfg.density < 0.3f ? juce::jmax (4, c.length / 2) : every;
+                for (int st = c.start; st < c.start + c.length; st += every)
+                    for (auto p : notes) t.notes.push_back ({ st, juce::jmin (len, c.start + c.length - st), p, humanize (st == c.start ? 80 : 72, rng) });
             }
             else if (rhythmType == 1)            // staccato
             {
@@ -701,14 +734,17 @@ namespace
             rich.intervals = chordIntervals (c, voices >= 4 ? 1 : 0, s.key);
             auto notes = Theory::voicing (rich, voices, lo, hi, cfg.toggle ? prev : std::vector<int>());
             prev = notes;
-            for (auto p : notes) t.notes.push_back ({ start, length, p, humanize (65 + (int) (cfg.density * 20), rng) });
+            // Densidad: mucha = el acorde se vuelve a tocar cada medio compás (o cada tiempo); poca = acordes de 2 compases.
+            const int every = cfg.density > 0.85f ? 4 : cfg.density > 0.65f ? 8 : length;
+            for (int st = start; st < start + length; st += every)
+                for (auto p : notes) t.notes.push_back ({ st, juce::jmin (every, start + length - st), p, humanize (65 + (int) (cfg.density * 20), rng) });
         };
 
-        if (cfg.optionA == 0)
+        if (cfg.optionA == 0 && cfg.density >= 0.3f)
             for (auto& c : prog) place (c, c.start, c.length);
         else
         {
-            const int span = cfg.optionA == 1 ? 16 : 32;
+            const int span = cfg.optionA == 1 && cfg.density >= 0.3f ? 16 : 32;
             for (int st = 0; st < total; st += span)
                 place (Theory::chordAt (prog, st), st, juce::jmin (span, total - st));
         }
@@ -1070,6 +1106,16 @@ int applyGenreTracks (SongSettings& s)
     return on;
 }
 
+float genreSwing (const juce::String& style) { return templateFor (style).swing; }
+int swingChoices() { return (int) LiveTweaks::swingValues().size(); }
+int nearestSwing (float amount)
+{
+    int best = 0;
+    for (int i = 1; i < swingChoices(); ++i)
+        if (std::abs (LiveTweaks::swingValues()[(size_t) i] - amount) < std::abs (LiveTweaks::swingValues()[(size_t) best] - amount)) best = i;
+    return best;
+}
+
 juce::StringArray availableStyles()
 {
     juce::StringArray a;
@@ -1090,10 +1136,8 @@ Theory::Progression progressionFor (const SongSettings& s, juce::Random& rng)
 
 float swingFor (const SongSettings& s)
 {
-    auto& cfg = s.instruments[(size_t) Instrument::Drums];
-    static const float extra[] = { 0.0f, 0.08f, 0.18f };
-    const float base = cfg.optionB == 0 ? 0.0f : templateFor (s.style).swing;   // el swing propio del género
-    return juce::jlimit (0.0f, 0.35f, base + extra[juce::jlimit (0, 2, cfg.optionB)]);
+    if (s.swing < 0) return genreSwing (s.style);   // el swing propio del género (0 en techno, house... y hardcore)
+    return LiveTweaks::swingValues()[(size_t) juce::jlimit (0, (int) swingChoices() - 1, s.swing)];
 }
 
 Track toFine (const Track& coarse)
@@ -1656,9 +1700,11 @@ void correct (Track& t, const SongSettings& s, int totalSteps)
 {
     const auto range = s.rangeFor (t.type);
     const bool pad = t.type == Instrument::Pad && RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 2) >= 2;   // capa de octava
+    // La nota pedal del pad va una octava por debajo de los acordes (en su octava chocaba con la nota del acorde y se perdía).
+    const bool padPedal = t.type == Instrument::Pad && RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 1) == 2;
     // El pito (synth, rol newstyle) es cromático y muy agudo a propósito: ni escala ni rango normal.
     const bool pito = t.type == Instrument::Synth && s.synthIsPito();
-    const int lo = range.first - (pad ? 12 : 0), hi = range.second + (pad ? 12 : 0);
+    const int lo = range.first - (pad ? 12 : 0) - (padPedal ? 12 : 0), hi = range.second + (pad ? 12 : 0);
     const bool fine = totalSteps > s.bars * kCoarseStepsPerBar;
     std::vector<Note> out;
     for (auto n : t.notes)

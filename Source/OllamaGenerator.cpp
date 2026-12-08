@@ -1,4 +1,5 @@
 #include "OllamaGenerator.h"
+#include "Tweaks.h"
 #include "Mood.h"
 #include "Rhythm.h"
 
@@ -79,7 +80,8 @@ namespace
                                + U ("%, patrón ") + U (patterns[juce::jlimit (0, 2, s.pieces[i].pattern)])
                                + (changes.isNotEmpty() ? "; " + changes : juce::String()) + ")");
                 }
-            d << parts.joinIntoString (", ") << ". Swing: " << info.optionB[cfg.optionB]
+            d << parts.joinIntoString (", ") << ". Swing: "
+              << (s.swing < 0 ? U ("el del género") : LiveTweaks::swingLabels()[s.swing + 1])
               << ". Redobles al final: " << (cfg.toggle ? U ("sí") : juce::String ("no"));
             return d << "\n";
         }

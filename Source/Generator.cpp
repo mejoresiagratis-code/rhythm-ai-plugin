@@ -889,7 +889,9 @@ void finish (Track& t, const SongSettings& s, const Theory::Progression& prog, c
 // cuando el estilo es muy fijo (kick a negras, rumble, clap en 2 y 4...). La 1 es siempre el patrón base.
 namespace
 {
-    enum Recipe { RBase, RFill, RSync, RBreak, RResponse, RGhosts, RRoll, RFillSync, kNumRecipes };
+    juce::int64 trackSeed (juce::int64 seed, Instrument t) { return seed ^ (juce::int64) (0x9E3779B97F4A7C15ull * (juce::uint64) ((int) t + 1)); }
+
+enum Recipe { RBase, RFill, RSync, RBreak, RResponse, RGhosts, RRoll, RFillSync, kNumRecipes };
 
     juce::String recipeName (int r)
     {
@@ -1171,7 +1173,12 @@ Variation generateVariation (const SongSettings& s, int index, juce::Random& rng
     v.bars = s.bars;
     v.swing = swingFor (s);
     v.key = s.key.toString();
-    auto prog = progressionFor (s, rng);
+    // Cada variación tiene su semilla y cada pista su propio generador aleatorio: así una pista
+    // se puede rehacer sola (regenerateTrack) sin que cambien las demás.
+    do v.seed = rng.nextInt64(); while (v.seed == 0);
+    v.index = index;
+    juce::Random vr (v.seed);
+    auto prog = progressionFor (s, vr);
     v.chords = Theory::toText (prog);
     v.name = s.style + " " + juce::String (index + 1);
     v.description = v.key + U (" · ") + v.chords + U (" · reglas");
@@ -1183,11 +1190,50 @@ Variation generateVariation (const SongSettings& s, int index, juce::Random& rng
         auto& cfg = s.instruments[(size_t) info.type];
         if (info.type != Instrument::Drums && cfg.locked && locked != nullptr)
             if (auto* keep = locked->find (info.type)) { v.tracks.push_back (*keep); continue; }
-        auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), rng, index);
+        juce::Random tr (trackSeed (v.seed, info.type));
+        auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), tr, index);
         if (info.type == Instrument::Drums) applyLockedPieces (t, s, locked);
         v.tracks.push_back (std::move (t));
     }
     return v;
+}
+
+bool regenerateTrack (Variation& v, const SongSettings& s, Instrument type, int piece)
+{
+    if (v.seed == 0 || v.bars != s.bars) return false;
+    auto* old = v.find (type);
+    if (! isEnabled (s, type))
+    {
+        v.tracks.erase (std::remove_if (v.tracks.begin(), v.tracks.end(), [type] (const Track& t) { return t.type == type; }), v.tracks.end());
+        return true;
+    }
+    juce::Random vr (v.seed);
+    const auto prog = progressionFor (s, vr);
+    juce::Random tr (trackSeed (v.seed, type));
+    auto t = generateTrack (type, s, prog, type == Instrument::Drums ? nullptr : v.find (Instrument::Drums), tr, v.index);
+    if (type == Instrument::Drums && old != nullptr)
+    {
+        if (piece >= 0)
+        {
+            // Solo cambia esa pieza: las demás conservan sus golpes.
+            const int note = DrumMap::all()[(size_t) piece].note;
+            std::vector<Note> merged;
+            for (auto& n : old->notes) if (n.pitch != note) merged.push_back (n);
+            if (s.pieces[(size_t) piece].enabled) for (auto& n : t.notes) if (n.pitch == note) merged.push_back (n);
+            t.notes = std::move (merged);
+            std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
+        }
+        else applyLockedPieces (t, s, &v);
+    }
+    if (old != nullptr) *old = std::move (t);
+    else
+    {
+        // Pista nueva: en su sitio según el orden de los instrumentos.
+        auto pos = std::find_if (v.tracks.begin(), v.tracks.end(), [type] (const Track& x) { return (int) x.type > (int) type; });
+        v.tracks.insert (pos, std::move (t));
+    }
+    if (type == Instrument::Drums) v.swing = swingFor (s);
+    return true;
 }
 
 bool isEnabled (const SongSettings& s, Instrument t)

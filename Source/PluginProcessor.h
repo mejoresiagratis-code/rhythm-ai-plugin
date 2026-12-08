@@ -64,6 +64,11 @@ public:
     int getLivePieceDensity (int piece) const;
     int getLiveSwing() const;
     void settingsChanged() { publishSelected(); }   // p. ej. nota de salida de la percusión
+    // Cambió un ajuste de una pista (o pieza): se rehace solo esa pista en las variaciones, al momento
+    // (con un respiro de 150 ms por si se está arrastrando un control). piece >= 0 = pieza de percusión.
+    void trackSettingsChanged (Instrument, int piece = -1);
+    bool liveTrackChanges() const { return ! getUserFlag ("sinCambiosAlMomento"); }
+    int regenerateTracksNow();                      // devuelve cuántas variaciones cambió
     // Edición manual: si hay nota de esa altura en la casilla [step, step + cell) se borra; si no, se añade.
     // Devuelve true si añadió una nota.
     bool toggleNote (Instrument, int step, int cell, int pitch, int velocity);
@@ -166,6 +171,9 @@ private:
     juce::var handleMcpTool (const juce::var& cmd, juce::StringArray& done, juce::StringArray& errors, bool& ok);   // herramientas v1.0.23
     bool applyNoteEdits (Instrument, int piece, const juce::var& changes, int stepsPerBar, juce::StringArray& done, juce::StringArray& errors);                  // recoge las notas grabadas y las órdenes de Claude
     void drainRecording();
+    std::array<bool, kNumInstruments> pendingTracks {};
+    std::array<bool, DrumMap::kNumPieces> pendingPieces {};
+    juce::uint32 pendingSince = 0;
     juce::var stateForMcp (bool withSelectedNotes) const;
     void finishRecording();
     void publishSelected();

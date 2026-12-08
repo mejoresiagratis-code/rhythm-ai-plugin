@@ -408,6 +408,7 @@ private:
     juce::Label followL, scaleL, tipsL;
     juce::ComboBox followBox, scaleBox;
     juce::ToggleButton tipsToggle { U ("Consejos al pasar el ratón") };
+    juce::ToggleButton liveToggle { U ("Cambios en una pista al momento (sin pulsar Generar)") };
     juce::TextButton guideButton { U ("Ver la guía otra vez") };
     // IA local
     juce::Label modelL, hostL, aiHelp;

@@ -643,7 +643,7 @@ InstrumentStrip::InstrumentStrip (RhythmAIProcessor& p, Instrument t) : proc (p)
     styleLabel (sampleL, "Sonido");
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
-    more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); }); };
+    more.onClick = [this] { MoreOptionsPanel::launch (more, proc, type, -1, [this] { refresh(); proc.trackSettingsChanged (type); }); };
     setHelp (density, U ("Cuántas notas toca"),
              U ("Más densidad = más notas. Ej.: un bajo al 30 % deja aire al kick; al 80 % es un bajo rodante."));
     setHelp (octave, U ("Sube o baja una octava"), U ("Ej.: +1 en el lead si queda tapado por los acordes."));
@@ -694,12 +694,17 @@ void InstrumentStrip::refresh()
 void InstrumentStrip::store()
 {
     auto& c = proc.settings.instruments[(size_t) type];
+    const auto before = c;
     c.toggle = toggle.getToggleState();
     c.locked = lock.getToggleState();
     c.density = (float) density.getValue() / 100.0f;
     c.octave = octave.getSelectedId() - 3;
     c.optionA = juce::jmax (0, optionA.getSelectedItemIndex());
     c.optionB = juce::jmax (0, optionB.getSelectedItemIndex());
+    // Fijar no cambia notas; lo demás rehace esta pista al momento.
+    if (before.toggle != c.toggle || before.density != c.density || before.octave != c.octave
+        || before.optionA != c.optionA || before.optionB != c.optionB)
+        proc.trackSettingsChanged (type);
     refresh();
     if (onChange) onChange();
 }
@@ -743,7 +748,7 @@ PieceStrip::PieceStrip (RhythmAIProcessor& p, int i) : proc (p), index (i), samp
     styleLabel (sampleL, "Sonido");
 
     more.setTooltip (U ("Figuras, tresillos, agrupaciones (galope, 3+3+2, clave...), redobles, acentos y opciones propias."));
-    more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); }); };
+    more.onClick = [this] { MoreOptionsPanel::launch (more, proc, Instrument::Drums, index, [this] { refresh(); proc.trackSettingsChanged (Instrument::Drums, index); }); };
     setHelp (density, U ("Cuántos golpes da"), U ("Ej.: hats al 80 % para semicorcheas seguidas; kick al 30 % para un patrón roto."));
     setHelp (pattern, U ("Estilo del patrón"), U ("Según género = lo típico del género; Simple = lo básico; Complejo = más síncopas y variaciones."));
     setHelpOnly (note, U ("Nota del .mid. Auto: C5 si arrastras esta pieza sola (suena el sample tal cual en FL)."));
@@ -797,6 +802,7 @@ void PieceStrip::refresh()
 void PieceStrip::store()
 {
     auto& c = proc.settings.pieces[(size_t) index];
+    const auto before = c;
     c.locked = lock.getToggleState();
     c.density = (float) density.getValue() / 100.0f;
     c.pattern = juce::jmax (0, pattern.getSelectedItemIndex());
@@ -806,6 +812,8 @@ void PieceStrip::store()
         c.extra[0] = juce::jmax (0, lengthBox.getSelectedItemIndex());
         c.extra[1] = juce::jmax (0, endBox.getSelectedItemIndex());
     }
+    if (before.density != c.density || before.pattern != c.pattern || before.extra != c.extra)
+        proc.trackSettingsChanged (Instrument::Drums, index);
     proc.settingsChanged();
     refresh();
     if (onChange) onChange();
@@ -843,9 +851,17 @@ KitStrip::KitStrip (RhythmAIProcessor& p) : proc (p), sound (p, Samples::slotFor
     addAndMakeVisible (sound);
     styleLabel (swingL, "Swing del kit");
     swingBox.addItemList (infoFor (Instrument::Drums).optionB, 1);
-    swingBox.onChange = [this] { proc.settings.instruments[(size_t) Instrument::Drums].optionB = juce::jmax (0, swingBox.getSelectedItemIndex()); };
+    swingBox.onChange = [this]
+    {
+        proc.settings.instruments[(size_t) Instrument::Drums].optionB = juce::jmax (0, swingBox.getSelectedItemIndex());
+        proc.trackSettingsChanged (Instrument::Drums);
+    };
     fillsToggle.setButtonText ("Redobles al final de frase");
-    fillsToggle.onClick = [this] { proc.settings.instruments[(size_t) Instrument::Drums].toggle = fillsToggle.getToggleState(); };
+    fillsToggle.onClick = [this]
+    {
+        proc.settings.instruments[(size_t) Instrument::Drums].toggle = fillsToggle.getToggleState();
+        proc.trackSettingsChanged (Instrument::Drums);
+    };
     setHelp (swingBox, U ("Swing de toda la percusión"), U ("Retrasa los contratiempos para que groove más. Ej.: Ligero en house, Fuerte en boom bap."));
     setHelp (fillsToggle, U ("Redoble al final de cada frase"), U ("Añade un fill de caja o toms en el último compás de cada 4 u 8."));
     hint.setText (U ("Elige una pieza a la izquierda para ver sus opciones. Aquí ves y arrastras el kit entero."), juce::dontSendNotification);
@@ -952,20 +968,21 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
         if (r.header || ! r.hasSwitch) { switches.add (nullptr); return; }
         auto* sw = switches.add (new juce::ToggleButton());
         sw->setColour (juce::ToggleButton::tickColourId, Palette::colourFor (r.type, r.piece));
-        sw->setTooltip (U ("Activa o apaga esta pista para la próxima generación."));
+        sw->setTooltip (U ("Activa o apaga esta pista: entra o sale al momento en las variaciones."));
         const auto type = r.type;
         const int piece = r.piece;
         sw->onClick = [this, sw, type, piece]
         {
             if (type == Instrument::Drums) proc.settings.pieces[(size_t) piece].enabled = sw->getToggleState();
             else proc.settings.instruments[(size_t) type].enabled = sw->getToggleState();
+            proc.trackSettingsChanged (type, piece);
             repaint();
             if (onChange) onChange();
         };
         addAndMakeVisible (sw);
     };
 
-    setHelpOnly (*this, U ("Pulsa una pista para verla y editarla. El interruptor la activa o apaga para el próximo Generar. Suelta un audio encima para escucharla con él."));
+    setHelpOnly (*this, U ("Pulsa una pista para verla y editarla. El interruptor la activa o apaga al momento, sin regenerar lo demás. Suelta un audio encima para escucharla con él."));
     Row h; h.header = true; h.label = U ("PERCUSIÓN"); addRow (h);
     Row kitRow; kitRow.label = "Kit completo"; kitRow.hasSwitch = false; addRow (kitRow);
     for (int i = 0; i < DrumMap::kNumPieces; ++i)
@@ -2378,7 +2395,11 @@ void RhythmAIEditor::showSettings()
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.23 · 8 dic 2026\n"
+    return U ("v1.0.24 · 8 dic 2026\n"
+              "• Cambios al momento: al tocar una opción de una pista (densidad, octava, movimiento, \"Más\"...) o al activarla, se rehace solo esa pista en todas las variaciones, con la misma semilla. Lo demás no cambia y Deshacer lo devuelve.\n"
+              "• En percusión, tocar una pieza (p. ej. el kick) rehace solo esa pieza.\n"
+              "• Se puede desactivar en Ajustes > General. Con variaciones de la IA, de Claude o de tu melodía hay que pulsar Generar.\n\n"
+              "v1.0.23 · 8 dic 2026\n"
               "• La conexión con Claude pasa a Ajustes > Claude, con 3 comprobaciones en verde o rojo: servidor activo, configurado en Claude Desktop y Claude conectado de verdad (hora y última orden).\n"
               "• Claude maneja ya todo el plugin: opciones de cada pista (también las de \"Más\"), densidad y swing en vivo, editar notas, Deshacer, Escuchar, Solo, vista Todas, sonido de cada pista (sample, Canal de FL, VST3) y presets de configuración.\n"
               "• Varios Rhythm AI abiertos: cada uno con su nombre; dile a Claude con cuál hablar.\n"
@@ -2463,12 +2484,15 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
         proc.setUserFlag ("sinConsejos", ! tipsToggle.getToggleState());
         if (actions.tooltips) actions.tooltips (tipsToggle.getToggleState());
     };
+    liveToggle.setToggleState (proc.liveTrackChanges(), juce::dontSendNotification);
+    liveToggle.onClick = [this] { proc.setUserFlag ("sinCambiosAlMomento", ! liveToggle.getToggleState()); };
+    liveToggle.setTooltip (U ("Al cambiar una opción de una pista (o activarla), esa pista se rehace al momento en todas las variaciones; lo demás no cambia."));
     guideButton.onClick = [this]
     {
         if (actions.guide) actions.guide();
         if (auto* dw = findParentComponentOfClass<juce::DialogWindow>()) dw->exitModalState (0);
     };
-    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &guideButton })
+    for (auto* c : std::initializer_list<juce::Component*> { &followL, &followBox, &scaleL, &scaleBox, &tipsL, &tipsToggle, &liveToggle, &guideButton })
         general.addAndMakeVisible (c);
 
     // IA local
@@ -2567,6 +2591,8 @@ void SettingsPanel::resized()
         tipsL.setBounds (r.removeFromTop (14));
         r.removeFromTop (4);
         tipsToggle.setBounds (r.removeFromTop (28).withWidth (300));
+        r.removeFromTop (4);
+        liveToggle.setBounds (r.removeFromTop (28).withWidth (520));
         r.removeFromTop (16);
         guideButton.setBounds (r.removeFromTop (32).withWidth (200));
     }

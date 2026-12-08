@@ -565,6 +565,45 @@ int main (int argc, char** argv)
         CHECK (mf.readFrom (in) && mf.getNumTracks() == 3, U ("kit con pista de tempo + una por pieza"));
     }
 
+    // 12. Cambios al momento: rehacer una pista con la misma semilla no toca las demás.
+    {
+        SongSettings s;
+        s.style = "Techno";
+        s.bars = 2;
+        s.instruments[(size_t) Instrument::Bass].enabled = true;
+        s.instruments[(size_t) Instrument::Lead].enabled = true;
+        for (auto* id : { "kick", "hat", "clap" }) s.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor (id))].enabled = true;
+        juce::Random rng (77);
+        auto v = RuleGenerator::generateVariation (s, 2, rng, nullptr);
+        auto notesOf = [] (const Variation& x, Instrument t, int pitch = -1)
+        {
+            std::vector<std::array<int, 4>> out;
+            if (auto* tr = x.find (t)) for (auto& n : tr->notes) if (pitch < 0 || n.pitch == pitch) out.push_back ({ n.step, n.length, n.pitch, n.velocity });
+            return out;
+        };
+        const auto bass0 = notesOf (v, Instrument::Bass), lead0 = notesOf (v, Instrument::Lead), drums0 = notesOf (v, Instrument::Drums);
+        auto same = v;
+        CHECK (RuleGenerator::regenerateTrack (same, s, Instrument::Bass) && notesOf (same, Instrument::Bass) == bass0, U ("misma semilla y ajustes = mismo bajo"));
+        s.instruments[(size_t) Instrument::Bass].optionB = 6;   // Rumble
+        CHECK (RuleGenerator::regenerateTrack (v, s, Instrument::Bass), "rehace el bajo");
+        CHECK (notesOf (v, Instrument::Bass) != bass0, U ("el bajo cambia con su ajuste"));
+        CHECK (notesOf (v, Instrument::Lead) == lead0 && notesOf (v, Instrument::Drums) == drums0, U ("lead y percusión no cambian"));
+        const int kick = DrumMap::noteFor ("kick"), hat = DrumMap::noteFor ("hat");
+        const auto hat0 = notesOf (v, Instrument::Drums, hat);
+        s.pieces[(size_t) DrumMap::indexForNote (kick)].pattern = 2;
+        s.pieces[(size_t) DrumMap::indexForNote (kick)].density = 0.95f;
+        CHECK (RuleGenerator::regenerateTrack (v, s, Instrument::Drums, DrumMap::indexForNote (kick)), "rehace el kick");
+        CHECK (notesOf (v, Instrument::Drums, hat) == hat0, U ("el hat no cambia al tocar el kick"));
+        s.instruments[(size_t) Instrument::Lead].enabled = false;
+        CHECK (RuleGenerator::regenerateTrack (v, s, Instrument::Lead) && v.find (Instrument::Lead) == nullptr, U ("apagar el lead lo quita"));
+        s.instruments[(size_t) Instrument::Pad].enabled = true;
+        CHECK (RuleGenerator::regenerateTrack (v, s, Instrument::Pad) && v.find (Instrument::Pad) != nullptr, U ("encender el pad lo añade"));
+        auto copy = Variation::fromVar (v.toVar());
+        CHECK (copy.seed == v.seed && copy.index == v.index, U ("la semilla se guarda con el proyecto"));
+        Variation foreign;
+        CHECK (! RuleGenerator::regenerateTrack (foreign, s, Instrument::Bass), U ("variación sin semilla (IA/Claude) no se toca"));
+    }
+
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
     {
         const auto list = McpServer::toolList()["tools"];

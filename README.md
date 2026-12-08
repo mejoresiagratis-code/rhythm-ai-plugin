@@ -128,6 +128,9 @@ Herramientas:
 - **presets:** guardar, cargar, listar o borrar presets de configuración (`Documentos\Rhythm AI\Presets\*.rhythmai`: ajustes, pistas y sonidos, con el preset de cada VST3).
 - **instancias:** los Rhythm AI abiertos y su nombre.
 
+### Cambios al momento
+Con variaciones ya generadas, al cambiar una opción de una pista (densidad, octava, desplegables, "Más"...) o al activar o apagar una pista, se rehace **solo esa pista** en todas las variaciones, con la misma semilla: lo demás no cambia y **Deshacer** lo devuelve. En percusión, tocar una pieza rehace solo esa pieza. Las pistas **Fijadas** no cambian. Para cambios globales (género, tonalidad, compases) pulsa **Generar**. Se desactiva en Ajustes > General. Solo funciona con variaciones del motor de reglas (no con las de Ollama, Claude o Tu melodía).
+
 ### Sonido de cada pista (botón Sonido)
 Cada pista tiene un botón **Sonido** en su barra (y el kit, **Sonido del kit**). Elige con qué suena al pulsar **Escuchar**:
 - **Interno:** los sintes y la batería del plugin (por defecto).

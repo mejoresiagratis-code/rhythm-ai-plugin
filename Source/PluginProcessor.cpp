@@ -487,6 +487,58 @@ void RhythmAIProcessor::timerCallback()
                                        [] (const std::shared_ptr<const SampleSet>& p) { return p.use_count() <= 1; }),
                        retiredSets.end());
     if (recordArmed.load() && recHostStopped.load()) finishRecording();
+    if (pendingSince != 0 && juce::Time::getMillisecondCounter() - pendingSince >= 150) regenerateTracksNow();
+}
+
+void RhythmAIProcessor::trackSettingsChanged (Instrument type, int piece)
+{
+    if (! liveTrackChanges() || variations.empty()) return;
+    if (type == Instrument::Drums && juce::isPositiveAndBelow (piece, DrumMap::kNumPieces)) pendingPieces[(size_t) piece] = true;
+    else pendingTracks[(size_t) type] = true;
+    pendingSince = juce::jmax ((juce::uint32) 1, juce::Time::getMillisecondCounter());
+}
+
+int RhythmAIProcessor::regenerateTracksNow()
+{
+    pendingSince = 0;
+    auto tracks = pendingTracks;
+    auto pieces = pendingPieces;
+    pendingTracks = {};
+    pendingPieces = {};
+    if (variations.empty()) return 0;
+    beginEdit();   // Deshacer vuelve a la pista de antes
+    int changed = 0, skipped = 0;
+    juce::StringArray names;
+    for (auto& v : variations)
+    {
+        if (v.seed == 0 || v.bars != settings.bars) { ++skipped; continue; }
+        bool any = false;
+        for (int t = 0; t < kNumInstruments; ++t)
+        {
+            const auto type = static_cast<Instrument> (t);
+            if (! tracks[(size_t) t]) continue;
+            // Una pista fijada no cambia (como al regenerar).
+            if (type != Instrument::Drums && settings.instruments[(size_t) t].locked && RuleGenerator::isEnabled (settings, type)) continue;
+            any |= RuleGenerator::regenerateTrack (v, settings, type);
+        }
+        if (! tracks[(size_t) Instrument::Drums])
+            for (int p = 0; p < DrumMap::kNumPieces; ++p)
+                if (pieces[(size_t) p] && ! (settings.pieces[(size_t) p].locked && settings.pieces[(size_t) p].enabled))
+                    any |= RuleGenerator::regenerateTrack (v, settings, Instrument::Drums, p);
+        changed += any ? 1 : 0;
+    }
+    if (changed == 0 && ! undoStack.empty()) undoStack.pop_back();
+    for (int t = 0; t < kNumInstruments; ++t) if (tracks[(size_t) t]) names.add (infoFor (static_cast<Instrument> (t)).label);
+    for (int p = 0; p < DrumMap::kNumPieces; ++p) if (pieces[(size_t) p]) names.add (DrumMap::all()[(size_t) p].label);
+    if (changed > 0)
+        statusText = names.joinIntoString (", ") + U (": rehecho al momento en ") + juce::String (changed)
+                   + (changed == 1 ? U (" variación") : U (" variaciones")) + U (" (lo demás no cambia; Deshacer lo devuelve).");
+    if (skipped > 0)
+        statusText = (changed > 0 ? statusText + " " : juce::String())
+                   + juce::String (skipped) + U (" variaciones no son del motor de reglas o cambió el número de compases: pulsa Generar para aplicarlo.");
+    publishSelected();
+    sendChangeMessage();
+    return changed;
 }
 
 void RhythmAIProcessor::drainRecording()

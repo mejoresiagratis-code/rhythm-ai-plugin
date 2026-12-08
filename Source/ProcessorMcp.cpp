@@ -461,6 +461,16 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             generate (false);
             done.add (statusText);
         }
+        else if (! changed.isEmpty() && ! variations.empty())
+        {
+            // Como en el panel: se rehace solo esta pista en las variaciones, al momento.
+            const bool onlyLock = changed.size() == 1 && (changed[0] == "bloqueada" || changed[0] == "desbloqueada");
+            if (! onlyLock)
+            {
+                trackSettingsChanged (ref.type, ref.piece);
+                if (regenerateTracksNow() > 0 || statusText.contains ("Generar")) done.add (statusText);
+            }
+        }
         sendChangeMessage();
         out->setProperty ("pista", describe (ref));
     }

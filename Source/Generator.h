@@ -67,6 +67,9 @@ namespace RuleGenerator
 
     // Crea una variación completa. Los instrumentos bloqueados se copian de 'locked'.
     Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked);
+    // Rehace solo una pista (o una pieza de percusión) de una variación del motor de reglas, con la misma
+    // semilla: el resto queda igual. Si la pista está apagada, la quita. false si la variación no es de reglas.
+    bool regenerateTrack (Variation&, const SongSettings&, Instrument, int piece = -1);
 
     bool isEnabled (const SongSettings&, Instrument);
     // Los elementos de percusión fijados conservan sus notas de la variación anterior.

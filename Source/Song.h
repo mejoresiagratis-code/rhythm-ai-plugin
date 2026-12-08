@@ -106,6 +106,9 @@ struct Variation
     float swing = 0.0f;         // 0..0.5 de paso, retrasa las semicorcheas impares
     juce::String key, chords;   // texto informativo: "La menor", "Am F C G"
     std::vector<Track> tracks;
+    // Motor de reglas: semilla y número de variación, para rehacer una sola pista igual que se generó.
+    juce::int64 seed = 0;      // 0 = no viene del motor de reglas (IA, Claude, tu melodía)
+    int index = 0;
 
     // Ajustes en vivo (no destructivos): se aplican sobre las notas originales al escuchar y al exportar.
     std::array<int, kNumInstruments> liveDensity {};   // -2..+2 por instrumento (0 = original)

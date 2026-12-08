@@ -895,40 +895,73 @@ void KitStrip::resized()
 Inspector::Inspector (RhythmAIProcessor& p) : proc (p)
 {
     addChildComponent (kit);
-    for (int i = 0; i < DrumMap::kNumPieces; ++i)
-    {
-        auto* s = pieces.add (new PieceStrip (proc, i));
-        s->onChange = [this] { if (onChange) onChange(); };
-        addChildComponent (s);
-    }
+    for (int i = 0; i < DrumMap::kNumPieces; ++i) pieces.add (nullptr);
     for (auto& info : allInstruments())
-        if (info.type != Instrument::Drums)
+        if (info.type != Instrument::Drums) melodic.add (nullptr);
+    closeButton.setButtonText (U ("× ocultar"));
+    closeButton.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    closeButton.setColour (juce::TextButton::textColourOffId, Palette::dim);
+    setHelp (closeButton, U ("Quitar esta pista de la vista"), U ("Apaga su ojo: el panel y su rejilla dejan de verse. La pista sigue sonando y generándose."));
+    closeButton.onClick = [this] { if (onClose) onClose(); };
+    addChildComponent (closeButton);
+    addMouseListener (this, true);   // un clic en cualquier control del panel la hace la pista activa
+    show (Instrument::Drums, -1);
+}
+
+juce::Component* Inspector::stripFor (Instrument t, int p)
+{
+    if (t == Instrument::Drums && ! juce::isPositiveAndBelow (p, pieces.size())) return &kit;
+    if (t == Instrument::Drums)
+    {
+        if (pieces[p] == nullptr)
         {
-            auto* s = melodic.add (new InstrumentStrip (proc, info.type));
+            auto* s = new PieceStrip (proc, p);
             s->onChange = [this] { if (onChange) onChange(); };
+            pieces.set (p, s);
             addChildComponent (s);
         }
-    show (Instrument::Drums, -1);
+        return pieces[p];
+    }
+    const int m = (int) t - 1;   // mismo orden que allInstruments(), sin la percusión
+    if (! juce::isPositiveAndBelow (m, melodic.size())) return &kit;
+    if (melodic[m] == nullptr)
+    {
+        auto* s = new InstrumentStrip (proc, t);
+        s->onChange = [this] { if (onChange) onChange(); };
+        melodic.set (m, s);
+        addChildComponent (s);
+    }
+    return melodic[m];
 }
 
 void Inspector::show (Instrument t, int p)
 {
     type = t;
     piece = t == Instrument::Drums ? p : -1;
-    juce::Component* next = &kit;
-    if (t == Instrument::Drums && juce::isPositiveAndBelow (piece, pieces.size())) next = pieces[piece];
-    else if (t != Instrument::Drums) next = melodic[(int) t - 1];   // misma orden que allInstruments(), sin la percusión
-    for (auto* c : getChildren()) c->setVisible (c == next);
+    auto* next = stripFor (type, piece);
+    for (auto* c : getChildren())
+        if (c != &closeButton) c->setVisible (c == next);
     current = next;
+    if (auto* ps = dynamic_cast<PieceStrip*> (next)) ps->refresh();
+    else if (auto* is = dynamic_cast<InstrumentStrip*> (next)) is->refresh();
+    else kit.refresh();
     resized();
     repaint();
+}
+
+void Inspector::setFocused (bool f) { if (f != focused) { focused = f; repaint(); } }
+void Inspector::setClosable (bool c) { if (c != closeButton.isVisible()) { closeButton.setVisible (c); resized(); } }
+
+void Inspector::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.originalComponent != &closeButton && onFocus) onFocus();
 }
 
 void Inspector::refresh()
 {
     kit.refresh();
-    for (auto* s : pieces) s->refresh();
-    for (auto* m : melodic) m->refresh();
+    for (auto* s : pieces) if (s != nullptr) s->refresh();
+    for (auto* m : melodic) if (m != nullptr) m->refresh();
     repaint();
 }
 
@@ -936,8 +969,13 @@ void Inspector::paint (juce::Graphics& g)
 {
     g.setColour (Palette::panel);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
-    auto t = getLocalBounds().reduced (14, 0).removeFromLeft (titleW - 14);
     const auto colour = Palette::colourFor (type, piece);
+    if (focused && closeButton.isVisible())
+    {
+        g.setColour (colour.withAlpha (0.8f));
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 10.0f, 1.5f);
+    }
+    auto t = getLocalBounds().reduced (14, 0).removeFromLeft (titleW - 14);
     g.setColour (colour);
     g.fillEllipse ((float) t.getX(), t.getCentreY() - 5.0f, 10.0f, 10.0f);
     const bool enabled = type == Instrument::Drums ? (piece < 0 || proc.settings.pieces[(size_t) piece].enabled)
@@ -956,7 +994,13 @@ void Inspector::paint (juce::Graphics& g)
 
 void Inspector::resized()
 {
-    if (current != nullptr) current->setBounds (getLocalBounds().reduced (14, 8).withTrimmedLeft (titleW - 14));
+    auto r = getLocalBounds().reduced (14, 8).withTrimmedLeft (titleW - 14);
+    if (closeButton.isVisible())
+    {
+        closeButton.setBounds (getWidth() - 88, 2, 84, 20);
+        r.removeFromRight (78);
+    }
+    if (current != nullptr) current->setBounds (r);
 }
 
 // ============================================================================= TrackList
@@ -983,7 +1027,7 @@ TrackList::TrackList (RhythmAIProcessor& p) : proc (p)
         addAndMakeVisible (sw);
     };
 
-    setHelpOnly (*this, U ("Pulsa una pista para verla y editarla. El interruptor la activa o apaga al momento, sin regenerar lo demás. Suelta un audio encima para escucharla con él."));
+    setHelpOnly (*this, U ("Pulsa el nombre de una pista para verla sola. El ojo la añade a la vista junto a las demás (panel y rejilla). El interruptor la activa o apaga al momento. Suelta un audio encima para escucharla con él."));
     Row h; h.header = true; h.label = U ("PERCUSIÓN"); addRow (h);
     Row kitRow; kitRow.label = "Kit completo"; kitRow.hasSwitch = false; addRow (kitRow);
     for (int i = 0; i < DrumMap::kNumPieces; ++i)
@@ -1069,6 +1113,40 @@ int TrackList::slotFor (const Row& r) const
     return Samples::slotForInstrument (r.type);
 }
 
+bool TrackList::isTrackOn (Instrument t, int piece) const
+{
+    Row r;
+    r.type = t;
+    r.piece = t == Instrument::Drums ? piece : -1;
+    return isEnabled (r);
+}
+
+juce::Rectangle<int> TrackList::eyeBounds (int index) const
+{
+    return { getWidth() - 72, rowY (index) + (rowH - 22) / 2, 26, 22 };
+}
+
+void TrackList::paintEye (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour colour, bool on)
+{
+    if (on)
+    {
+        g.setColour (Palette::accent.withAlpha (0.2f));
+        g.fillRoundedRectangle (b, 5.0f);
+        g.setColour (Palette::accent);
+        g.drawRoundedRectangle (b.reduced (0.5f), 5.0f, 1.0f);
+    }
+    auto e = b.withSizeKeepingCentre (16.0f, 9.0f);
+    juce::Path eye;
+    eye.startNewSubPath (e.getX(), e.getCentreY());
+    eye.quadraticTo (e.getCentreX(), e.getY() - 4.0f, e.getRight(), e.getCentreY());
+    eye.quadraticTo (e.getCentreX(), e.getBottom() + 4.0f, e.getX(), e.getCentreY());
+    eye.closeSubPath();
+    const auto c = on ? Palette::accent : colour;
+    g.setColour (c);
+    g.strokePath (eye, juce::PathStrokeType (1.3f));
+    g.fillEllipse (e.getCentreX() - 2.5f, e.getCentreY() - 2.5f, 5.0f, 5.0f);
+}
+
 bool TrackList::isEnabled (const Row& r) const
 {
     if (r.type == Instrument::Drums)
@@ -1149,7 +1227,13 @@ void TrackList::paint (juce::Graphics& g)
         g.fillRoundedRectangle (10.0f, rr.getCentreY() - 8.0f, 3.0f, 16.0f, 1.5f);
         g.setColour (on ? Palette::text : Palette::dim);
         g.setFont (juce::FontOptions (13.5f, selected ? juce::Font::bold : juce::Font::plain));
-        auto textArea = b.withTrimmedLeft (22).withTrimmedRight (r.hasSwitch ? 44 : 8);
+        auto textArea = b.withTrimmedLeft (22).withTrimmedRight (74);
+        // Ojo: solo en las pistas activas.
+        if (on)
+        {
+            const bool eyeOn = isEyeOn != nullptr && isEyeOn (r.type, r.piece);
+            paintEye (g, eyeBounds (i).toFloat(), eyeOn ? Palette::accent : Palette::dim, eyeOn);
+        }
         // Audio propio cargado: etiqueta pequeña con su nombre.
         if (const int slot = r.type == Instrument::Drums && r.piece < 0 ? Samples::slotForInstrument (Instrument::Drums) : slotFor (r); slot >= 0)
             if (proc.getSoundSource (slot) != RhythmAIProcessor::SoundInternal)
@@ -1184,6 +1268,12 @@ void TrackList::mouseDown (const juce::MouseEvent& e)
     const int i = rowAt (e.y);
     if (i < 0) return;
     auto& r = rows[(size_t) i];
+    if (eyeBounds (i).expanded (2).contains (e.getPosition()))
+    {
+        if (isEnabled (r) && onEye) onEye (r.type, r.piece);
+        repaint();
+        return;
+    }
     setSelected (r.type, r.piece);
     if (onSelect) onSelect (r.type, r.piece);
 }
@@ -1275,8 +1365,108 @@ void VariationCards::mouseDown (const juce::MouseEvent& e)
         {
             proc.select (i);
             repaint();
+            if (onPick) onPick();
             return;
         }
+}
+
+// ----------------------------------------------------------------------------- Panel de variaciones
+
+VariationsPanel::VariationsPanel (RhythmAIProcessor& p) : proc (p)
+{
+    viewport.setViewedComponent (&cards, false);
+    viewport.setScrollBarsShown (false, true);
+    viewport.setScrollBarThickness (6);
+    addAndMakeVisible (viewport);
+    pinned = ! proc.getUserFlag ("variacionesSinFijar");
+    open = pinned;
+    pinButton.setClickingTogglesState (true);
+    pinButton.setToggleState (pinned, juce::dontSendNotification);
+    pinButton.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    pinButton.setColour (juce::TextButton::buttonOnColourId, Palette::accent.withAlpha (0.18f));
+    pinButton.setColour (juce::TextButton::textColourOnId, Palette::accent);
+    pinButton.setColour (juce::TextButton::textColourOffId, Palette::dim);
+    setHelp (pinButton, U ("Fijar las variaciones abajo"),
+             U ("Fijadas: siempre a la vista. Sin fijar: se pliegan en esta barra y dejan más sitio a la rejilla; un clic en la barra las abre y se cierran al elegir una."));
+    pinButton.onClick = [this]
+    {
+        pinned = pinButton.getToggleState();
+        proc.setUserFlag ("variacionesSinFijar", ! pinned);
+        setOpen (pinned);
+    };
+    addAndMakeVisible (pinButton);
+    cards.onPick = [this] { if (! pinned) setOpen (false); };
+    setHelpOnly (cards, U ("Pulsa una tarjeta para escuchar y editar esa variación. Las barras enseñan dónde caen las notas."));
+    setHelpOnly (*this, U ("Variaciones: pulsa la barra para abrirlas o plegarlas. Con la chincheta quedan fijas."));
+    refresh();
+}
+
+int VariationsPanel::idealHeight() const { return open ? barH + cardsH + 8 : barH; }
+
+void VariationsPanel::setOpen (bool o)
+{
+    if (o == open) { refresh(); return; }
+    open = o;
+    viewport.setVisible (open);
+    refresh();
+    if (onLayoutChange) onLayoutChange();
+}
+
+void VariationsPanel::refresh()
+{
+    pinButton.setButtonText (pinned ? U ("Fijada abajo") : U ("Fijar"));
+    viewport.setVisible (open);
+    const int w = viewport.getMaximumVisibleWidth();
+    const int ideal = cards.idealWidth (w);
+    cards.setSize (ideal, cardsH - (ideal > w ? 8 : 0));
+    cards.repaint();
+    repaint();
+}
+
+void VariationsPanel::paint (juce::Graphics& g)
+{
+    g.setColour (Palette::panel);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+    auto bar = getLocalBounds().removeFromTop (barH).reduced (12, 0).withTrimmedRight (pinButton.getWidth() + 8);
+    // Triángulo: abierto o plegado.
+    juce::Path tri;
+    const float cx = (float) bar.getX() + 5.0f, cy = (float) bar.getCentreY();
+    if (open) tri.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.5f);
+    else tri.addTriangle (cx - 2.5f, cy - 4.5f, cx - 2.5f, cy + 4.5f, cx + 3.5f, cy);
+    g.setColour (Palette::dim);
+    g.fillPath (tri);
+    bar.removeFromLeft (16);
+    g.setColour (Palette::text);
+    g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
+    g.drawText (U ("Variaciones"), bar.removeFromLeft (92), juce::Justification::centredLeft);
+    g.setColour (Palette::dim);
+    g.setFont (juce::FontOptions (12.0f));
+    juce::String hint;
+    auto& vars = proc.getVariations();
+    const int sel = proc.getSelectedIndex();
+    if (vars.empty()) hint = U ("todavía no hay: pulsa Generar");
+    else if (! open && juce::isPositiveAndBelow (sel, (int) vars.size()))
+        hint = juce::String (sel + 1) + ". " + vars[(size_t) sel].name + U ("  ·  clic para ver las ") + juce::String ((int) vars.size());
+    else hint = U ("clic en una tarjeta para elegirla");
+    g.drawText (hint, bar, juce::Justification::centredLeft, true);
+
+    // Chincheta junto al botón.
+    auto pin = juce::Rectangle<float> ((float) pinButton.getX() - 16.0f, (float) pinButton.getY() + 3.0f, 12.0f, 14.0f);
+    g.setColour (pinned ? Palette::accent : Palette::dim);
+    g.fillEllipse (pin.getX() + 2.0f, pin.getY(), 8.0f, 8.0f);
+    g.drawLine (pin.getCentreX(), pin.getY() + 7.0f, pin.getCentreX(), pin.getBottom(), 1.5f);
+}
+
+void VariationsPanel::resized()
+{
+    pinButton.setBounds (getWidth() - 112, 4, 104, barH - 8);
+    viewport.setBounds (getLocalBounds().withTrimmedTop (barH).reduced (10, 0).withTrimmedBottom (8));
+    refresh();
+}
+
+void VariationsPanel::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.y < barH && ! pinned) setOpen (! open);
 }
 
 // ============================================================================= TrackView
@@ -1320,7 +1510,11 @@ TrackView::TrackView (RhythmAIProcessor& p) : proc (p)
         addChildComponent (sb);
     }
     allButton.setClickingTogglesState (true);
-    allButton.onClick = [this] { setAllMode (allButton.getToggleState()); };
+    allButton.onClick = [this]
+    {
+        if (onAllChanged) onAllChanged (allButton.getToggleState());
+        else setAllMode (allButton.getToggleState());
+    };
     zoomOut.onClick = [this] { zoomBy (0.8, 1.0, gridArea().getCentre()); };
     zoomIn.onClick = [this] { zoomBy (1.25, 1.0, gridArea().getCentre()); };
     fitButton.onClick = [this] { fit(); };
@@ -1339,6 +1533,32 @@ void TrackView::setInstrument (Instrument t, int piece)
     allButton.setToggleState (false, juce::dontSendNotification);
     resized();
     repaint();
+}
+
+void TrackView::setToolsVisible (bool v)
+{
+    toolsVisible = v;
+    for (auto* b : { &allButton, &zoomOut, &zoomIn, &fitButton }) b->setVisible (v);
+    repaint();
+}
+
+void TrackView::setFocused (bool f) { if (f != focused) { focused = f; repaint(); } }
+
+void TrackView::setHorizontal (double zx, double sx)
+{
+    auto& z = zoom();
+    if (std::abs (z.x - zx) < 1.0e-9 && std::abs (z.scrollX - sx) < 0.5) return;
+    z.x = zx;
+    z.scrollX = sx;
+    resized();
+    clampScroll();
+    syncScrollBars();
+    repaint();
+}
+
+void TrackView::notifyHorizontal()
+{
+    if (onHorizontal) onHorizontal (zoom().x, zoom().scrollX);
 }
 
 void TrackView::setAllMode (bool on)
@@ -1436,6 +1656,7 @@ void TrackView::scrollBarMoved (juce::ScrollBar* sb, double start)
     if (sb == &hbar) zoom().scrollX = start; else zoom().scrollY = start;
     clampScroll();
     repaint();
+    if (sb == &hbar) notifyHorizontal();
 }
 
 void TrackView::zoomBy (double fx, double fy, juce::Point<int> anchor)
@@ -1454,6 +1675,7 @@ void TrackView::zoomBy (double fx, double fy, juce::Point<int> anchor)
     clampScroll();
     syncScrollBars();
     repaint();
+    if (std::abs (fx - 1.0) > 1.0e-9) notifyHorizontal();
 }
 
 void TrackView::fit()
@@ -1461,6 +1683,7 @@ void TrackView::fit()
     zoom() = Zoom();
     resized();
     repaint();
+    notifyHorizontal();
 }
 
 int TrackView::rowAt (int y, int nrows) const
@@ -1473,7 +1696,7 @@ void TrackView::paintRuler (juce::Graphics& g, const Geo& geo, int cols)
 {
     auto ruler = juce::Rectangle<int> (geo.area.getX(), 0, geo.area.getWidth(), rulerH);
     juce::Graphics::ScopedSaveState save (g);
-    g.reduceClipRegion (ruler.withRight (allButton.getX() - 4));
+    g.reduceClipRegion (toolsVisible ? ruler.withRight (allButton.getX() - 4) : ruler);
     g.setFont (juce::FontOptions (11.0f));
     const double barW = geo.colW * kStepsPerBar;
     for (int c = 0; c < cols; c += kStepsPerBeat)
@@ -1610,6 +1833,26 @@ void TrackView::paintAll (juce::Graphics& g, const Variation& v)
     }
 }
 
+void TrackView::paintOverChildren (juce::Graphics& g)
+{
+    // Nombre de la pista arriba a la izquierda (encima de los nombres de fila) y borde si es la activa.
+    if (allMode) return;
+    const auto colour = Palette::colourFor (type, pieceIndex);
+    const juce::String name = type == Instrument::Drums ? (pieceIndex >= 0 ? DrumMap::all()[(size_t) pieceIndex].label : U ("Percusión"))
+                                                        : infoFor (type).label;
+    auto t = juce::Rectangle<int> (6, 0, labelWidth - 6, rulerH);
+    g.setColour (colour);
+    g.fillEllipse (8.0f, (float) t.getCentreY() - 4.0f, 8.0f, 8.0f);
+    g.setColour (Palette::text);
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    g.drawText (name, t.withTrimmedLeft (14), juce::Justification::centredLeft, true);
+    if (focused)
+    {
+        g.setColour (colour.withAlpha (0.8f));
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 10.0f, 1.5f);
+    }
+}
+
 void TrackView::paint (juce::Graphics& g)
 {
     g.setColour (Palette::panel);
@@ -1631,9 +1874,10 @@ void TrackView::paint (juce::Graphics& g)
         g.drawText (U ("Esta pista no está en la variación. Actívala a la izquierda y pulsa Generar."), getLocalBounds(), juce::Justification::centred);
         return;
     }
+    auto rowList = rows (*v, *t);
+    ensureReadableRows (rowList, *t);
     syncScrollBars();
 
-    auto rowList = rows (*v, *t);
     const int cols = v->totalSteps();
     const auto geo = geometry (cols, (int) rowList.size());
     const auto& area = geo.area;
@@ -1710,6 +1954,35 @@ void TrackView::paint (juce::Graphics& g)
     paintRuler (g, geo, cols);
 }
 
+void TrackView::ensureReadableRows (const std::vector<int>& rowList, const Track& t)
+{
+    // Con varias rejillas apiladas cada una es baja: las filas del piano roll no bajan de 7 px
+    // y, al agrandarlas, la vista se centra en las notas.
+    if (type == Instrument::Drums || rowList.empty()) return;
+    const auto area = gridArea();
+    if (area.getHeight() <= 0) return;
+    constexpr double minRow = 7.0;
+    auto& z = zoom();
+    const double needed = minRow * (double) rowList.size() / area.getHeight();
+    if (z.y + 1.0e-6 >= needed) return;
+    z.y = juce::jmin (8.0, needed);
+    resized();
+    const auto after = gridArea();
+    const double rowH = after.getHeight() * z.y / (double) rowList.size();
+    int lo = (int) rowList.size(), hi = -1;
+    for (auto& n : t.notes)
+    {
+        const auto it = std::find (rowList.begin(), rowList.end(), n.pitch);
+        if (it == rowList.end()) continue;
+        const int r = (int) std::distance (rowList.begin(), it);
+        lo = juce::jmin (lo, r);
+        hi = juce::jmax (hi, r);
+    }
+    const double centre = hi >= 0 ? (lo + hi + 1) / 2.0 : rowList.size() / 2.0;
+    z.scrollY = centre * rowH - after.getHeight() / 2.0;
+    clampScroll();
+}
+
 double TrackView::fineStepAt (int x) const
 {
     auto g = geometry (currentCols(), currentRows());
@@ -1768,6 +2041,7 @@ void TrackView::mouseDown (const juce::MouseEvent& e)
     drag = Drag::none;
     moved = false;
     newNoteStep = -1;
+    if (onFocus) onFocus();
     auto* v = proc.getSelected();
     if (v == nullptr) return;
 
@@ -1930,13 +2204,15 @@ void TrackView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
     clampScroll();
     syncScrollBars();
     repaint();
+    notifyHorizontal();
 }
 
 // ============================================================================= DragToDawArea
 
 void DragToDawArea::paint (juce::Graphics& g)
 {
-    auto colour = Palette::colourFor (view.getInstrument(), view.getPiece());
+    const auto [cType, cPiece] = current();
+    auto colour = Palette::colourFor (cType, cPiece);
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     const bool empty = proc.getSelected() == nullptr;
     if (empty) colour = Palette::dim;
@@ -1950,14 +2226,15 @@ void DragToDawArea::paint (juce::Graphics& g)
     g.setColour (colour);
     g.fillPath (dashed);
     g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-    const juce::String what = proc.dragLabel (view.getInstrument(), view.getPiece());
+    const juce::String what = proc.dragLabel (cType, cPiece);
     g.drawText ("Arrastra " + what + " a FL", getLocalBounds(), juce::Justification::centred);
 }
 
 void DragToDawArea::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragging || e.getDistanceFromDragStart() < 6) return;
-    auto file = proc.exportTrackToTemp (view.getInstrument(), view.getPiece());
+    const auto track = current();
+    auto file = proc.exportTrackToTemp (track.first, track.second);
     if (! file.existsAsFile()) return;
 
     dragging = true;
@@ -2030,16 +2307,22 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     trackViewport.setScrollBarsShown (true, false);
     addAndMakeVisible (trackViewport);
     trackList.onSelect = [this] (Instrument t, int piece) { selectTrack (t, piece); };
-    view.onOpenTrack = [this] (Instrument t, int piece) { selectTrack (t, piece); };
-    trackList.onChange = [this] { inspector.refresh(); dragArea.repaint(); };
+    trackList.onEye = [this] (Instrument t, int piece) { toggleEye (t, piece); };
+    trackList.isEyeOn = [this] (Instrument t, int piece) { return eyeIndex (t, piece) >= 0; };
+    trackList.onChange = [this] { pruneEyes(); refreshPanels(); dragArea.repaint(); };
     trackList.onLayoutChange = [this] { if (getWidth() > 0) resized(); };
-    inspector.onChange = [this] { trackList.repaint(); };
-    addAndMakeVisible (inspector);
-
-    cardsViewport.setViewedComponent (&cards, false);
-    cardsViewport.setScrollBarsShown (false, true);
-    cardsViewport.setScrollBarThickness (6);
-    addAndMakeVisible (cardsViewport);
+    for (auto* vp : { &panelViewport, &viewViewport })
+    {
+        vp->setScrollBarsShown (true, false);
+        vp->setScrollBarThickness (8);
+        addAndMakeVisible (vp);
+    }
+    panelViewport.setViewedComponent (&panelHolder, false);
+    viewViewport.setViewedComponent (&viewHolder, false);
+    variations.onLayoutChange = [this] { if (getWidth() > 0) resized(); };
+    addAndMakeVisible (variations);
+    eyes.push_back ({ Instrument::Drums, -1 });
+    rebuildStacks();
 
     // Al elegir un género se proponen su tempo y su escala típicos (se pueden cambiar).
     styleBox.onChange = [this]
@@ -2052,7 +2335,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         proc.settings.style = styleBox.getText();
         const int on = applyGenreTracks (proc.settings);
         trackList.refresh();
-        inspector.refresh();
+        pruneEyes();
+        refreshPanels();
         proc.statusText = g.name + ": " + juce::String (on) + U (" pistas del género activas; las que no usa se ocultan.");
         if (RhythmOptions::isGabber (g.name)) proc.statusText << U (" El kick hace de bajo.");
         status.setText (proc.statusText, juce::dontSendNotification);
@@ -2062,7 +2346,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
              &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &descL, &styleBox, &barsBox, &rootBox,
              &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
              &settingsButton, &saveAllButton, &playButton, &soloButton, &densityL, &swingL,
-             &view, &dragArea, &newButton })
+             &dragArea, &newButton })
         addAndMakeVisible (c);
 
     generateButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
@@ -2120,8 +2404,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     soloButton.setTooltip ("Escuchar solo la pista elegida.");
     soloButton.onClick = [this]
     {
-        proc.soloInstrument = soloButton.getToggleState() ? (int) view.getInstrument() : -1;
-        proc.soloPiece = view.getPiece();
+        proc.soloInstrument = soloButton.getToggleState() ? (int) focusedTrack().first : -1;
+        proc.soloPiece = focusedTrack().second;
     };
 
     // Ajustes en vivo: cambian la variación elegida al momento, sin regenerar.
@@ -2140,8 +2424,9 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         b->onClick = [this, i]
         {
             if (! densityButtons[i]->getToggleState()) return;
-            if (view.getPiece() >= 0) proc.setLivePieceDensity (view.getPiece(), i - 2);
-            else proc.setLiveDensity (view.getInstrument(), i - 2);
+            const auto ftr = focusedTrack();
+            if (ftr.second >= 0) proc.setLivePieceDensity (ftr.second, i - 2);
+            else proc.setLiveDensity (ftr.first, i - 2);
         };
         addAndMakeVisible (b);
     }
@@ -2172,8 +2457,6 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (swingLiveBox, U ("Cambia el swing al momento, sin regenerar. Ej.: 16 % para un shuffle suave."));
     for (auto* b : densityButtons)
         setHelpOnly (*b, U ("Quita o añade notas a la pista elegida al momento, sin regenerar. Original = como se generó."));
-    setHelpOnly (cards, U ("Pulsa una tarjeta para escuchar y editar esa variación. Las barras enseñan dónde caen las notas."));
-    setHelpOnly (view, U ("Clic = poner o quitar nota. Arrastra una nota para moverla o su borde para alargarla. Alt + rueda = más o menos fuerte. Ctrl + rueda = zoom; rueda = desplazar."));
     setHelpOnly (dragArea, U ("Arrástralo a un canal del Channel Rack de FL: las notas se abren en su piano roll."));
 
     helpBar.setColour (juce::Label::textColourId, Palette::dim);
@@ -2231,10 +2514,10 @@ void RhythmAIEditor::showGuide()
 {
     proc.setUserFlag ("guiaVista", true);
     std::vector<GuideOverlay::Step> steps;
-    auto cardsArea = cardsViewport.getBounds().getUnion (inspector.getBounds());
+    auto cardsArea = variations.getBounds().getUnion (panelViewport.getBounds());
     steps.push_back ({ globalsArea, U ("Elige y genera"), U ("Elige género, tempo, tono y acordes (o descríbelo con tus palabras) y pulsa Generar.") });
-    steps.push_back ({ sidebarArea.withTrimmedLeft (10).withTrimmedRight (10), U ("Tus pistas"), U ("Activa con el interruptor las pistas que quieras. Pulsa una para ver sus opciones.") });
-    steps.push_back ({ cardsArea.getUnion (view.getBounds()), U ("Escoge y edita"), U ("Elige la variación que más te guste y retoca notas: clic, arrastrar o Alt + rueda. Ctrl + rueda hace zoom.") });
+    steps.push_back ({ sidebarArea.withTrimmedLeft (10).withTrimmedRight (10), U ("Tus pistas"), U ("Activa con el interruptor las pistas que quieras. Pulsa una para verla sola; con el ojo ves varias a la vez, una debajo de otra.") });
+    steps.push_back ({ cardsArea.getUnion (viewViewport.getBounds()), U ("Escoge y edita"), U ("Elige la variación que más te guste y retoca notas: clic, arrastrar o Alt + rueda. Ctrl + rueda hace zoom.") });
     steps.push_back ({ playButton.getBounds().getUnion (dragArea.getBounds()).expanded (0, 4), U ("Escucha y arrastra"), U ("Pulsa Escuchar (o espacio) y arrastra el bloque de la derecha a un canal de FL.") });
     // MSVC: el SafePointer se crea fuera de las lambdas (dentro, "this" sería la lambda).
     juce::Component::SafePointer<RhythmAIEditor> safe (this);
@@ -2370,46 +2653,205 @@ void RhythmAIEditor::loadGlobals()
     chordsEditor.setText (s.chordsText, false);
     countBox.setText (juce::String (s.variations), juce::dontSendNotification);
     trackList.refresh();
-    inspector.refresh();
+    pruneEyes();
+    refreshPanels();
+}
+
+static int trackOrder (Instrument t, int piece)
+{
+    // El mismo orden que la lista de la izquierda: percusión, melódicos y FX.
+    if (t == Instrument::Drums && piece >= 0 && Palette::isRiserPiece (piece)) return 1000 + piece;
+    if (t == Instrument::Drums) return piece + 1;
+    return 100 + (int) t;
+}
+
+int RhythmAIEditor::eyeIndex (Instrument t, int piece) const
+{
+    if (t != Instrument::Drums) piece = -1;
+    for (int i = 0; i < (int) eyes.size(); ++i)
+        if (eyes[(size_t) i].type == t && eyes[(size_t) i].piece == piece) return i;
+    return -1;
+}
+
+std::pair<Instrument, int> RhythmAIEditor::focusedTrack() const
+{
+    if (eyes.empty()) return { Instrument::Drums, -1 };
+    auto& e = eyes[(size_t) juce::jlimit (0, (int) eyes.size() - 1, focus)];
+    return { e.type, e.piece };
+}
+
+void RhythmAIEditor::rebuildStacks()
+{
+    while (views.size() > (int) eyes.size()) views.removeLast();
+    while (panels.size() > (int) eyes.size()) panels.removeLast();
+    while (views.size() < (int) eyes.size())
+    {
+        auto* v = views.add (new TrackView (proc));
+        v->onOpenTrack = [this] (Instrument t, int piece) { selectTrack (t, piece); };
+        v->onFocus = [this, v] { setFocus (views.indexOf (v)); };
+        v->onAllChanged = [this, v] (bool on)
+        {
+            if (on)
+            {
+                // Todas: una sola rejilla con todo el arreglo.
+                const auto f = focusedTrack();
+                eyes.assign (1, Shown { f.first, f.second });
+                rebuildStacks();
+                views[0]->setAllMode (true);
+                setFocus (0);
+            }
+            else v->setAllMode (false);
+        };
+        v->onHorizontal = [this, v] (double zx, double sx)
+        {
+            for (auto* other : views)
+                if (other != v) other->setHorizontal (zx, sx);
+        };
+        setHelpOnly (*v, U ("Clic = poner o quitar nota. Arrastra una nota para moverla o su borde para alargarla. Alt + rueda = más o menos fuerte. Ctrl + rueda = zoom; rueda = desplazar. Clic en una rejilla = pista activa."));
+        viewHolder.addAndMakeVisible (v);
+
+        auto* p = panels.add (new Inspector (proc));
+        p->onChange = [this] { trackList.repaint(); };
+        p->onFocus = [this, p] { setFocus (panels.indexOf (p)); };
+        p->onClose = [this, p]
+        {
+            const int i = panels.indexOf (p);
+            if (i >= 0 && i < (int) eyes.size())
+            {
+                const auto e = eyes[(size_t) i];
+                // Se cierra después: el botón que llama pertenece a este panel.
+                juce::Component::SafePointer<RhythmAIEditor> safe (this);
+                juce::MessageManager::callAsync ([safe, e] { if (safe != nullptr) safe->toggleEye (e.type, e.piece); });
+            }
+        };
+        panelHolder.addAndMakeVisible (p);
+    }
+    for (int i = 0; i < (int) eyes.size(); ++i)
+    {
+        auto& e = eyes[(size_t) i];
+        auto* v = views[i];
+        if (v->isAllMode() || v->getInstrument() != e.type || v->getPiece() != e.piece) v->setInstrument (e.type, e.piece);
+        v->setToolsVisible (i == 0);
+        auto* p = panels[i];
+        if (p->getType() != e.type || p->getPiece() != e.piece) p->show (e.type, e.piece);
+        p->setClosable (eyes.size() > 1);
+    }
+    focus = juce::jlimit (0, juce::jmax (0, (int) eyes.size() - 1), focus);
+    if (getWidth() > 0) resized();
+    trackList.repaint();
+}
+
+void RhythmAIEditor::setFocus (int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) eyes.size())) return;
+    focus = index;
+    const bool several = eyes.size() > 1;
+    for (int i = 0; i < views.size(); ++i)
+    {
+        views[i]->setFocused (several && i == focus);
+        panels[i]->setFocused (i == focus);
+    }
+    // Que se vean su panel y su rejilla si hay que desplazar.
+    auto reveal = [] (juce::Viewport& vp, juce::Rectangle<int> b)
+    {
+        int y = vp.getViewPositionY();
+        const int h = vp.getViewHeight();
+        if (b.getY() < y) y = b.getY();
+        else if (b.getBottom() > y + h) y = b.getBottom() - h;
+        vp.setViewPosition (0, juce::jmax (0, y));
+    };
+    reveal (panelViewport, panels[focus]->getBounds());
+    reveal (viewViewport, views[focus]->getBounds());
+    const auto f = focusedTrack();
+    trackList.setSelected (f.first, f.second);
+    proc.viewedInstrument = (int) f.first;
+    proc.viewedPiece = f.second;
+    if (soloButton.getToggleState()) { proc.soloInstrument = (int) f.first; proc.soloPiece = f.second; }
+    refreshLiveButtons();
+    dragArea.repaint();
 }
 
 void RhythmAIEditor::selectTrack (Instrument t, int piece)
 {
     if (t != Instrument::Drums) piece = -1;
-    view.setInstrument (t, piece);
-    trackList.setSelected (t, piece);
-    inspector.show (t, piece);
-    proc.viewedInstrument = (int) t;
-    proc.viewedPiece = piece;
-    if (soloButton.getToggleState()) { proc.soloInstrument = (int) t; proc.soloPiece = piece; }
-    refreshLiveButtons();
-    dragArea.repaint();
+    eyes.assign (1, Shown { t, piece });
+    rebuildStacks();
+    views[0]->setAllMode (false);
+    setFocus (0);
+}
+
+void RhythmAIEditor::toggleEye (Instrument t, int piece)
+{
+    if (t != Instrument::Drums) piece = -1;
+    if (const int i = eyeIndex (t, piece); i >= 0)
+    {
+        if (eyes.size() <= 1) return;        // siempre queda una a la vista
+        const auto f = focusedTrack();
+        eyes.erase (eyes.begin() + i);
+        rebuildStacks();
+        const int keep = eyeIndex (f.first, f.second);
+        setFocus (keep >= 0 ? keep : juce::jmin (i, (int) eyes.size() - 1));
+        return;
+    }
+    if (! views.isEmpty() && views[0]->isAllMode()) views[0]->setAllMode (false);
+    const int order = trackOrder (t, piece);
+    auto at = eyes.begin();
+    while (at != eyes.end() && trackOrder (at->type, at->piece) < order) ++at;
+    const int index = (int) std::distance (eyes.begin(), at);
+    eyes.insert (at, Shown { t, piece });
+    rebuildStacks();
+    // Mismo zoom en el tiempo que las demás para que todo cuadre.
+    if (views.size() > 1) views[index == 0 ? 1 : 0]->notifyHorizontal();
+    setFocus (index);
+}
+
+void RhythmAIEditor::pruneEyes()
+{
+    if (eyes.size() <= 1) return;
+    const auto f = focusedTrack();
+    std::vector<Shown> kept;
+    for (auto& e : eyes)
+        if (trackList.isTrackOn (e.type, e.piece)) kept.push_back (e);
+    if (kept.empty()) kept.push_back (eyes[(size_t) juce::jlimit (0, (int) eyes.size() - 1, focus)]);
+    if (kept.size() == eyes.size()) return;
+    eyes = kept;
+    rebuildStacks();
+    const int keep = eyeIndex (f.first, f.second);
+    setFocus (keep >= 0 ? keep : 0);
+}
+
+void RhythmAIEditor::refreshPanels()
+{
+    for (auto* p : panels) p->refresh();
 }
 
 void RhythmAIEditor::refresh()
 {
     status.setText (proc.statusText, juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
-    cards.setSize (cards.idealWidth (cardsViewport.getMaximumVisibleWidth()), cards.getHeight());
-    cards.repaint();
+    variations.refresh();
     trackList.refresh();
-    proc.viewedInstrument = (int) view.getInstrument();
-    proc.viewedPiece = view.getPiece();
+    proc.viewedInstrument = (int) focusedTrack().first;
+    proc.viewedPiece = focusedTrack().second;
     refreshLiveButtons();
-    view.repaint();
+    for (auto* v : views) v->repaint();
     dragArea.repaint();
 }
 
 void RhythmAIEditor::refreshLiveButtons()
 {
-    densityL.setText (view.getPiece() >= 0 ? U ("Densidad ") + DrumMap::all()[(size_t) view.getPiece()].label : juce::String ("Densidad"), juce::dontSendNotification);
+    const auto ftr = focusedTrack();
+    const Instrument ft = ftr.first;
+    const int fp = ftr.second;
+    const juce::String trackName = ft == Instrument::Drums ? (fp >= 0 ? DrumMap::all()[(size_t) fp].label : U ("kit")) : infoFor (ft).label;
+    densityL.setText (eyes.size() > 1 || fp >= 0 ? U ("Densidad ") + trackName : juce::String ("Densidad"), juce::dontSendNotification);
     undoButton.setEnabled (proc.canUndo());
     const bool has = proc.getSelected() != nullptr;
-    const int d = (view.getPiece() >= 0 ? proc.getLivePieceDensity (view.getPiece()) : proc.getLiveDensity (view.getInstrument())) + 2;
+    const int d = (fp >= 0 ? proc.getLivePieceDensity (fp) : proc.getLiveDensity (ft)) + 2;
     for (int i = 0; i < densityButtons.size(); ++i)
     {
         densityButtons[i]->setToggleState (i == d, juce::dontSendNotification);
-        densityButtons[i]->setEnabled (has && ! Palette::isRiserPiece (view.getPiece()));
+        densityButtons[i]->setEnabled (has && ! Palette::isRiserPiece (fp));
     }
     swingLiveBox.setSelectedItemIndex (proc.getLiveSwing() + 1, juce::dontSendNotification);
     swingLiveBox.setEnabled (has);
@@ -2421,17 +2863,24 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
     {
         seenSettingsVersion = v;   // Claude (o Nuevo) cambió los ajustes: se muestran
         loadGlobals();
-        inspector.show (view.getInstrument(), view.getPiece());
+        pruneEyes();
+        refreshPanels();
     }
     soloButton.setToggleState (proc.soloInstrument.load() >= 0, juce::dontSendNotification);
     if (const int v = proc.viewRequestVersion.load(); v != seenViewRequest)
     {
         seenViewRequest = v;       // Claude pidió ver una pista o todas
         const auto r = proc.viewRequest;
-        if (r.all) view.setAllMode (true);
+        if (r.all)
+        {
+            const auto f = focusedTrack();
+            eyes.assign (1, Shown { f.first, f.second });
+            rebuildStacks();
+            views[0]->setAllMode (true);
+            setFocus (0);
+        }
         else if (r.instrument >= 0)
         {
-            view.setAllMode (false);
             selectTrack (static_cast<Instrument> (r.instrument), r.piece);
         }
     }
@@ -2451,7 +2900,7 @@ void RhythmAIEditor::timerCallback()
         playButton.setToggleState (proc.internalPlay.load(), juce::dontSendNotification);
         playButton.setButtonText (proc.internalPlay.load() ? "Parar" : "Escuchar");
     }
-    view.repaint();
+    for (auto* v : views) v->repaint();
 }
 
 void RhythmAIEditor::showSettings()
@@ -2599,7 +3048,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.27 · 8 dic 2026\n"
+    return U ("v1.0.30 · 8 dic 2026\n"
+              "• Ojo junto a cada pista activa: enciéndelo para ver varias pistas a la vez. Cada una añade su panel de opciones (apilados) y su rejilla (una debajo de otra, con el mismo zoom en el tiempo).\n"
+              "• Pulsar el nombre de una pista la deja sola, como antes. \"× ocultar\" en un panel apaga su ojo.\n"
+              "• La pista activa (resaltada) es la que usan la densidad y el swing en vivo, Solo y Arrastrar a FL. Un clic en su panel o en su rejilla la cambia.\n"
+              "• Las variaciones pasan debajo de la rejilla. Con la chincheta quedan fijas; sin fijar se pliegan en una barra fina que se abre con un clic y se cierra al elegir una.\n\n"
+              "v1.0.27 · 8 dic 2026\n"
               "• Familia Hardcore en el desplegable de género (ahora agrupado por familias): Hardcore (170), Gabber 90s (180), Hardstyle (150), Uptempo hardcore (200) y Newstyle de la Masía (180).\n"
               "• Hardstyle: bajo Reverse bass (corchea y semicorchea entre kicks, en la raíz de cada acorde) y kick afinado. Uptempo: kicks extra a contratiempo y bajo a contratiempo.\n"
               "• Newstyle: el synth hace de Pito (muy agudo, cromático, con el galope de la makina y una caída al final de cada compás). También como Rol \"Pito (newstyle)\" en cualquier género.\n"
@@ -2941,14 +3395,10 @@ void RhythmAIEditor::resized()
         trackList.setSize (sb.getWidth() - (scroll ? trackViewport.getScrollBarThickness() : 0), trackList.idealHeight());
     }
 
-    // Derecha: variaciones, pista elegida, rejilla y transporte.
+    // Derecha: paneles de las pistas a la vista, barra en vivo, rejillas, variaciones y transporte.
     auto main = r.reduced (16, 0).withTrimmedBottom (4);
-    auto cardRow = main.removeFromTop (76);
-    cardsViewport.setBounds (cardRow);
-    cards.setSize (cards.idealWidth (cardRow.getWidth()), cardRow.getHeight() - (cards.idealWidth (cardRow.getWidth()) > cardRow.getWidth() ? 8 : 0));
-    main.removeFromTop (10);
-    inspector.setBounds (main.removeFromTop (62));
-    main.removeFromTop (10);
+    const int n = juce::jmax (1, (int) eyes.size());
+    constexpr int panelH = 62, panelGap = 6, minViewH = 110;
 
     auto footer = main.removeFromBottom (48);
     main.removeFromBottom (10);
@@ -2958,12 +3408,27 @@ void RhythmAIEditor::resized()
     footer.removeFromLeft (14);
     dragArea.setBounds (footer.removeFromRight (juce::jmin (260, juce::jmax (160, footer.getWidth()))));
 
+    variations.setBounds (main.removeFromBottom (variations.idealHeight()));
+    main.removeFromBottom (10);
+
+    // Paneles apilados: si no caben, se desplazan (máximo un tercio del alto).
+    {
+        const int full = n * panelH + (n - 1) * panelGap;
+        const int shown = juce::jmin (full, juce::jmax (panelH, main.getHeight() / 3));
+        auto area = main.removeFromTop (shown);
+        panelViewport.setBounds (area);
+        const int w = area.getWidth() - (full > shown ? panelViewport.getScrollBarThickness() + 4 : 0);
+        panelHolder.setSize (w, full);
+        for (int i = 0; i < panels.size(); ++i) panels[i]->setBounds (0, i * (panelH + panelGap), w, panelH);
+    }
+    main.removeFromTop (10);
+
     auto tools = main.removeFromTop (32);
     soloButton.setBounds (tools.removeFromRight (60).reduced (0, 2));
     tools.removeFromRight (6);
     undoButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (12);
-    densityL.setBounds (tools.removeFromLeft (96));
+    densityL.setBounds (tools.removeFromLeft (124));
     tools.removeFromLeft (8);
     densityArea = tools.removeFromLeft (juce::jmin (5 * 76 + 6, tools.getWidth() - 200));
     {
@@ -2976,7 +3441,21 @@ void RhythmAIEditor::resized()
     tools.removeFromLeft (8);
     swingLiveBox.setBounds (tools.removeFromLeft (juce::jmin (130, tools.getWidth())).reduced (0, 2));
     main.removeFromTop (8);
-    view.setBounds (main);
+
+    // Rejillas: una por pista a la vista, repartidas en el alto; si no caben, se desplazan.
+    {
+        constexpr int gap = 6;
+        viewViewport.setBounds (main);
+        int each = (main.getHeight() - (n - 1) * gap) / n;
+        int w = main.getWidth();
+        if (each < minViewH && n > 1)
+        {
+            each = minViewH;
+            w -= viewViewport.getScrollBarThickness() + 4;
+        }
+        viewHolder.setSize (w, n * each + (n - 1) * gap);
+        for (int i = 0; i < views.size(); ++i) views[i]->setBounds (0, i * (each + gap), w, each);
+    }    repaint();   // el fondo de la barra de densidad se mueve con los paneles
 }
 
 // ----------------------------------------------------------------------------- Tu melodía

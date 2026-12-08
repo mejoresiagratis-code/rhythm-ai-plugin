@@ -226,25 +226,34 @@ private:
     SampleButton sound;
 };
 
-// Barra de la pista elegida: solo sus opciones (como el panel de pista de Scaler o InstaComposer).
+// Panel de opciones de una pista (como el panel de pista de Scaler o InstaComposer).
+// Con el ojo se pueden apilar varios: cada uno con "× ocultar" y resaltado si es la pista activa.
 class Inspector : public juce::Component
 {
 public:
     explicit Inspector (RhythmAIProcessor&);
     void show (Instrument, int piece);
+    Instrument getType() const { return type; }
+    int getPiece() const { return piece; }
     void refresh();
+    void setFocused (bool);
+    void setClosable (bool);
     void paint (juce::Graphics&) override;
     void resized() override;
-    std::function<void()> onChange;
+    void mouseDown (const juce::MouseEvent&) override;
+    std::function<void()> onChange, onClose, onFocus;
 
 private:
+    juce::Component* stripFor (Instrument, int piece);   // se crean al abrirlas por primera vez
     RhythmAIProcessor& proc;
     Instrument type = Instrument::Drums;
     int piece = -1;
+    bool focused = false;
     KitStrip kit { proc };
     juce::OwnedArray<PieceStrip> pieces;
     juce::OwnedArray<InstrumentStrip> melodic;
     juce::Component* current = nullptr;
+    juce::TextButton closeButton;
     static constexpr int titleW = 150;
 };
 
@@ -261,8 +270,11 @@ public:
     void setSelected (Instrument, int piece);
     int idealHeight() const;
     std::function<void (Instrument, int)> onSelect;
+    std::function<void (Instrument, int)> onEye;          // ojo: añadir o quitar la pista de la vista
+    std::function<bool (Instrument, int)> isEyeOn;
     std::function<void()> onChange;
     std::function<void()> onLayoutChange;      // cambia la altura (pistas que se ocultan o se muestran)
+    bool isTrackOn (Instrument, int piece) const;
 
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void fileDragMove (const juce::StringArray&, int, int y) override { hoverRow = rowAt (y); repaint(); }
@@ -273,6 +285,8 @@ private:
     struct Row { bool header = false; juce::String label; Instrument type = Instrument::Drums; int piece = -1; bool hasSwitch = true; };
     int rowAt (int y) const;
     int rowY (int index) const;
+    juce::Rectangle<int> eyeBounds (int index) const;
+    static void paintEye (juce::Graphics&, juce::Rectangle<float>, juce::Colour, bool on);
     int slotFor (const Row&) const;
     bool isEnabled (const Row&) const;
     bool usedByGenre (const Row&) const;
@@ -297,11 +311,36 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     int idealWidth (int visibleWidth) const;
+    std::function<void()> onPick;
     static constexpr int cardW = 168, gap = 8;
 
 private:
     juce::Rectangle<int> cardBounds (int index) const;
     RhythmAIProcessor& proc;
+};
+
+// Variaciones debajo de la rejilla. Con la chincheta quedan fijas (siempre a la vista);
+// sin fijar se pliegan en una barra fina que se abre con un clic y se cierra al elegir una.
+class VariationsPanel : public juce::Component
+{
+public:
+    explicit VariationsPanel (RhythmAIProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void refresh();
+    int idealHeight() const;
+    bool isPinned() const { return pinned; }
+    std::function<void()> onLayoutChange;
+    static constexpr int barH = 28, cardsH = 76;
+
+private:
+    void setOpen (bool);
+    RhythmAIProcessor& proc;
+    VariationCards cards { proc };
+    juce::Viewport viewport;
+    juce::TextButton pinButton;
+    bool pinned = true, open = true;
 };
 
 // Vista de la pista elegida: rejilla de batería o mini piano roll, con zoom y desplazamiento como el piano roll de FL.
@@ -316,8 +355,21 @@ public:
     bool isAllMode() const { return allMode; }
     void setAllMode (bool);
     std::function<void (Instrument, int)> onOpenTrack;   // clic en una pista en la vista Todas
+    std::function<void()> onFocus;                       // clic en esta rejilla: pasa a ser la pista activa
+    std::function<void (bool)> onAllChanged;             // botón Todas
+    std::function<void (double, double)> onHorizontal;   // zoom o desplazamiento en el tiempo (se copia a las demás)
+    void setHorizontal (double zoomX, double scrollX);
+    void setToolsVisible (bool);                         // zoom y Todas solo en la primera rejilla
+    void setFocused (bool);
+    void notifyHorizontal();                             // avisa de su zoom en el tiempo
+
+private:
+    void ensureReadableRows (const std::vector<int>& rowList, const Track&);
+
+public:
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;   // mover, alargar o estirar una nota
@@ -352,6 +404,7 @@ private:
     Zoom& zoom();
     const Zoom& zoom() const;
     int zoomKey() const { return allMode ? 999 : (int) type * 100 + pieceIndex + 1; }
+    bool focused = false, toolsVisible = true;
 
     Drag drag = Drag::none;
     bool moved = false;
@@ -379,7 +432,8 @@ private:
 class DragToDawArea : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    DragToDawArea (RhythmAIProcessor& p, TrackView& v) : proc (p), view (v)
+    using Current = std::function<std::pair<Instrument, int>()>;
+    DragToDawArea (RhythmAIProcessor& p, Current c) : proc (p), current (std::move (c))
     {
         setMouseCursor (juce::MouseCursor::DraggingHandCursor);
         setTooltip ("Arrastra este bloque a un canal del Channel Rack de FL Studio: las notas se abren en su piano roll.");
@@ -390,7 +444,7 @@ public:
 
 private:
     RhythmAIProcessor& proc;
-    TrackView& view;
+    Current current;
     bool dragging = false;
 };
 
@@ -490,7 +544,23 @@ private:
     RhythmAIProcessor& proc;
     juce::SharedResourcePointer<ModernLook> look;
 
-    void selectTrack (Instrument, int piece);
+    // Pistas a la vista (ojo): un panel y una rejilla por cada una, en el orden de la lista.
+    struct Shown { Instrument type; int piece; };
+    std::vector<Shown> eyes;
+    int focus = 0;                                   // la pista activa (barra de densidad, Solo y Arrastrar)
+    juce::OwnedArray<Inspector> panels;
+    juce::OwnedArray<TrackView> views;
+    juce::Component panelHolder, viewHolder;
+    juce::Viewport panelViewport, viewViewport;
+    void selectTrack (Instrument, int piece);        // clic en el nombre: solo esa pista
+    void toggleEye (Instrument, int piece);
+    void rebuildStacks();
+    void setFocus (int index);
+    void pruneEyes();                                // las pistas apagadas pierden el ojo
+    void refreshPanels();
+    TrackView& view() { return *views[juce::jlimit (0, views.size() - 1, focus)]; }
+    std::pair<Instrument, int> focusedTrack() const;
+    int eyeIndex (Instrument, int piece) const;
     juce::Label status, versionLabel;
     juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL, descL;
     juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
@@ -505,11 +575,8 @@ private:
     juce::ComboBox swingLiveBox;
     TrackList trackList { proc };
     juce::Viewport trackViewport;
-    Inspector inspector { proc };
-    VariationCards cards { proc };
-    juce::Viewport cardsViewport;
-    TrackView view { proc };
-    DragToDawArea dragArea { proc, view };
+    VariationsPanel variations { proc };
+    DragToDawArea dragArea { proc, [this] { return focusedTrack(); } };
     std::unique_ptr<juce::TooltipWindow> tooltips;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> globalsArea, densityArea, sidebarArea;

@@ -580,6 +580,53 @@ std::vector<NoteEvent> notesFromPosteriorgram (Posteriorgram pg, const PitchOpti
     return result;
 }
 
+std::vector<NoteEvent> joinHeldNotes (std::vector<NoteEvent> notes, const Posteriorgram& pg, float frameThreshold)
+{
+    const int T = pg.frames;
+    if (notes.size() < 2 || T <= 2 || pg.note.size() < (size_t) T * kNotes) return notes;
+    // Marco de un tiempo (las notas salen de frameToTime, así que se busca el marco exacto).
+    auto frameOf = [T] (double t)
+    {
+        int f = juce::jlimit (0, T - 1, (int) std::floor (t * kFps));
+        while (f > 0 && frameToTime (f) > t + 1.0e-6) --f;
+        while (f + 1 < T && frameToTime (f + 1) <= t + 1.0e-6) ++f;
+        return f;
+    };
+    std::sort (notes.begin(), notes.end(), [] (const NoteEvent& a, const NoteEvent& b)
+               { return a.pitch != b.pitch ? a.pitch < b.pitch : a.start < b.start; });
+    const double touch = 1.5 / kFps;   // pegadas: sin hueco (o de un marco)
+    std::vector<NoteEvent> out;
+    out.reserve (notes.size());
+    for (auto& n : notes)
+    {
+        if (! out.empty())
+        {
+            auto& prev = out.back();
+            if (prev.pitch == n.pitch && n.start - prev.end < touch && n.start >= prev.start)
+            {
+                const int f = n.pitch - kMidiOffset;
+                const int cut = frameOf (n.start);
+                // Lo que suena justo antes del corte (sin contar el ataque de la nota anterior).
+                const int from = std::max (frameOf (prev.start) + 3, cut - 8);
+                float lowest = 1.0f;
+                if (juce::isPositiveAndBelow (f, kNotes))
+                    for (int t = from; t <= cut && t < T; ++t) lowest = std::min (lowest, pg.note[(size_t) t * kNotes + (size_t) f]);
+                if (lowest >= frameThreshold)
+                {
+                    const double a = prev.end - prev.start, b = n.end - n.start;
+                    prev.amplitude = (float) ((prev.amplitude * a + n.amplitude * b) / std::max (a + b, 1.0e-9));
+                    prev.end = std::max (prev.end, n.end);
+                    continue;
+                }
+            }
+        }
+        out.push_back (n);
+    }
+    std::sort (out.begin(), out.end(), [] (const NoteEvent& a, const NoteEvent& b)
+               { return a.start != b.start ? a.start < b.start : a.pitch < b.pitch; });
+    return out;
+}
+
 // ============================================================================
 // ONNX Runtime: se carga solo al convertir (si falta, el resto del plugin sigue igual)
 // ============================================================================
@@ -751,7 +798,8 @@ bool convert (const juce::File& file, bool drums, double preferredBpm, Conversio
     const auto audio = resample (mono, rate, kModelRate);
     Posteriorgram pg;
     if (! runBasicPitch (audio, pg, error, [&] (double p) { return ! progress || progress (0.2 + 0.75 * p); })) return false;
-    out.notes = notesFromPosteriorgram (std::move (pg), PitchOptions());
+    const PitchOptions options;
+    out.notes = joinHeldNotes (notesFromPosteriorgram (pg, options), pg, options.frameThreshold);
     if (progress) progress (1.0);
     if (out.notes.empty()) { error = U ("no se encontraron notas"); return false; }
     return true;

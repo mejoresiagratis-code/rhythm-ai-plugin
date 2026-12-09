@@ -111,11 +111,16 @@ El plugin detecta la tonalidad y un acorde por compás (o usa la tónica y escal
 Cada variación se escucha, se edita, admite los ajustes en vivo y se arrastra a FL pista a pista como las demás. Tu melodía se guarda con el proyecto.
 
 ### Audio a MIDI (botón "Desde audio..." en Tu melodía)
-Pasa a MIDI el audio de **un instrumento** o de **una batería**, sin internet y gratis. Pulsa "Desde audio..." en Tu melodía o arrastra el audio (wav, aiff, flac, ogg, mp3 y, en Windows, también m4a, aac y wma) a la ventana, fuera de una pista (soltarlo en una pista lo usa como su sample). Te pregunta qué es:
+Pasa a MIDI el audio de **un instrumento** o de **una batería**, sin internet y gratis. Pulsa "Desde audio..." en Tu melodía o arrastra el audio (wav, aiff, flac, ogg, mp3 y, en Windows, también m4a, aac y wma) a la ventana, fuera de una pista (soltarlo en una pista lo usa como su sample). Se abre una ventana con tres preguntas: qué es (lead, bajo, acordes, pad, pluck, synth o batería), con qué alinear el tiempo 1 y si se añade a lo que tienes o se empieza de cero.
 - **Instrumento** (lead, screech, bajo, pad, acordes): usa [Basic Pitch](https://github.com/spotify/basic-pitch) de Spotify (Apache 2.0) con ONNX Runtime (MIT), que el instalador pone junto al plugin. Las notas entran en Tu melodía y salen sus variaciones.
 - **Batería**: detecta cada golpe y lo clasifica (kick si los graves suben con fuerza justo después del golpe, como el barrido de un kick hardcore; hats si mandan los agudos; snare/clap el resto). Crea la variación con la parte más llena y los bucles de 1, 2 y 4 compases que más se repiten.
 
-Saca el tempo y el primer tiempo solo (prefiere el tempo más cercano al del plugin si duda entre doble y mitad). Si pasas varios stems de la misma canción, con la misma duración, todos usan la rejilla del primero. Dentro del plugin caben 32 compases (los que más notas tienen); los .mid completos quedan en `Documentos/Rhythm AI/Audio a MIDI/<nombre>/`.
+Saca el tempo y el primer tiempo solo. Si duda entre doble y mitad, mira si hay golpes fuertes también entre tiempo y tiempo (un kick a negras de hardcore a 163 no se queda en 81,6); si no, prefiere el tempo más cercano al del plugin. Dentro del plugin caben 32 compases (los que más notas tienen); los .mid completos quedan en `Documentos/Rhythm AI/Audio a MIDI/<nombre>/`.
+
+- **Alinear (tiempo 1)**: un audio solo de melodía no dice dónde cae el tiempo 1. Elige "Igual que" el último audio con golpes (la batería que pasaste antes) o "Con otro archivo" (el tema completo o su batería). El plugin busca dónde empieza este audio dentro del otro aunque no duren lo mismo (correlación de la subida de energía en 24 bandas, medio blanqueada) y usa su tempo y su tiempo 1: el MIDI cae en su sitio del tema. Si no se parecen lo bastante, lo dice y busca el tiempo 1 solo.
+- **Añadir o empezar de cero**: empezar de cero deja el plugin como nuevo (avisa de que se pierden ajustes, variaciones, samples y sonidos) y puede guardar antes un preset con lo de ahora ("Antes de <audio> <hora>").
+- **Ajustes detectados**: tempo, tonalidad, acordes (los 4 primeros compases), compases y, en la pista elegida, octava, densidad, una voz o varias (Mono), tresillos, contratiempo y figura. De cero, también el género con el tempo más cercano (±10 BPM). La batería enciende kick, snare y hat con su densidad. Todo se puede cambiar después en el panel de la pista.
+- **Mover audio** (en Tu melodía): -1/8, -1/16, +1/16 y +1/8 mueven lo último que pasaste, por si el tiempo 1 cae corrido. Rehacen las variaciones y los .mid guardados.
 
 ### Emoción, variar estilo y descripción
 

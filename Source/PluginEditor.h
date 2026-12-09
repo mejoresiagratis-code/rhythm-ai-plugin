@@ -94,9 +94,35 @@ private:
     std::vector<Instrument> asTypes;
     juce::Label title, summary, asL, buildL, keyL, help;
     juce::TextButton loadButton, recordButton, createButton, audioButton;
+    juce::Label nudgeL;
+    juce::TextButton nudgeButtons[4];   // −1/8, −1/16, +1/16, +1/8: mueve lo último pasado desde audio
     juce::ComboBox asBox, buildBox, keyBox;
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int, int) override;
+};
+
+// Ventana "Pasar a MIDI": qué instrumento es, con qué alinearlo (tiempo 1), añadir o empezar de cero
+// (avisando de lo que se pierde y ofreciendo guardar un preset antes).
+class AudioImportPanel : public juce::Component
+{
+public:
+    AudioImportPanel (RhythmAIProcessor&, const juce::File&, std::function<void (const RhythmAIProcessor::AudioImport&)> onConvert);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void update();
+    void close();
+    RhythmAIProcessor& proc;
+    juce::File file;
+    std::function<void (const RhythmAIProcessor::AudioImport&)> onConvert;
+    std::vector<Instrument> types;
+    juce::File reference;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Label title, asL, alignL, modeL, alignInfo, warning, help;
+    juce::ComboBox asBox, alignBox, modeBox;
+    juce::ToggleButton saveToggle { U ("Guardar lo de ahora como preset antes") };
+    juce::TextButton convertButton { U ("Pasar a MIDI") }, cancelButton { "Cancelar" };
 };
 
 // Pestaña "Claude" de Ajustes: conexión MCP integrada en el plugin, con tres comprobaciones reales
@@ -641,7 +667,7 @@ private:
     void showMelodyPanel();
     void loadMelody();
     void chooseAudioForMidi();
-    void askAudioKind (const juce::File&);   // ¿instrumento o batería? → proc.convertAudio
+    void askAudioKind (const juce::File&);   // ventana AudioImportPanel → proc.convertAudio
     bool fileHover = false;
     int seenSettingsVersion = 0;
     int seenViewRequest = 0;

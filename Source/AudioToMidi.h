@@ -63,6 +63,14 @@ namespace AudioToMidi
 
     constexpr double kModelRate = 22050.0;
 
+    // ---- Alinear dos audios (stems de un tema, aunque duren distinto) ------
+    // Huella: subida de energía en 24 bandas, 50 veces por segundo.
+    struct Fingerprint { std::vector<std::vector<float>> bands; double fps = 50.0; bool empty() const { return bands.empty(); } };
+    Fingerprint fingerprint (const std::vector<float>& mono, double sampleRate);
+    // Segundos que hay que sumar a un tiempo de "other" para llevarlo al de "ref" (other empieza en ref + offset).
+    // quality: pico frente al segundo mejor (1 = sin parecido claro; los stems de un mismo tema dan 1,9 o más).
+    double alignOffset (const Fingerprint& ref, const Fingerprint& other, double& quality);
+
     // ---- Todo junto --------------------------------------------------------
     struct Conversion
     {
@@ -72,7 +80,12 @@ namespace AudioToMidi
         Grid grid;
         std::vector<NoteEvent> notes;   // melodía, en segundos
         std::vector<DrumHit> hits;      // batería, en segundos
+        Fingerprint print;              // para alinear con otros audios
+        double nudgeBeats = 0.0;        // "Mover": desplazamiento a mano, en negras
     };
+    // Usa el tempo y el primer tiempo de una referencia (tema completo o batería): las negras quedan contadas
+    // desde el primer tiempo de la referencia, así el MIDI cae en su sitio del tema.
+    void alignTo (Conversion&, const Grid& referenceGrid, double offsetSeconds);
     // Lee el audio, saca el tempo y lo pasa a notas o golpes. Para la batería no hace falta ONNX Runtime.
     bool convert (const juce::File&, bool drums, double preferredBpm, Conversion&, juce::String& error,
                   std::function<bool (double)> progress = {});

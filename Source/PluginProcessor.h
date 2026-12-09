@@ -128,7 +128,24 @@ public:
 
     // --- Audio a MIDI: un instrumento (Basic Pitch) va a Tu melodía; la batería, a la lista de variaciones ---
     // Corre en segundo plano. Guarda además los .mid completos en Documentos/Rhythm AI/Audio a MIDI/<nombre>.
-    void convertAudio (const juce::File&, bool drums);
+    // Opciones de la ventana "Desde audio".
+    struct AudioImport
+    {
+        Instrument as = Instrument::Lead;   // Drums = batería (detector de golpes); el resto, Basic Pitch
+        int align = 0;                      // 0 = busca el tiempo 1 solo, 1 = con el último audio con golpes, 2 = con un archivo
+        juce::File referenceFile;           // align == 2: el tema completo o su batería
+        bool fresh = false;                 // empezar de cero (si no, se añade a lo que hay)
+        bool saveFirst = false;             // guardar un preset antes de cambiar nada
+        bool drums() const { return as == Instrument::Drums; }
+    };
+    void convertAudio (const juce::File&, const AudioImport&);
+    void convertAudio (const juce::File& f, bool drums) { AudioImport o; o.as = drums ? Instrument::Drums : melodyOptions.as; convertAudio (f, o); }
+    bool hasAudioReference() const { return ! audioReference.print.empty(); }
+    juce::String audioReferenceName() const { return audioReference.name; }
+    // Mover lo último que se pasó desde audio (en negras: 0.25 = una semicorchea). Rehace la melodía o la batería.
+    bool canNudgeAudio() const { return lastConversion != nullptr && ! isConvertingAudio(); }
+    void nudgeAudio (double beats);
+    double audioNudge() const { return lastConversion != nullptr ? lastConversion->nudgeBeats : 0.0; }
     void cancelAudioConversion() { if (audioJob != nullptr) audioJob->cancel = true; }
     bool isConvertingAudio() const { return audioJob != nullptr && audioJob->running.load(); }
     double audioConversionProgress() const { return audioJob != nullptr ? audioJob->progress.load() : 0.0; }
@@ -242,9 +259,13 @@ private:
     std::shared_ptr<std::atomic<bool>> aliveFlag = std::make_shared<std::atomic<bool>> (true);
     struct AudioJob { std::atomic<bool> running { true }, cancel { false }; std::atomic<double> progress { 0.0 }; };
     std::shared_ptr<AudioJob> audioJob;
-    AudioToMidi::Grid lastAudioGrid;      // stems de la misma canción (misma duración) comparten la rejilla
-    double lastAudioSeconds = 0.0;
-    void applyAudioConversion (AudioToMidi::Conversion);
+    // Último audio con golpes (o el archivo elegido para alinear): los demás audios se cuadran con él.
+    struct AudioReference { AudioToMidi::Fingerprint print; AudioToMidi::Grid grid; juce::String name; };
+    AudioReference audioReference;
+    std::unique_ptr<AudioToMidi::Conversion> lastConversion;   // para "Mover"
+    AudioImport lastImport;
+    void applyAudioConversion (AudioToMidi::Conversion, const AudioImport&, bool fromNudge, const juce::String& alignNote);
+    juce::String detectAudioSettings (const std::vector<AudioToMidi::BeatNote>&, const AudioImport&, int bars, double bpm);
     mutable juce::String cachedClaudePath;
     mutable juce::uint32 cachedClaudeTime = 0;
 

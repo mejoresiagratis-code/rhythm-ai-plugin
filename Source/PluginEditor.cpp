@@ -3439,7 +3439,13 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.47 · 8 dic 2026 · Rediseño\n"
+    return U ("Desde audio · 9 dic 2026\n"
+              "• Al pasar un audio a MIDI se abre una ventana: qué instrumento es (lead, bajo, acordes, pad, pluck, synth o batería), con qué se alinea el tiempo 1 y si se añade a lo que tienes o se empieza de cero.\n"
+              "• Alinear: con el último audio con golpes o con otro archivo (el tema completo o su batería). Busca dónde empieza este audio dentro del otro aunque no duren lo mismo, y usa su tempo y su tiempo 1: el MIDI cae en su sitio del tema.\n"
+              "• Empezar de cero avisa de lo que se pierde y puede guardar antes un preset con lo de ahora.\n"
+              "• Ajustes sacados del audio: tempo, tono, acordes, compases y, en su pista, octava, densidad, una voz o varias, tresillos, contratiempo y figura. De cero, también el género más cercano por el tempo. La batería enciende kick, snare y hat con su densidad.\n"
+              "• Tu melodía: botones Mover audio -1/8, -1/16, +1/16 y +1/8 por si el tiempo 1 cae corrido. Rehacen las variaciones y los .mid guardados.\n\n"
+              "v1.0.47 · 8 dic 2026 · Rediseño\n"
               "• Parte de la canción (al lado de Emoción): Intro, Build-up, Drop, Break, Groove, Outro o Tema entero. Decide qué pistas suenan, la energía y los redobles; nunca enciende pistas que no elegiste y respeta lo fijado y lo que eliges a mano. Sustituye al selector de Energía.\n"
               "• Tema entero: intro, build-up, drop, break, build-up, drop y outro seguidos, con la misma tonalidad, acordes y emoción, en un solo .mid por pista (24, 48 o 96 compases según Compases).\n"
               "• Compases: ahora también 16 y 32. Los acordes automáticos mantienen el mismo ritmo que en 8.\n"
@@ -4010,11 +4016,22 @@ MelodyPanel::MelodyPanel (RhythmAIProcessor& p, Actions a) : proc (p), actions (
     keyBox.addItemList ({ "La que detecte", U ("La de arriba (Tono/Escala)") }, 1);
     keyBox.onChange = [this] { proc.melodyOptions.useDetectedKey = keyBox.getSelectedItemIndex() != 1; refresh(); };
 
+    styleLabel (nudgeL, U ("Mover audio"));
+    const char* nudgeText[] = { "-1/8", "-1/16", "+1/16", "+1/8" };
+    const double nudgeBeats[] = { -0.5, -0.25, 0.25, 0.5 };
+    for (int i = 0; i < 4; ++i)
+    {
+        nudgeButtons[i].setButtonText (nudgeText[i]);
+        nudgeButtons[i].setTooltip (U ("Mueve las notas del último audio pasado a MIDI (por si el tiempo 1 cae corrido). Rehace las variaciones y los .mid guardados."));
+        const double amount = nudgeBeats[i];
+        nudgeButtons[i].onClick = [this, amount] { proc.nudgeAudio (amount); refresh(); };
+        addAndMakeVisible (nudgeButtons[i]);
+    }
     for (auto* c : std::initializer_list<juce::Component*> { &title, &summary, &asL, &buildL, &keyL, &help, &loadButton, &recordButton,
-                                                             &createButton, &asBox, &buildBox, &keyBox, &audioButton })
+                                                             &createButton, &asBox, &buildBox, &keyBox, &audioButton, &nudgeL })
         addAndMakeVisible (c);
     refresh();
-    setSize (600, 300);
+    setSize (600, 330);
     startTimerHz (5);
 }
 
@@ -4033,6 +4050,11 @@ void MelodyPanel::refresh()
                                     : U ("Desde audio..."));
     audioButton.setColour (juce::TextButton::buttonColourId, busy ? juce::Colour (0xffd03030) : Palette::cell);
     if (busy) summary.setText (proc.statusText, juce::dontSendNotification);
+    const bool canNudge = proc.canNudgeAudio();
+    for (auto& b : nudgeButtons) b.setEnabled (canNudge);
+    const double moved = proc.audioNudge();
+    nudgeL.setText (std::abs (moved) > 1.0e-6 ? U ("Mover audio (") + (moved > 0 ? "+" : "") + juce::String (juce::roundToInt (moved * 4.0)) + "/16)"
+                                              : U ("Mover audio"), juce::dontSendNotification);
 }
 
 bool MelodyPanel::isInterestedInFileDrag (const juce::StringArray& files)
@@ -4063,7 +4085,13 @@ void MelodyPanel::resized()
     recordButton.setBounds (buttons.removeFromLeft (150));
     buttons.removeFromLeft (8);
     audioButton.setBounds (buttons.removeFromLeft (130));
-    r.removeFromTop (10);
+    r.removeFromTop (6);
+    {
+        auto line = r.removeFromTop (24);
+        nudgeL.setBounds (line.removeFromLeft (90));
+        for (auto& b : nudgeButtons) { b.setBounds (line.removeFromLeft (58)); line.removeFromLeft (4); }
+    }
+    r.removeFromTop (8);
     auto row = [&] (juce::Label& l, juce::ComboBox& b)
     {
         auto line = r.removeFromTop (26);
@@ -4316,18 +4344,182 @@ void RhythmAIEditor::askAudioKind (const juce::File& file)
         refresh();
         return;
     }
-    juce::PopupMenu m;
-    m.addSectionHeader (U ("Pasar a MIDI: ") + file.getFileName());
-    m.addItem (1, U ("Es un instrumento (lead, screech, bajo, pad, acordes...) → Tu melodía"));
-    m.addItem (2, U ("Es batería (kick, snare, hats) → variaciones de batería"));
-    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
-        [safe = juce::Component::SafePointer<RhythmAIEditor> (this), file] (int r)
+    juce::Component::SafePointer<RhythmAIEditor> safe (this);
+    auto onConvert = [safe, file] (const RhythmAIProcessor::AudioImport& options)
+    {
+        if (safe == nullptr) return;
+        safe->readGlobals();
+        safe->proc.convertAudio (file, options);
+        safe->refresh();
+    };
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new AudioImportPanel (proc, file, std::move (onConvert)));
+    o.content->setSize (520, 360);
+    o.dialogTitle = U ("Pasar audio a MIDI");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = false;
+    o.escapeKeyTriggersCloseButton = true;
+    o.launchAsync();
+}
+
+// ----------------------------------------------------------------------------- Ventana "Pasar audio a MIDI"
+
+AudioImportPanel::AudioImportPanel (RhythmAIProcessor& p, const juce::File& f,
+                                    std::function<void (const RhythmAIProcessor::AudioImport&)> convert)
+    : proc (p), file (f), onConvert (std::move (convert))
+{
+    title.setText (file.getFileName(), juce::dontSendNotification);
+    title.setFont (juce::FontOptions (16.0f, juce::Font::bold));
+    title.setColour (juce::Label::textColourId, Palette::text);
+    styleLabel (asL, U ("Qué es"));
+    styleLabel (alignL, U ("Tiempo 1"));
+    styleLabel (modeL, U ("Qué hago"));
+
+    // Melódicos primero (van a Tu melodía) y la batería al final.
+    for (auto& info : allInstruments())
+        if (info.type != Instrument::Drums) { types.push_back (info.type); asBox.addItem (info.label, (int) types.size()); }
+    types.push_back (Instrument::Drums);
+    asBox.addItem (U ("Batería (kick, snare, hats)"), (int) types.size());
+    const int remembered = (int) proc.getUserNumber ("audioComo", (double) (int) proc.melodyOptions.as);
+    const auto it = std::find (types.begin(), types.end(), (Instrument) juce::jlimit (0, kNumInstruments - 1, remembered));
+    asBox.setSelectedItemIndex (it == types.end() ? 0 : (int) (it - types.begin()), juce::dontSendNotification);
+    asBox.setTooltip (U ("En qué pista va: lead, bajo, acordes... o batería (saca kicks, snares y hats)."));
+    asBox.onChange = [this] { update(); };
+
+    alignBox.addItem (U ("Que lo busque el plugin"), 1);
+    alignBox.addItem (proc.hasAudioReference() ? U ("Igual que ") + proc.audioReferenceName() : U ("Igual que el último audio con golpes (aún no hay)"), 2);
+    alignBox.setItemEnabled (2, proc.hasAudioReference());
+    alignBox.addItem (U ("Con otro archivo: el tema completo o su batería..."), 3);
+    alignBox.setSelectedId (proc.hasAudioReference() ? 2 : 1, juce::dontSendNotification);
+    alignBox.setTooltip (U ("Un audio solo de melodía no dice dónde está el tiempo 1. Si lo alineas con la batería o con el tema completo, "
+                            "el MIDI cae en su sitio aunque los audios no duren lo mismo."));
+    alignBox.onChange = [this]
+    {
+        if (alignBox.getSelectedId() == 3)
         {
-            if (safe == nullptr || r == 0) return;
-            safe->readGlobals();
-            safe->proc.convertAudio (file, r == 2);
-            safe->refresh();
-        });
+            chooser = std::make_unique<juce::FileChooser> (U ("Elige el tema completo o su batería"), file.getParentDirectory(),
+                                                           "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.m4a;*.aac;*.wma;*.mp4");
+            juce::Component::SafePointer<AudioImportPanel> safe (this);
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                [safe] (const juce::FileChooser& fc)
+                {
+                    if (safe == nullptr) return;
+                    const auto r = fc.getResult();
+                    if (r.existsAsFile()) safe->reference = r;
+                    else if (! safe->reference.existsAsFile())
+                        safe->alignBox.setSelectedId (safe->proc.hasAudioReference() ? 2 : 1, juce::dontSendNotification);
+                    safe->update();
+                });
+        }
+        update();
+    };
+
+    modeBox.addItem (U ("Añadir a lo que tengo"), 1);
+    modeBox.addItem (U ("Empezar de cero con este audio"), 2);
+    modeBox.setSelectedId (proc.getUserFlag ("audioDeCero") ? 2 : 1, juce::dontSendNotification);
+    modeBox.setTooltip (U ("Empezar de cero deja el plugin como nuevo y pone el tempo, el tono, los acordes y los ajustes de la pista que salgan del audio."));
+    modeBox.onChange = [this]
+    {
+        saveToggle.setToggleState (modeBox.getSelectedId() == 2, juce::dontSendNotification);
+        update();
+    };
+    saveToggle.setToggleState (modeBox.getSelectedId() == 2, juce::dontSendNotification);
+    saveToggle.setTooltip (U ("Guarda un preset con los ajustes y las variaciones de ahora (botón Presets) antes de cambiar nada."));
+
+    alignInfo.setColour (juce::Label::textColourId, Palette::dim);
+    alignInfo.setFont (juce::FontOptions (12.0f));
+    warning.setColour (juce::Label::textColourId, juce::Colour (0xffe0a040));
+    warning.setFont (juce::FontOptions (12.0f));
+    warning.setJustificationType (juce::Justification::topLeft);
+    for (auto* l : { &alignInfo, &warning, &help }) l->setMinimumHorizontalScale (1.0f);   // en dos líneas, sin estrechar
+    help.setColour (juce::Label::textColourId, Palette::dim);
+    help.setFont (juce::FontOptions (12.0f));
+    help.setJustificationType (juce::Justification::topLeft);
+    help.setText (U ("Saco el tempo, el tono, los acordes, la octava, la densidad y la figura, y los pongo en los ajustes de la pista. "
+                     "Si después las notas caen corridas, usa Mover (±1/16 o ±1/8) en Tu melodía."),
+                  juce::dontSendNotification);
+
+    convertButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
+    convertButton.onClick = [this]
+    {
+        RhythmAIProcessor::AudioImport o;
+        const int i = asBox.getSelectedItemIndex();
+        o.as = juce::isPositiveAndBelow (i, (int) types.size()) ? types[(size_t) i] : Instrument::Lead;
+        o.align = alignBox.getSelectedId() - 1;
+        o.referenceFile = reference;
+        if (o.align == 2 && ! reference.existsAsFile()) o.align = 0;
+        o.fresh = modeBox.getSelectedId() == 2;
+        o.saveFirst = saveToggle.getToggleState();
+        proc.setUserNumber ("audioComo", (double) (int) o.as);
+        proc.setUserFlag ("audioDeCero", o.fresh);
+        auto callback = onConvert;
+        close();   // borra este panel: no usar miembros después
+        if (callback) callback (o);
+    };
+    cancelButton.onClick = [this] { close(); };
+
+    for (auto* c : std::initializer_list<juce::Component*> { &title, &asL, &alignL, &modeL, &asBox, &alignBox, &modeBox, &alignInfo,
+                                                             &warning, &saveToggle, &help, &convertButton, &cancelButton })
+        addAndMakeVisible (c);
+    update();
+}
+
+void AudioImportPanel::update()
+{
+    const bool drums = asBox.getSelectedItemIndex() == (int) types.size() - 1;
+    juce::String info;
+    switch (alignBox.getSelectedId())
+    {
+        case 2: info = U ("Usa el tempo y el tiempo 1 de ") + proc.audioReferenceName() + U (" y busca dónde empieza este audio dentro de él."); break;
+        case 3: info = reference.existsAsFile() ? U ("Alineado con ") + reference.getFileName() + U (": su tempo, su tiempo 1 y dónde empieza este audio dentro de él.")
+                                                : U ("Elige el archivo..."); break;
+        default: info = drums ? U ("La batería marca el tiempo 1 sola y queda como referencia para los audios siguientes.")
+                              : U ("Con solo melodía el tiempo 1 puede caer corrido: mejor alinéalo con la batería o el tema."); break;
+    }
+    alignInfo.setText (info, juce::dontSendNotification);
+    const bool fresh = modeBox.getSelectedId() == 2;
+    warning.setColour (juce::Label::textColourId, fresh ? juce::Colour (0xffe0a040) : Palette::dim);
+    warning.setText (fresh ? U ("Se perderán los ajustes, las variaciones, los samples y los sonidos de ahora.")
+                             + (saveToggle.getToggleState() ? U (" Antes se guardan en un preset.") : U (" Marca Guardar si los quieres."))
+                           : U ("Se añade a lo que tienes: cambian el tempo, el tono, los acordes y los ajustes de esta pista; las variaciones se sustituyen."),
+                     juce::dontSendNotification);
+    saveToggle.onClick = [this] { update(); };
+}
+
+void AudioImportPanel::close()
+{
+    if (auto* dw = findParentComponentOfClass<juce::DialogWindow>()) dw->exitModalState (0);
+}
+
+void AudioImportPanel::paint (juce::Graphics& g) { g.fillAll (Palette::bg); }
+
+void AudioImportPanel::resized()
+{
+    auto r = getLocalBounds().reduced (16);
+    title.setBounds (r.removeFromTop (26));
+    r.removeFromTop (8);
+    auto row = [&] (juce::Label& l, juce::ComboBox& b)
+    {
+        auto line = r.removeFromTop (28);
+        l.setBounds (line.removeFromLeft (80));
+        b.setBounds (line);
+        r.removeFromTop (6);
+    };
+    row (asL, asBox);
+    row (alignL, alignBox);
+    alignInfo.setBounds (r.removeFromTop (34).withTrimmedLeft (80));
+    r.removeFromTop (4);
+    row (modeL, modeBox);
+    warning.setBounds (r.removeFromTop (34).withTrimmedLeft (80));
+    saveToggle.setBounds (r.removeFromTop (26).withTrimmedLeft (76));
+    r.removeFromTop (6);
+    auto buttons = r.removeFromBottom (30);
+    cancelButton.setBounds (buttons.removeFromRight (110));
+    buttons.removeFromRight (8);
+    convertButton.setBounds (buttons.removeFromRight (140));
+    help.setBounds (r);
 }
 
 bool RhythmAIEditor::isInterestedInFileDrag (const juce::StringArray& files)

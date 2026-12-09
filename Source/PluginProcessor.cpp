@@ -769,54 +769,95 @@ juce::File RhythmAIProcessor::audioToMidiFolder()
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Rhythm AI").getChildFile ("Audio a MIDI");
 }
 
-void RhythmAIProcessor::convertAudio (const juce::File& file, bool drums)
+void RhythmAIProcessor::convertAudio (const juce::File& file, const AudioImport& options)
 {
     if (isConvertingAudio()) return;
     auto job = std::make_shared<AudioJob>();
     audioJob = job;
+    const bool drums = options.drums();
     statusText = (drums ? U ("Pasando la batería de ") : U ("Pasando a MIDI ")) + file.getFileName() + U ("...");
     sendChangeMessage();
     const double preferred = settings.bpm;
     auto alive = aliveFlag;
-    std::thread ([this, alive, job, file, drums, preferred]
+    const AudioReference reference = options.align == 1 ? audioReference : AudioReference();
+    std::thread ([this, alive, job, file, options, preferred, reference]
     {
+        const bool isDrums = options.drums();
         AudioToMidi::Conversion c;
+        AudioReference ref = reference;
         juce::String error;
-        const bool ok = AudioToMidi::convert (file, drums, preferred, c, error, [job] (double p)
+        bool ok = true;
+        const bool fromFile = options.align == 2 && options.referenceFile.existsAsFile() && options.referenceFile != file;
+        const double share = fromFile ? 0.3 : 0.0;   // parte de la barra para leer la referencia
+        if (fromFile)
         {
-            job->progress = p;
-            return ! job->cancel.load();
-        });
-        juce::MessageManager::callAsync ([this, alive, job, ok, error, c = std::move (c), name = file.getFileName()] () mutable
+            AudioToMidi::Conversion r;
+            ok = AudioToMidi::convert (options.referenceFile, true, preferred, r, error, [job] (double p)
+            {
+                job->progress = p * 0.3;
+                return ! job->cancel.load();
+            });
+            if (ok) { ref.print = std::move (r.print); ref.grid = r.grid; ref.name = options.referenceFile.getFileName(); }
+            else error = options.referenceFile.getFileName() + ": " + error;
+        }
+        if (ok)
+            ok = AudioToMidi::convert (file, isDrums, ref.grid.bpm > 0.0 ? ref.grid.bpm : preferred, c, error, [job, share] (double p)
+            {
+                job->progress = share + p * (1.0 - share);
+                return ! job->cancel.load();
+            });
+        // Alinear con la referencia: su tempo y su tiempo 1, aunque los audios no duren lo mismo.
+        juce::String alignNote;
+        if (ok && options.align != 0)
+        {
+            if (ref.print.empty() || ref.grid.bpm <= 0.0)
+                alignNote = U (" No había audio con el que alinear: busqué el tiempo 1 yo solo.");
+            else
+            {
+                double quality = 0.0;
+                const double offset = AudioToMidi::alignOffset (ref.print, c.print, quality);
+                if (quality < 1.2)
+                    alignNote = U (" No se parece lo bastante a ") + ref.name + U (": busqué el tiempo 1 yo solo (usa Mover si cae corrido).");
+                else
+                {
+                    AudioToMidi::alignTo (c, ref.grid, offset);
+                    const int secs = juce::roundToInt (std::abs (offset));
+                    alignNote = U (" Alineado con ") + ref.name + U (": empieza en el ") + juce::String (secs / 60) + ":"
+                              + juce::String (secs % 60).paddedLeft ('0', 2) + U (" de ese audio")
+                              + (quality < 1.5 ? U (" (parecido justo: comprueba que cuadra).") : U ("."));
+                }
+            }
+        }
+        juce::MessageManager::callAsync ([this, alive, job, ok, error, options, alignNote, fromFile,
+                                          ref = std::move (ref), c = std::move (c), name = file.getFileName()] () mutable
         {
             job->running = false;
             if (! alive->load()) return;
-            if (ok) applyAudioConversion (std::move (c));
-            else
+            if (! ok)
             {
                 statusText = U ("No se pudo pasar ") + name + U (" a MIDI: ") + error
                            + (error.contains ("onnxruntime") ? U (". Vuelve a instalar Rhythm AI con su instalador.") : juce::String());
                 sendChangeMessage();
+                return;
             }
+            // La referencia para los siguientes: el archivo elegido o, si no, la batería que se acaba de pasar.
+            if (fromFile) audioReference = std::move (ref);
+            else if (options.drums()) audioReference = { c.print, c.grid, c.name };
+            applyAudioConversion (std::move (c), options, false, alignNote);
         });
     }).detach();
 }
 
-void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c)
+void RhythmAIProcessor::nudgeAudio (double beats)
 {
-    // Stems de la misma canción: misma duración → misma rejilla (así la melodía y la batería cuadran entre sí).
-    juce::String note;
-    if (lastAudioSeconds > 0.0 && std::abs (c.seconds - lastAudioSeconds) < 0.05 && lastAudioGrid.bpm > 0.0)
-    {
-        c.grid = lastAudioGrid;
-        note = U (" Misma duración que el audio anterior: uso su tempo y su primer tiempo.");
-    }
-    else if (c.drums || c.grid.confidence > 0.6)
-    {
-        lastAudioGrid = c.grid;
-        lastAudioSeconds = c.seconds;
-    }
+    if (! canNudgeAudio()) return;
+    auto c = *lastConversion;
+    c.nudgeBeats += beats;
+    applyAudioConversion (std::move (c), lastImport, true, {});
+}
 
+void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c, const AudioImport& options, bool fromNudge, const juce::String& alignNote)
+{
     const auto beats = AudioToMidi::toBeats (c);
     if (beats.empty())
     {
@@ -824,9 +865,35 @@ void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c)
         sendChangeMessage();
         return;
     }
+    juce::String presetNote;
+    if (! fromNudge)
+    {
+        if (options.saveFirst)
+        {
+            juce::File written;
+            juce::String error;
+            const auto presetName = U ("Antes de ") + c.name.upToLastOccurrenceOf (".", false, false)
+                                  + juce::Time::getCurrentTime().formatted (" %H-%M");
+            presetNote = savePreset (presetName, written, error)
+                ? U (" Lo de antes está en el preset \"") + written.getFileNameWithoutExtension() + "\"."
+                : U (" No se pudo guardar el preset: ") + error + ".";
+        }
+        if (options.fresh)
+        {
+            resetAll();
+            for (auto& ic : settings.instruments) ic.enabled = false;
+            for (auto& pc : settings.pieces) pc.enabled = false;
+        }
+    }
+    lastConversion = std::make_unique<AudioToMidi::Conversion> (c);
+    lastImport = options;
+    if (! options.drums()) melodyOptions.as = options.as;
+
     const double bpm = c.grid.bpm;
     settings.bpm = juce::jlimit (50.0, 300.0, bpm);
     ++settingsVersion;
+    const juce::String note = alignNote + presetNote
+        + (std::abs (c.nudgeBeats) > 1.0e-6 ? U (" Movido ") + (c.nudgeBeats > 0 ? "+" : "") + juce::String (juce::roundToInt (c.nudgeBeats * 4.0)) + U ("/16.") : juce::String());
 
     // Los .mid completos, para arrastrarlos a FL.
     const auto folder = audioToMidiFolder().getChildFile (juce::File::createLegalFileName (c.name));
@@ -871,9 +938,13 @@ void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c)
             sendChangeMessage();
             return;
         }
+        std::vector<AudioToMidi::BeatNote> window;
+        for (auto& n : notes) window.push_back ({ n.start, n.end, n.pitch, n.velocity });
+        const auto detected = detectAudioSettings (window, options, src.bars, bpm);
         melody = std::move (src);
         createMelodyVariations();
-        statusText = U ("Audio pasado a MIDI: ") + juce::String ((int) c.notes.size()) + U (" notas a ") + juce::String (bpm, 1) + " BPM." + where + note + saved;
+        statusText = U ("Audio pasado a MIDI: ") + juce::String ((int) c.notes.size()) + U (" notas a ") + juce::String (bpm, 1) + " BPM." + where + note
+                   + detected + saved;
         sendChangeMessage();
         return;
     }
@@ -927,6 +998,13 @@ void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c)
             if (other.bars == v.bars && other.tracks.front().notes.size() == v.tracks.front().notes.size()) duplicate = true;
         if (! duplicate) vs.push_back (std::move (v));
     }
+    juce::String detected;
+    {
+        std::vector<AudioToMidi::BeatNote> window;
+        for (auto& n : beats)
+            if (n.start >= from && n.start < to) window.push_back ({ n.start - from, n.end - from, n.pitch, n.velocity });
+        detected = detectAudioSettings (window, options, vs.front().bars, bpm);
+    }
     enableTracksIn (vs);
     variations = std::move (vs);
     undoStack.clear();
@@ -935,8 +1013,130 @@ void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c)
     int counts[3] = {};
     for (auto& h : c.hits) ++counts[(int) h.piece];
     statusText = U ("Batería pasada a MIDI a ") + juce::String (bpm, 1) + U (" BPM: ") + juce::String (counts[0]) + U (" kicks, ")
-               + juce::String (counts[1]) + U (" snares/claps y ") + juce::String (counts[2]) + U (" hats.") + where + note + saved;
+               + juce::String (counts[1]) + U (" snares/claps y ") + juce::String (counts[2]) + U (" hats.") + where + note + detected + saved;
     sendChangeMessage();
+}
+
+// Ajustes sacados del MIDI que llega del audio: tempo (ya puesto), tonalidad, acordes, compases y, en la pista
+// elegida, octava, densidad, una voz, tresillos, posición y figura. Si se empieza de cero, también el género por BPM.
+// Devuelve lo detectado para la barra de estado.
+juce::String RhythmAIProcessor::detectAudioSettings (const std::vector<AudioToMidi::BeatNote>& notes, const AudioImport& options,
+                                                     int bars, double bpm)
+{
+    if (notes.empty()) return {};
+    juce::StringArray found;
+    bars = juce::jmax (1, bars);
+    {
+        int b = 1;
+        for (int choice : { 1, 2, 4, 8, 16, 32 }) if (choice <= bars) b = choice;
+        settings.bars = b;
+        found.add (juce::String (b) + (b == 1 ? U (" compás") : U (" compases")));
+    }
+    if (options.fresh)
+    {
+        juce::String best;
+        double bestDiff = 10.0;
+        for (auto& style : availableStyles())
+        {
+            const double d = std::abs (genreFor (style).bpm - bpm);
+            if (d <= bestDiff) { bestDiff = d; best = style; }
+        }
+        if (best.isNotEmpty()) { settings.style = best; found.add (U ("género ") + best + U (" (por el tempo)")); }
+    }
+
+    if (options.drums())
+    {
+        const std::pair<int, const char*> kinds[] = { { 36, "kick" }, { 38, "snare" }, { 42, "hat" } };
+        for (auto& k : kinds)
+        {
+            const int piece = DrumMap::indexForNote (k.first);
+            if (piece < 0) continue;
+            int count = 0;
+            for (auto& n : notes) if (n.pitch == k.first) ++count;
+            if (count == 0) continue;
+            auto& pc = settings.pieces[(size_t) piece];
+            pc.enabled = true;
+            pc.density = juce::jlimit (0.1f, 1.0f, (float) count / (float) (bars * 16));
+            found.add (juce::String (k.second) + U (" densidad ") + juce::String (juce::roundToInt (pc.density * 100.0f)) + " %");
+        }
+        ++settingsVersion;
+        return U (" Detectado: ") + found.joinIntoString (", ") + ".";
+    }
+
+    // Tonalidad y acordes: los mismos que analiza Tu melodía (se pasan a Ajustes para que las demás pistas armonicen).
+    {
+        std::vector<Melody::RecordedNote> rec;
+        for (auto& n : notes) rec.push_back ({ n.start, n.end, n.pitch, n.velocity });
+        const auto src = Melody::fromRecording (rec, bpm);
+        if (! src.empty())
+        {
+            const auto a = Melody::analyse (src);
+            settings.key = a.key;
+            Theory::Progression first4 (a.chords.begin(), a.chords.begin() + (long) juce::jmin ((size_t) 4, a.chords.size()));
+            settings.chordsText = Theory::toText (first4);
+            found.add (a.key.toString());
+            if (settings.chordsText.isNotEmpty()) found.add (U ("acordes ") + settings.chordsText);
+        }
+    }
+    auto& ic = settings.instruments[(size_t) options.as];
+    ic.enabled = true;
+    // Octava: la nota mediana frente al centro del rango del instrumento.
+    {
+        std::vector<int> pitches;
+        for (auto& n : notes) pitches.push_back (n.pitch);
+        std::nth_element (pitches.begin(), pitches.begin() + (long) pitches.size() / 2, pitches.end());
+        const auto& info = infoFor (options.as);
+        const int median = pitches[pitches.size() / 2];
+        ic.octave = juce::jlimit (-2, 2, (int) std::round ((median - (info.low + info.high) / 2.0) / 12.0));
+        found.add (U ("octava ") + (ic.octave > 0 ? "+" : "") + juce::String (ic.octave));
+    }
+    // Inicios distintos (acordes cuentan una vez), polifonía y huecos entre notas.
+    std::vector<double> starts;
+    for (auto& n : notes) starts.push_back (n.start);
+    std::sort (starts.begin(), starts.end());
+    starts.erase (std::unique (starts.begin(), starts.end(), [] (double x, double y) { return std::abs (x - y) < 1.0e-6; }), starts.end());
+    ic.density = juce::jlimit (0.1f, 1.0f, (float) starts.size() / (float) (bars * 16));
+    found.add (U ("densidad ") + juce::String (juce::roundToInt (ic.density * 100.0f)) + " %");
+    bool overlaps = false;
+    for (size_t i = 0; i < notes.size() && ! overlaps; ++i)
+        for (size_t j = i + 1; j < notes.size(); ++j)
+        {
+            if (notes[j].start >= notes[i].end - 1.0e-6) break;
+            if (notes[j].pitch != notes[i].pitch) { overlaps = true; break; }
+        }
+    setMono (options.as, ! overlaps);
+    found.add (overlaps ? U ("varias voces") : U ("una voz"));
+    int triplets = 0, onBeat = 0, offEighth = 0;
+    for (double st : starts)
+    {
+        const double sixteenths = st * 4.0, thirds = st * 3.0, sixths = st * 6.0;
+        const bool straight = std::abs (sixteenths - std::round (sixteenths)) < 1.0e-3;
+        if (! straight && (std::abs (thirds - std::round (thirds)) < 1.0e-3 || std::abs (sixths - std::round (sixths)) < 1.0e-3)) ++triplets;
+        if (std::abs (st - std::round (st)) < 1.0e-3) ++onBeat;
+        else if (std::abs (st - std::round (st) - 0.5) < 1.0e-3 || std::abs (st - std::round (st) + 0.5) < 1.0e-3) ++offEighth;
+    }
+    const double total = (double) starts.size();
+    ic.rhythm[RTriplet] = triplets > total * 0.25 ? 7 : (triplets == 0 ? 1 : 0);
+    if (triplets > total * 0.25) found.add (U ("tresillos"));
+    ic.rhythm[RPosition] = (offEighth > total * 0.4 && onBeat < total * 0.15) ? 2 : 0;
+    if (ic.rhythm[RPosition] == 2) found.add (U ("a contratiempo"));
+    // Figura: el hueco más común entre inicios (redonda 4 negras ... fusa 1/8 de negra).
+    if (starts.size() >= 4)
+    {
+        std::vector<double> gaps;
+        for (size_t i = 1; i < starts.size(); ++i) gaps.push_back (starts[i] - starts[i - 1]);
+        std::nth_element (gaps.begin(), gaps.begin() + (long) gaps.size() / 2, gaps.end());
+        const double g = gaps[gaps.size() / 2];
+        const double figures[] = { 4.0, 2.0, 1.0, 0.5, 0.25, 0.125 };
+        const char* names[] = { "redondas", "blancas", "negras", "corcheas", "semicorcheas", "fusas" };
+        int best = 0;
+        for (int i = 1; i < 6; ++i)
+            if (std::abs (std::log2 (g / figures[i])) < std::abs (std::log2 (g / figures[best]))) best = i;
+        ic.rhythm[RFigure] = best + 1;
+        found.add (U ("figura ") + names[best]);
+    }
+    ++settingsVersion;
+    return U (" Detectado: ") + found.joinIntoString (", ") + U (" (puedes cambiarlo en el panel de la pista).");
 }
 
 void RhythmAIProcessor::startRecording()

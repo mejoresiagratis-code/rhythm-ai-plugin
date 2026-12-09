@@ -154,6 +154,16 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
+    if (argc > 3 && juce::String (argv[1]) == "--alinear")
+    {
+        std::vector<float> a, b; double ra = 0, rb = 0; juce::String e;
+        AudioToMidi::loadMono (juce::File (juce::String (argv[2])), a, ra, e);
+        AudioToMidi::loadMono (juce::File (juce::String (argv[3])), b, rb, e);
+        double q = 0;
+        const double off = AudioToMidi::alignOffset (AudioToMidi::fingerprint (a, ra), AudioToMidi::fingerprint (b, rb), q);
+        std::cout << "desplazamiento " << off << " s, calidad " << q << std::endl;
+        return 0;
+    }
     juce::Random rng (42);
     auto outDir = juce::File (argc > 1 ? argv[1] : "/tmp/rhythmai-test");
     outDir.createDirectory();
@@ -1307,6 +1317,38 @@ int main (int argc, char** argv)
         CHECK (! beats.empty() && beats.front().pitch == 36 && std::abs (beats.front().start) < 1.0e-6, U ("el primer kick cae en el tiempo 1"));
         const auto y2 = AudioToMidi::resample (y, 44100.0, 22050.0);
         CHECK (std::abs ((double) y2.size() - y.size() / 2.0) < 2.0, U ("remuestreo a 22050"));
+        // Kick a negras: aunque el tempo del proyecto sea 80, no se queda en la mitad (75).
+        const auto half = AudioToMidi::detectGrid (onsets, 80.0);
+        CHECK (std::abs (half.bpm - 150.0) < 0.3, U ("kick a negras con tempo preferido 80: ") << half.bpm);
+    }
+    // Alinear dos audios que no duran lo mismo: un trozo (desde 7,3 s) encuentra su sitio en el original.
+    {
+        juce::Random r (42);
+        std::vector<float> full ((size_t) (30.0 * 44100.0), 0.0f);
+        for (double t = 0.2; t < 29.5; t += 0.12 + 0.5 * r.nextDouble())
+        {
+            const double f = 200.0 + 3000.0 * r.nextDouble();
+            for (int i = 0; i < 4410; ++i)
+                full[(size_t) (t * 44100.0) + (size_t) i] += (float) (0.5 * std::exp (-i / 900.0) * std::sin (2.0 * 3.14159265 * f * i / 44100.0));
+        }
+        std::vector<float> part (full.begin() + (long) (7.3 * 44100.0), full.begin() + (long) (22.0 * 44100.0));
+        for (auto& v : part) v = v * 0.8f + 0.01f * (r.nextFloat() - 0.5f);
+        double quality = 0.0;
+        const double off = AudioToMidi::alignOffset (AudioToMidi::fingerprint (full, 44100.0), AudioToMidi::fingerprint (part, 44100.0), quality);
+        CHECK (std::abs (off - 7.3) < 0.03, U ("alinear: el trozo empieza en ") << off << " s");
+        CHECK (quality > 1.5, U ("alinear: calidad ") << quality);
+        AudioToMidi::Conversion c;
+        c.grid.bpm = 120.0; c.grid.firstBeat = 0.4;
+        AudioToMidi::Grid ref; ref.bpm = 150.0; ref.firstBeat = 0.1;
+        AudioToMidi::alignTo (c, ref, off);
+        CHECK (std::abs (c.grid.bpm - 150.0) < 1.0e-9 && std::abs (c.grid.firstBeat - (0.1 - off)) < 1.0e-9, U ("alinear usa el tempo y el tiempo 1 de la referencia"));
+        // Mover: una semicorchea más tarde, después de ajustar a la rejilla.
+        c.drums = false;
+        c.notes.push_back ({ 7.5, 7.7, 69, 0.8f });
+        const auto before = AudioToMidi::toBeats (c);
+        c.nudgeBeats = 0.25;
+        const auto after = AudioToMidi::toBeats (c);
+        CHECK (before.size() == 1 && after.size() == 1 && std::abs (after[0].start - before[0].start - 0.25) < 1.0e-9, U ("Mover +1/16"));
     }
     // Basic Pitch (solo si se indica dónde está ONNX Runtime con RHYTHMAI_ORT).
     if (auto ort = juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_ORT", {}); ort.isNotEmpty())

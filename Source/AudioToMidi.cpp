@@ -4,6 +4,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <cmath>
+#include <array>
 #include <complex>
 #include <algorithm>
 #include <numeric>
@@ -385,6 +386,50 @@ Grid detectGrid (const std::vector<Onset>& onsets, double preferredBpm, double m
     double first = bestPhase + q * per16;
     first -= std::floor (first / beat) * beat;
     g.firstBeat = first;
+
+    // 4) Kick a negras al doble de tempo (hardcore, techno rápido): si hay kick en casi todos los tiempos
+    //    y también en casi todas las corcheas de en medio, el tempo de verdad es el doble (el preferido no manda).
+    if (g.bpm * 2.0 <= maxBpm)
+    {
+        const double span = onsets.back().time - g.firstBeat;
+        const int beats = (int) (span / beat);
+        if (beats >= 12)
+        {
+            // Peso de cada tiempo y de cada corchea de en medio: el golpe más fuerte cerca (los graves cuentan más).
+            std::vector<double> onBeat ((size_t) beats + 1, 0.0), offBeat ((size_t) beats + 1, 0.0);
+            int kicksOn = 0, kicksOff = 0;
+            for (auto& o : onsets)
+            {
+                const bool kick = o.lowRise > 5.0f || (o.earlyRise > 20.0f && o.low > o.mid);
+                const double w = o.strength * (1.0 + std::max (0.0f, o.lowRise));
+                const double pos = (o.time - g.firstBeat) / beat;
+                const long b = std::lround (pos);
+                const long h = std::lround (pos - 0.5);
+                if (b >= 0 && b <= beats && std::abs (pos - (double) b) < 0.08)
+                {
+                    onBeat[(size_t) b] = std::max (onBeat[(size_t) b], w);
+                    if (kick) ++kicksOn;
+                }
+                else if (h >= 0 && h <= beats && std::abs (pos - 0.5 - (double) h) < 0.08)
+                {
+                    offBeat[(size_t) h] = std::max (offBeat[(size_t) h], w);
+                    if (kick) ++kicksOff;
+                }
+            }
+            // Mediana: lo típico de un tiempo frente a lo típico de una corchea de en medio.
+            auto median = [] (std::vector<double> v) { std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end()); return v[v.size() / 2]; };
+            const double on = median (onBeat), off = median (offBeat);
+            if (juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_DEBUG", {}).isNotEmpty())
+                std::fprintf (stderr, "tiempos %d: mediana en el tiempo %.3f, entre medias %.3f; kicks %d / %d\n", beats, on, off, kicksOn, kicksOff);
+            const bool kickEvery8th = kicksOn >= beats * 0.5 && kicksOff >= kicksOn * 0.7;
+            if (kickEvery8th || (on > 0.0 && off >= on * 0.8))
+            {
+                g.bpm = std::round (g.bpm * 20.0) / 10.0;
+                const double newBeat = 60.0 / g.bpm;   // el primer tiempo vuelve a ser el primero del audio
+                g.firstBeat -= std::floor (g.firstBeat / newBeat) * newBeat;
+            }
+        }
+    }
     return g;
 }
 
@@ -689,6 +734,7 @@ bool convert (const juce::File& file, bool drums, double preferredBpm, Conversio
     out.seconds = (double) mono.size() / rate;
     if (progress && ! progress (0.05)) { error = U ("cancelado"); return false; }
 
+    out.print = fingerprint (mono, rate);
     const auto onsets = detectOnsets (mono, rate);
     if (onsets.size() < 4) { error = U ("no se oyen golpes ni notas (¿el audio está en silencio?)"); return false; }
     out.grid = detectGrid (onsets, preferredBpm);
@@ -709,6 +755,113 @@ bool convert (const juce::File& file, bool drums, double preferredBpm, Conversio
     if (progress) progress (1.0);
     if (out.notes.empty()) { error = U ("no se encontraron notas"); return false; }
     return true;
+}
+
+// ============================================================================
+// Alinear audios: correlación de la subida de energía por bandas (con FFT)
+// ============================================================================
+
+Fingerprint fingerprint (const std::vector<float>& monoIn, double sampleRate)
+{
+    constexpr double rate = 22050.0;
+    constexpr int nfft = 1024, hop = 441, bins = nfft / 2 + 1, numBands = 24;
+    Fingerprint fp;
+    const auto mono = resample (monoIn, sampleRate, rate);
+    if (mono.size() < (size_t) nfft) return fp;
+    const int frames = 1 + (int) mono.size() / hop;
+    // Bandas logarítmicas de 40 Hz a 10 kHz.
+    std::array<int, numBands + 1> edge {};
+    for (int b = 0; b <= numBands; ++b)
+        edge[(size_t) b] = juce::jlimit (1, bins - 1, (int) std::round (40.0 * std::pow (250.0, (double) b / numBands) * nfft / rate));
+    std::vector<float> window (nfft);
+    for (int i = 0; i < nfft; ++i) window[(size_t) i] = (float) (0.5 - 0.5 * std::cos (2.0 * kPi * i / nfft));
+    const Fft fft ((size_t) nfft);
+    std::vector<std::complex<float>> buf (nfft);
+    fp.bands.assign (numBands, std::vector<float> ((size_t) frames, 0.0f));
+    std::array<float, numBands> prev {};
+    for (int f = 0; f < frames; ++f)
+    {
+        const int start = f * hop - nfft / 2;
+        for (int i = 0; i < nfft; ++i)
+        {
+            const int k = start + i;
+            buf[(size_t) i] = { (k >= 0 && k < (int) mono.size()) ? mono[(size_t) k] * window[(size_t) i] : 0.0f, 0.0f };
+        }
+        fft.run (buf);
+        for (int b = 0; b < numBands; ++b)
+        {
+            double e = 0;
+            for (int k = edge[(size_t) b]; k < std::max (edge[(size_t) b] + 1, edge[(size_t) b + 1]); ++k)
+                e += (double) buf[(size_t) k].real() * buf[(size_t) k].real() + (double) buf[(size_t) k].imag() * buf[(size_t) k].imag();
+            const float l = (float) std::log (e + 1.0e-10);
+            fp.bands[(size_t) b][(size_t) f] = f > 0 ? std::max (0.0f, l - prev[(size_t) b]) : 0.0f;
+            prev[(size_t) b] = l;
+        }
+    }
+    for (auto& band : fp.bands)   // media 0 y desviación 1 en cada banda
+    {
+        double m = 0, v = 0;
+        for (auto x : band) m += x;
+        m /= (double) band.size();
+        for (auto x : band) v += (x - m) * (x - m);
+        const double sd = std::sqrt (v / (double) band.size()) + 1.0e-9;
+        for (auto& x : band) x = (float) ((x - m) / sd);
+    }
+    return fp;
+}
+
+double alignOffset (const Fingerprint& ref, const Fingerprint& other, double& quality)
+{
+    quality = 1.0;
+    if (ref.empty() || other.empty()) return 0.0;
+    const size_t a = ref.bands.front().size(), b = other.bands.front().size();
+    size_t n = 1;
+    while (n < a + b) n <<= 1;
+    const Fft fft (n);
+    std::vector<double> total (n, 0.0);
+    std::vector<std::complex<float>> x (n), y (n);
+    for (size_t band = 0; band < ref.bands.size() && band < other.bands.size(); ++band)
+    {
+        std::fill (x.begin(), x.end(), std::complex<float>());
+        std::fill (y.begin(), y.end(), std::complex<float>());
+        for (size_t i = 0; i < a; ++i) x[i] = { ref.bands[band][i], 0.0f };
+        for (size_t i = 0; i < b; ++i) y[i] = { other.bands[band][i], 0.0f };
+        fft.run (x);
+        fft.run (y);
+        // Correlación: IFFT (X · conj Y) = conj (FFT (conj X · Y)) / n
+        for (size_t i = 0; i < n; ++i)
+        {
+            const auto p = x[i], q = y[i];
+            std::complex<float> v { p.real() * q.real() + p.imag() * q.imag(), p.real() * q.imag() - p.imag() * q.real() };   // conj (X · conj Y)
+            // Medio blanqueado (PHAT con raíz): pesa igual todos los ritmos, así el pico de verdad destaca sobre
+            // los que se repiten cada tiempo (una batería se parece a sí misma cada negra).
+            const float m = std::abs (v);
+            v = m > 1.0e-12f ? v / std::sqrt (m) : std::complex<float>();
+            x[i] = v;
+        }
+        fft.run (x);
+        for (size_t i = 0; i < n; ++i) total[i] += x[i].real() / (double) n;
+    }
+    size_t best = 0;
+    for (size_t i = 1; i < n; ++i) if (total[i] > total[best]) best = i;
+    double second = -1.0e300;
+    const size_t guard = (size_t) (0.1 * ref.fps);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const size_t d = i > best ? i - best : best - i;
+        if (std::min (d, n - d) > guard) second = std::max (second, total[i]);
+    }
+    quality = second > 0 ? total[best] / second : 1.0;
+    if (juce::SystemStats::getEnvironmentVariable ("RHYTHMAI_DEBUG", {}).isNotEmpty()) std::fprintf (stderr, "alinear: pico/segundo %.3f\n", quality);
+    const long lag = best < n / 2 ? (long) best : (long) best - (long) n;
+    return (double) lag / ref.fps;
+}
+
+void alignTo (Conversion& c, const Grid& ref, double offset)
+{
+    c.grid.bpm = ref.bpm;
+    c.grid.firstBeat = ref.firstBeat - offset;   // puede ser negativo: el audio empieza a mitad del tema
+    c.grid.confidence = ref.confidence;
 }
 
 int gmNoteFor (Piece p)
@@ -752,11 +905,12 @@ std::vector<BeatNote> toBeats (const Conversion& c)
         }
     }
     auto beatOf = [&] (double t) { return g.secondsToBeats (t) + shift; };
+    const double nudge = c.nudgeBeats;   // "Mover": después de ajustar a la rejilla (así no cambia qué notas son tresillos)
     if (c.drums)
     {
         for (auto& h : c.hits)
         {
-            const double b = snap (beatOf (h.time));
+            const double b = snap (beatOf (h.time)) + nudge;
             result.push_back ({ b, b + 0.25, gmNoteFor (h.piece), h.velocity });
         }
     }
@@ -766,8 +920,8 @@ std::vector<BeatNote> toBeats (const Conversion& c)
         for (auto& n : c.notes) maxAmp = std::max (maxAmp, n.amplitude);
         for (auto& n : c.notes)
         {
-            const double b = snap (beatOf (n.start));
-            const double e = std::max (b + 0.125, snap (beatOf (n.end)));
+            const double b = snap (beatOf (n.start)) + nudge;
+            const double e = std::max (b + 0.125, snap (beatOf (n.end)) + nudge);
             const int vel = juce::jlimit (1, 127, (int) std::round (50.0 + 77.0 * n.amplitude / std::max (maxAmp, 1.0e-6f)));
             result.push_back ({ b, e, n.pitch, vel });
         }

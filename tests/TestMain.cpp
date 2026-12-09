@@ -1370,6 +1370,32 @@ int main (int argc, char** argv)
         CHECK (found == 8, U ("Basic Pitch encuentra las 8 notas (") << found << U (" de ") << (int) notes.size() << ")");
     }
 
+    // 18b. Notas largas troceadas: si la nota sigue sonando por encima del umbral, los ataques de más
+    //      (un golpe de batería que se cuela) no la cortan; si se apaga un momento, son dos notas de verdad.
+    {
+        auto make = [] (bool dip)
+        {
+            AudioToMidi::Posteriorgram pg;
+            pg.frames = 120;
+            pg.note.assign ((size_t) pg.frames * 88, 0.0f);
+            pg.onset.assign ((size_t) pg.frames * 88, 0.0f);
+            const int f = 83 - 21;   // B5
+            for (int t = 10; t < 90; ++t) pg.note[(size_t) t * 88 + f] = (dip && t >= 44 && t < 50) ? 0.12f : 0.6f;
+            for (int t : { 10, 50, 70 }) pg.onset[(size_t) t * 88 + f] = 0.9f;
+            return pg;
+        };
+        AudioToMidi::PitchOptions opt;
+        opt.inferOnsets = false;
+        const auto held = make (false);
+        const auto rawHeld = AudioToMidi::notesFromPosteriorgram (held, opt);
+        const auto joined = AudioToMidi::joinHeldNotes (rawHeld, held, opt.frameThreshold);
+        CHECK (rawHeld.size() == 3 && joined.size() == 1 && joined[0].start < 0.13 && joined[0].end > 1.0,
+               U ("nota mantenida: ") << (int) rawHeld.size() << U (" trozos -> ") << (int) joined.size() << U (" nota"));
+        const auto repeated = make (true);
+        const auto joined2 = AudioToMidi::joinHeldNotes (AudioToMidi::notesFromPosteriorgram (repeated, opt), repeated, opt.frameThreshold);
+        CHECK (joined2.size() == 2, U ("nota repetida con hueco: ") << (int) joined2.size() << U (" notas (deben ser 2)"));
+    }
+
     // 19. Cada ajuste de cada pista hace algo: se cambia valor a valor y la pista generada tiene que cambiar
     //     en algún género. Los valores 1 de las opciones de "Más" son los neutros ("No", "Como se genera") y no cuentan.
     //     Las excepciones están apuntadas con su motivo.

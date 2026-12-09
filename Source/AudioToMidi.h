@@ -54,6 +54,10 @@ namespace AudioToMidi
     struct Posteriorgram { int frames = 0; std::vector<float> note, onset; };
     // Paso de la salida del modelo a notas: copia exacta del de Basic Pitch (note_creation.py).
     std::vector<NoteEvent> notesFromPosteriorgram (Posteriorgram, const PitchOptions&);
+    // Une las notas iguales que Basic Pitch corta en dos aunque el sonido sigue (un golpe de batería que se cuela,
+    // o un ataque detectado dos veces). Solo une si la nota no baja del umbral antes del corte: una nota
+    // repetida de verdad se apaga un momento entre las dos.
+    std::vector<NoteEvent> joinHeldNotes (std::vector<NoteEvent>, const Posteriorgram&, float frameThreshold);
 
     // ¿Está ONNX Runtime junto al plugin? Si no, error dice qué falta.
     bool basicPitchAvailable (juce::String& error);

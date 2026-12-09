@@ -3439,7 +3439,9 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.49 · 9 dic 2026 · Desde audio\n"
+    return U ("Notas mantenidas · 9 dic 2026\n"
+              "• Desde audio: las notas largas ya no salen troceadas cuando se cuela un golpe de batería en el audio. Si la nota sigue sonando, los trozos se unen en una sola; si se apaga un momento entre dos, quedan como dos notas.\n\n"
+              "v1.0.49 · 9 dic 2026 · Desde audio\n"
               "• Al pasar un audio a MIDI se abre una ventana: qué instrumento es (lead, bajo, acordes, pad, pluck, synth o batería), con qué se alinea el tiempo 1 y si se añade a lo que tienes o se empieza de cero.\n"
               "• Alinear: con el último audio con golpes o con otro archivo (el tema completo o su batería). Busca dónde empieza este audio dentro del otro aunque no duren lo mismo, y usa su tempo y su tiempo 1: el MIDI cae en su sitio del tema.\n"
               "• Empezar de cero avisa de lo que se pierde y puede guardar antes un preset con lo de ahora.\n"

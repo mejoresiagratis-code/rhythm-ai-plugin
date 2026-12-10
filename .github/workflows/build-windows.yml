@@ -4,7 +4,21 @@ name: Compilar para Windows
 
 on:
   push:
+    # Cambios solo de documentación o planificación no compilan (ahorra ~10 min por push).
+    # Si hace falta, se puede lanzar a mano desde Actions (workflow_dispatch).
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tools/planificacion/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
   workflow_dispatch:
+
+# Si llega otro push a la misma rama mientras compila, se cancela la compilación vieja
+# (su resultado ya no sirve). En main nunca se cancela: cada run es una versión publicada.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: write
@@ -19,18 +33,19 @@ jobs:
 
       - name: Configurar
         # Entre comillas: PowerShell parte -DX=1.0.53 en "-DX=1" y ".0.53", y el plugin salía como versión "1".
-        run: cmake -B build -A x64 "-DRHYTHMAI_VERSION=${{ env.VERSION }}" -DRHYTHMAI_BUILD_TESTS=ON
+        # LTO (optimizar al enlazar) solo en main: tarda ~7 de los ~9 minutos de compilación y en
+        # las ramas de prueba no aporta nada que se note al probar.
+        run: cmake -B build -A x64 "-DRHYTHMAI_VERSION=${{ env.VERSION }}" -DRHYTHMAI_BUILD_TESTS=ON "-DRHYTHMAI_LTO=${{ github.ref == 'refs/heads/main' && 'ON' || 'OFF' }}"
 
+      # Plugin y pruebas en una sola pasada, con los proyectos en paralelo.
       - name: Compilar
-        run: cmake --build build --config Release --target RhythmAI_VST3 RhythmAI_Standalone
+        run: cmake --build build --config Release --parallel --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests
 
       # Las pruebas del generador (todas las opciones, géneros, presets, MCP...). Si falla alguna,
       # no se crea el instalador ni se publica nada en Releases.
       - name: Pruebas
         shell: pwsh
         run: |
-          cmake --build build --config Release --target RhythmAITests
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "build\RhythmAITests_artefacts\Release\RhythmAITests.exe" "$env:RUNNER_TEMP\rhythmai-test"
           if ($LASTEXITCODE -ne 0) { Write-Error "Fallan las pruebas: no se publica esta versión"; exit $LASTEXITCODE }
 

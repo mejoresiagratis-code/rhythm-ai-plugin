@@ -114,7 +114,14 @@ target_include_directories(RhythmAI PRIVATE ${ORT_INCLUDE})
 
 target_link_libraries(RhythmAI
     PRIVATE RhythmAIData ${CMAKE_DL_LIBS} juce::juce_audio_utils juce::juce_audio_processors
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+# Optimización al enlazar (LTO): binario algo más pequeño y rápido, pero en Windows tarda
+# unos 7 minutos (VST3 + Standalone). La CI la activa solo en main (versiones publicadas).
+option(RHYTHMAI_LTO "Optimizar al enlazar (LTO)" ON)
+if(RHYTHMAI_LTO)
+    target_link_libraries(RhythmAI PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
 # ONNX Runtime junto al binario del VST3 (dentro de la carpeta .vst3) y del Standalone.
 foreach(format VST3 Standalone)

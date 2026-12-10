@@ -33,6 +33,17 @@ jobs:
           & "build\RhythmAITests_artefacts\Release\RhythmAITests.exe" "$env:RUNNER_TEMP\rhythmai-test"
           if ($LASTEXITCODE -ne 0) { Write-Error "Fallan las pruebas: no se publica esta versión"; exit $LASTEXITCODE }
 
+      # pluginval (Tracktion) abre el VST3 como lo haría un DAW: carga en frío, estado guardado y
+      # recargado, parámetros, buses... Si falla, no se crea el instalador (así salió el fallo F1).
+      - name: Validar el VST3 con pluginval
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile "$env:RUNNER_TEMP\pluginval.zip"
+          Expand-Archive "$env:RUNNER_TEMP\pluginval.zip" -DestinationPath "$env:RUNNER_TEMP\pluginval" -Force
+          & "$env:RUNNER_TEMP\pluginval\pluginval.exe" --strictness-level 10 --skip-gui-tests --validate-in-process --output-dir "$env:RUNNER_TEMP\pluginval-log" --validate "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3"
+          if ($LASTEXITCODE -ne 0) { Write-Error "pluginval ha encontrado fallos: no se publica esta versión"; exit $LASTEXITCODE }
+
       - name: Crear el instalador
         shell: pwsh
         run: |

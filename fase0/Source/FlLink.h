@@ -2,6 +2,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <functional>
 #include <map>
+#include <atomic>
 
 // Cliente del bridge v2 de FL (bridge/device_ClaudeBridge2.py) por loopMIDI.
 // Todo es asíncrono: send() vuelve al momento y la respuesta llega por callback en el hilo
@@ -26,8 +27,11 @@ public:
     // Abre los puertos por nombre (o parte del nombre). Devuelve un texto con lo que pasó.
     juce::String open (const juce::String& toFl = "FLStudioMCP RX", const juce::String& fromFl = "FLStudioMCP TX");
     void close();
-    bool isOpen() const { return (output != nullptr || winmmOut) && input != nullptr; }
-    bool usingWinmm() const { return winmmOut; }
+    bool isOpen() const { return (output != nullptr && input != nullptr) || helperReady; }
+    // true si los puertos los abre el programa auxiliar RAIPuenteMidi.exe (fuera de FL).
+    bool usingHelper() const { return helperReady; }
+    // Dónde se busca RAIPuenteMidi.exe: junto al .vst3 del plugin.
+    static juce::File helperExe();
 
     // Si una orden vuelve con "token incorrecto" (FL reinició el script), manda "hola" con el
     // token del plugin y repite la orden una vez.
@@ -76,19 +80,18 @@ private:
         bool retried = false;
     };
 
-    // Envíos por winmm en un hilo propio (abrir, mandar, cerrar): nunca en el hilo de FL.
-    struct WinmmSender : juce::Thread
+    // Programa auxiliar fuera del proceso de FL (Windows no deja abrir dos veces el mismo
+    // puerto desde un proceso, y FL ya tiene RX abierto como salida). Habla por un socket local.
+    struct HelperReader : juce::Thread
     {
-        WinmmSender() : juce::Thread ("RAI winmm") {}
+        explicit HelperReader (FlLink& o) : juce::Thread ("RAI puente"), owner (o) {}
         void run() override;
-        void push (juce::MemoryBlock mb);
-        juce::String port;
-        juce::CriticalSection qlock;
-        std::vector<juce::MemoryBlock> queue;
-        juce::WaitableEvent wake;
-        std::function<void (const juce::String&)> onError;
-        juce::String lastError; // protegido por qlock
+        FlLink& owner;
     };
+    juce::String startHelper (const juce::String& outName, const juce::String& inName);
+    void stopHelper();
+    void helperLine (const juce::String& line);
+    void helperWrite (const juce::String& line);
 
     juce::CriticalSection lock;
     std::unique_ptr<juce::MidiOutput> output;
@@ -97,9 +100,14 @@ private:
     juce::String token { "--------" };
     int client = 1;
     int nextId = 1;
-    bool winmmOut = false;
     bool autoHello = true;
-    WinmmSender winmm;
+    std::atomic<bool> helperReady { false };
+    juce::ChildProcess helperProc;
+    std::unique_ptr<juce::StreamingSocket> helperListen, helperConn;
+    juce::CriticalSection helperWriteLock, helperInfoLock;
+    juce::StringArray helperInfo;   // avisos "I"/"E" del auxiliar (protegido por helperInfoLock)
+    juce::String helperLastError;   // protegido por helperInfoLock
+    HelperReader helperReader { *this };
 
     struct TimeoutTimer : juce::Timer
     {

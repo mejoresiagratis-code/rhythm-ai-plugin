@@ -107,28 +107,27 @@ juce::String FlLink::open (const juce::String& toFl, const juce::String& fromFl)
     if (inId.isEmpty()) { lines.add ("NO: no hay entrada '" + fromFl + "'"); return lines.joinIntoString ("\n"); }
 
     output = juce::MidiOutput::openDevice (outId);
-    if (output == nullptr)
-    {
-        // Como flbridge.ps1: abrir y cerrar con winmm en cada envío (desde un hilo propio).
-        lines.add ("JUCE no pudo dejar abierta la salida '" + outName + "'. " + juce::String (raiWinmmProbe (outName.toStdString())));
-       #if JUCE_WINDOWS
-        winmmOut = true;
-        winmm.port = outName;
-        winmm.startThread();
-        lines.add ("Se usa winmm (abrir y cerrar en cada orden) para '" + outName + "'.");
-       #else
-        lines.add ("NO: no se pudo abrir la salida '" + outName + "'");
-       #endif
-    }
     input = juce::MidiInput::openDevice (inId, this);
-    if (input == nullptr)
-        lines.add ("NO: no se pudo abrir la entrada '" + inName + juce::String::fromUTF8 ("' (¿ocupada por otro programa?)"));
+    if (output == nullptr || input == nullptr)
+    {
+        // Dentro de FL, Windows no deja abrir un puerto que FL ya tiene abierto (RX como salida):
+        // ni con JUCE ni con winmm. Un programa aparte sí puede (como flbridge.ps1).
+        if (output == nullptr)
+            lines.add ("JUCE no pudo abrir la salida '" + outName + "'. " + juce::String (raiWinmmProbe (outName.toStdString())));
+        if (input == nullptr)
+            lines.add ("JUCE no pudo abrir la entrada '" + inName + "'.");
+        output.reset();
+        input.reset();
+        lines.add (startHelper (outName, inName));
+    }
     else
+    {
         input->start();
+    }
 
     if (isOpen())
     {
-        lines.add ("Abiertos: salida '" + outName + "' y entrada '" + inName + "'. Cliente " + juce::String (client));
+        lines.add (juce::String (helperReady ? "Abiertos por el puente MIDI" : "Abiertos") + ": salida '" + outName + "' y entrada '" + inName + "'. Cliente " + juce::String (client));
         timeoutTimer.startTimer (250);
     }
     else
@@ -142,13 +141,7 @@ void FlLink::close()
 {
     if (input != nullptr)
         input->stop();
-    if (winmm.isThreadRunning())
-    {
-        winmm.signalThreadShouldExit();
-        winmm.wake.signal();
-        winmm.stopThread (2000);
-    }
-    winmmOut = false;
+    stopHelper();
     std::map<int, Pending> old;
     {
         const juce::ScopedLock sl (lock);
@@ -224,15 +217,12 @@ juce::MemoryBlock FlLink::encodeRequest (int clientByte, int id, char kind, cons
 
 void FlLink::sendRaw (const juce::MemoryBlock& body)
 {
-    if (winmmOut)
+    if (helperReady)
     {
-        // SysEx completo (F0 ... F7) para winmm.
-        juce::MemoryBlock full;
-        const juce::uint8 f0 = 0xF0, f7 = 0xF7;
-        full.append (&f0, 1);
-        full.append (body.getData(), body.getSize());
-        full.append (&f7, 1);
-        winmm.push (std::move (full));
+        // SysEx completo (F0 ... F7) en hexadecimal para RAIPuenteMidi.exe.
+        juce::String line ("S F0");
+        line << juce::String::toHexString (body.getData(), (int) body.getSize(), 0).toUpperCase() << "F7";
+        helperWrite (line);
         return;
     }
     const juce::ScopedLock sl (lock);
@@ -240,35 +230,196 @@ void FlLink::sendRaw (const juce::MemoryBlock& body)
         output->sendMessageNow (juce::MidiMessage::createSysExMessage (body.getData(), (int) body.getSize()));
 }
 
-void FlLink::WinmmSender::push (juce::MemoryBlock mb)
+juce::File FlLink::helperExe()
 {
-    {
-        const juce::ScopedLock sl (qlock);
-        queue.push_back (std::move (mb));
-    }
-    wake.signal();
+    // En un plugin, currentApplicationFile es el propio .vst3 (la DLL).
+    auto dll = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
+    auto f = dll.getSiblingFile ("RAIPuenteMidi.exe");
+    if (f.existsAsFile())
+        return f;
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+        .getChildFile ("RhythmAI").getChildFile ("fase0").getChildFile ("RAIPuenteMidi.exe");
 }
 
-void FlLink::WinmmSender::run()
+juce::String FlLink::startHelper (const juce::String& outName, const juce::String& inName)
 {
-    while (! threadShouldExit())
+   #if JUCE_WINDOWS
+    stopHelper();
+    auto exe = helperExe();
+    if (! exe.existsAsFile())
+        return "NO: falta RAIPuenteMidi.exe junto al plugin (" + exe.getFullPathName() + ")";
+
+    helperListen = std::make_unique<juce::StreamingSocket>();
+    if (! helperListen->createListener (0, "127.0.0.1"))
     {
-        wake.wait (500);
-        std::vector<juce::MemoryBlock> batch;
+        helperListen.reset();
+        return "NO: el puente MIDI no pudo abrir un socket local";
+    }
+    juce::StringArray args { exe.getFullPathName(), juce::String (helperListen->getBoundPort()), outName, inName };
+    if (! helperProc.start (args, 0))
+    {
+        helperListen.reset();
+        return "NO: no se pudo arrancar " + exe.getFullPathName();
+    }
+    // Esperar a que se conecte (no depende de FL, así que no lo cuelga).
+    std::unique_ptr<juce::StreamingSocket> conn;
+    for (int i = 0; i < 30 && conn == nullptr; ++i)
+    {
+        if (helperListen->waitUntilReady (true, 100) == 1)
+            conn.reset (helperListen->waitForNextConnection());
+        if (! helperProc.isRunning())
+            break;
+    }
+    if (conn == nullptr)
+    {
+        stopHelper();
+        return "NO: el puente MIDI no se conectó (" + exe.getFileName() + ")";
+    }
+    helperConn = std::move (conn);
+    {
+        const juce::ScopedLock sl (helperInfoLock);
+        helperInfo.clear();
+        helperLastError.clear();
+    }
+    helperReader.startThread();
+    // Esperar su primer aviso: "I LISTO ..." o los errores al abrir los puertos.
+    juce::StringArray got;
+    for (int i = 0; i < 30; ++i)
+    {
+        juce::Thread::sleep (100);
+        const juce::ScopedLock sl (helperInfoLock);
+        if (helperInfo.size() > 0 && (helperInfo.joinIntoString ("\n").contains ("LISTO") || ! helperLastError.isEmpty()))
         {
-            const juce::ScopedLock sl (qlock);
-            batch.swap (queue);
-        }
-        for (auto& mb : batch)
-        {
-            std::string err;
-            if (! raiWinmmSendSysex (port.toStdString(), (const unsigned char*) mb.getData(), mb.getSize(), err))
-            {
-                const juce::ScopedLock sl (qlock);
-                lastError = juce::String (err);
-            }
+            juce::Thread::sleep (50);
+            got = helperInfo;
+            break;
         }
     }
+    if (got.isEmpty())
+    {
+        const juce::ScopedLock sl (helperInfoLock);
+        got = helperInfo;
+    }
+    const bool listo = got.joinIntoString ("\n").contains ("LISTO");
+    juce::String text = "Puente MIDI (" + exe.getFileName() + "): " + (got.isEmpty() ? juce::String ("sin respuesta") : got.joinIntoString (" | "));
+    if (! listo)
+    {
+        stopHelper();
+        return "NO: " + text;
+    }
+    helperReady = true;
+    return text;
+   #else
+    juce::ignoreUnused (outName, inName);
+    return "NO: el puente MIDI solo existe en Windows";
+   #endif
+}
+
+void FlLink::stopHelper()
+{
+    helperReady = false;
+    if (helperReader.isThreadRunning())
+        helperReader.signalThreadShouldExit();
+    {
+        const juce::ScopedLock sl (helperWriteLock);
+        if (helperConn != nullptr)
+            helperConn->close();
+    }
+    if (helperListen != nullptr)
+        helperListen->close();
+    helperReader.stopThread (2000);
+    {
+        const juce::ScopedLock sl (helperWriteLock);
+        helperConn.reset();
+    }
+    helperListen.reset();
+    if (helperProc.isRunning())
+    {
+        // Al cerrarse el socket sale solo; si no, se termina.
+        if (! helperProc.waitForProcessToFinish (1500))
+            helperProc.kill();
+    }
+}
+
+void FlLink::helperWrite (const juce::String& line)
+{
+    const juce::ScopedLock sl (helperWriteLock);
+    if (helperConn == nullptr)
+        return;
+    auto s = line + "\n";
+    auto utf8 = s.toRawUTF8();
+    const int total = (int) s.getNumBytesAsUTF8();
+    int done = 0;
+    while (done < total)
+    {
+        const int n = helperConn->write (utf8 + done, total - done);
+        if (n <= 0)
+        {
+            const juce::ScopedLock sl2 (helperInfoLock);
+            helperLastError = "no se pudo escribir al puente MIDI";
+            return;
+        }
+        done += n;
+    }
+}
+
+void FlLink::HelperReader::run()
+{
+    juce::MemoryBlock acc;
+    char buf[16384];
+    while (! threadShouldExit())
+    {
+        juce::StreamingSocket* c = owner.helperConn.get();
+        if (c == nullptr)
+            break;
+        const int ready = c->waitUntilReady (true, 200);
+        if (ready < 0)
+            break;
+        if (ready == 0)
+            continue;
+        const int n = c->read (buf, (int) sizeof (buf), false);
+        if (n <= 0)
+            break;
+        acc.append (buf, (size_t) n);
+        for (;;)
+        {
+            auto* d = (const char*) acc.getData();
+            const auto size = acc.getSize();
+            size_t pos = 0;
+            while (pos < size && d[pos] != '\n')
+                ++pos;
+            if (pos >= size)
+                break;
+            juce::String line (juce::CharPointer_UTF8 (d), juce::CharPointer_UTF8 (d + pos));
+            acc.removeSection (0, pos + 1);
+            owner.helperLine (line.trimEnd());
+        }
+    }
+    if (! threadShouldExit())
+    {
+        owner.helperReady = false;
+        const juce::ScopedLock sl (owner.helperInfoLock);
+        owner.helperLastError = "el puente MIDI se cerró";
+    }
+}
+
+void FlLink::helperLine (const juce::String& line)
+{
+    if (line.startsWith ("R "))
+    {
+        juce::MemoryBlock mb;
+        mb.loadFromHexString (line.substring (2));
+        auto* d = (const juce::uint8*) mb.getData();
+        const int n = (int) mb.getSize();
+        if (n >= 3 && d[0] == 0xF0 && d[n - 1] == 0xF7)
+            handleIncomingMidiMessage (nullptr, juce::MidiMessage::createSysExMessage (d + 1, n - 2));
+        return;
+    }
+    const juce::ScopedLock sl (helperInfoLock);
+    if (line.startsWith ("E "))
+        helperLastError = line.substring (2);
+    if (helperInfo.size() < 50)
+        helperInfo.add (line);
 }
 
 void FlLink::send (const juce::String& command, Callback cb, int timeoutMs)
@@ -419,12 +570,11 @@ void FlLink::checkTimeouts()
         Reply r;
         r.timeout = true;
         juce::String werr;
-        if (winmmOut)
         {
-            const juce::ScopedLock sl (winmm.qlock);
-            werr = winmm.lastError;
+            const juce::ScopedLock sl (helperInfoLock);
+            werr = helperLastError;
         }
-        r.text = (werr.isNotEmpty() ? "winmm: " + werr + ". " : juce::String()) + juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX de salida en otro número?)");
+        r.text = (werr.isNotEmpty() ? "puente MIDI: " + werr + ". " : juce::String()) + juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX de salida en otro número?)");
         if (e.second) e.second (r);
     }
 }

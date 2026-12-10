@@ -27,7 +27,8 @@ Estas pruebas dicen qué caminos funcionan de verdad en tu FL antes de construir
 3. **Elegir el bridge v2.** Options > MIDI settings > Input. Selecciona `FLStudioMCP RX`, y en "Controller type" elige **Claude Bridge v2**. La salida `FLStudioMCP TX` se queda como está, con el mismo número de puerto.
 4. **Salida RX en otro puerto.** En Options > MIDI settings > **Output**, `FLStudioMCP RX` tiene que estar en un número de puerto **distinto** del de la entrada RX y la salida TX (por ejemplo **11** si esas están en 10). Si está en el mismo número, las respuestas del bridge vuelven a entrar en FL y se cuelga.
    - FL guarda esta configuración al cerrarse, así que si la cambias con FL abierto puede volver a ponerla al reiniciar. Lo que funcionó en tu sesión del 9 dic: con **FL cerrado**, en el registro de Windows `HKCU:\Software\Image-Line\FL Studio 26\Devices\MIDI output\FLStudioMCP RX`, poner su puerto en **11**.
-   - No hace falta desactivarla. Si FL la tiene abierta, el plugin no puede dejar abierto el puerto RX, así que hace lo mismo que `flbridge.ps1`: lo abre y lo cierra en cada orden (el registro dice "Se usa winmm").
+   - No hace falta desactivarla. Como FL tiene abierta la salida RX, el plugin (que vive dentro de FL) no puede abrirla: Windows no deja abrir dos veces el mismo puerto desde un mismo programa. Por eso el plugin arranca solo un programa pequeño, `RAIPuenteMidi.exe` (va dentro de cada `.vst3`), que abre los puertos desde fuera de FL, igual que `flbridge.ps1`. El registro dice "Abiertos por el puente MIDI". Se cierra solo al quitar el plugin.
+   - Si el antivirus lo bloquea, permítelo. Si falta, el registro dice dónde lo buscó.
 5. **El token.** No hay que hacer nada: al pulsar P-01, el plugin manda su token al bridge con la orden `hola` (en FL 26.1.3 los scripts no pueden leer ni escribir archivos, así que no va por archivo). Si FL reinicia el script, el plugin repite `hola` solo.
    - Opcional: **Fijar token en el bridge** lo deja escrito dentro de `device_ClaudeBridge2.py` (hay que reiniciar FL una vez). Si no funciona nada de esto, copia el token de View > Script output al campo Token.
 6. Carga **RAI Fase 0** en el Channel Rack (como cualquier instrumento).
@@ -54,7 +55,7 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 
 ## Si FL se queda colgado ("No responde")
 
-- **Versión de FL.** Antes de la 26.1.7, FL tiene cuelgues conocidos con SysEx y con scripts que llaman a funciones de FL (los arreglos están en las notas de 26.1.3, 26.1.4 y 26.1.7). Con la 26.1.3 se han visto cuelgues con un `ping` mientras el proyecto cargaba y después de P-06. Lo primero es actualizar FL (Help > Check for updates).
+- **Versión de FL.** Antes de la 26.1.7, FL tiene cuelgues conocidos con SysEx y con scripts que llaman a funciones de FL (los arreglos están en las notas de 26.1.3, 26.1.4 y 26.1.7). Con la 26.1.3 se han visto cuelgues con un `ping` mientras el proyecto cargaba y, dos veces, unos segundos después de escribir pasos con P-06 (las escrituras dan OK y se ven, y luego FL deja de responder). Lo primero es actualizar FL (Help > Check for updates).
 - **Espera a que el proyecto termine de cargar** antes de pulsar cualquier prueba. Si al abrir sale el diálogo de "sample perdido" (pasa con medipronew126), el bridge no responde hasta que lo cierres: no es un cuelgue.
 - El bridge 2.0-fase0.5 no toca archivos en ningún momento: hace en `version` exactamente lo mismo que el del kit 0.1.1, que aguantó 30 minutos. Si aun así FL se cuelga en P-01, vuelve al bridge del kit 0.1.1 y dímelo.
 - Si un cuelgue pasa justo después de una prueba que respondió "OK", apunta cuál fue: también es un resultado.

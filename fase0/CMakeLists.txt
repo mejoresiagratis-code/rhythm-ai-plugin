@@ -72,6 +72,16 @@ foreach(kind Instrumento Efecto)
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endforeach()
 
+# Programa auxiliar fuera de FL que abre los puertos de loopMIDI (ver Puente/PuenteMidi.cpp).
+# Va junto al .vst3 de cada plugin (Contents/x86_64-win/RAIPuenteMidi.exe). Solo Windows.
+if(WIN32)
+    add_executable(RAIPuenteMidi WIN32 Puente/PuenteMidi.cpp)
+    target_link_libraries(RAIPuenteMidi PRIVATE ws2_32 winmm)
+    if(MSVC)
+        target_compile_options(RAIPuenteMidi PRIVATE /utf-8 /W3)
+    endif()
+endif()
+
 # Prueba del protocolo v2 en C++ contra el bridge en Python (tests/protocolo.py). Opcional.
 option(RAI_FASE0_TESTS "Compilar la prueba del protocolo" OFF)
 if(RAI_FASE0_TESTS)

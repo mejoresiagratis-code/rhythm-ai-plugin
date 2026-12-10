@@ -41,8 +41,13 @@ jobs:
         run: |
           Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile "$env:RUNNER_TEMP\pluginval.zip"
           Expand-Archive "$env:RUNNER_TEMP\pluginval.zip" -DestinationPath "$env:RUNNER_TEMP\pluginval" -Force
-          & "$env:RUNNER_TEMP\pluginval\pluginval.exe" --strictness-level 10 --skip-gui-tests --validate-in-process --output-dir "$env:RUNNER_TEMP\pluginval-log" --validate "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3"
-          if ($LASTEXITCODE -ne 0) { Write-Error "pluginval ha encontrado fallos: no se publica esta versión"; exit $LASTEXITCODE }
+          # pluginval.exe es una aplicación de ventana: con "&" PowerShell no espera a que acabe y
+          # $LASTEXITCODE no vale. Start-Process -Wait espera y da el código de salida real.
+          $pv = Start-Process -FilePath "$env:RUNNER_TEMP\pluginval\pluginval.exe" -NoNewWindow -Wait -PassThru -ArgumentList @(
+            "--strictness-level", "10", "--skip-gui-tests", "--validate-in-process",
+            "--output-dir", "`"$env:RUNNER_TEMP\pluginval-log`"",
+            "--validate", "`"build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3`"")
+          if ($pv.ExitCode -ne 0) { Write-Error "pluginval ha encontrado fallos: no se publica esta versión"; exit $pv.ExitCode }
 
       - name: Crear el instalador
         shell: pwsh

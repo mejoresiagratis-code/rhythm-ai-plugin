@@ -64,6 +64,11 @@ def v2(mod, client, msg_id, token, text, kind=0x51):
     payload = (token + " " + esc(text)) if kind == 0x51 else token
     ev = fl_falso.Evento(HDR2 + bytes([client, msg_id, kind]) + payload.encode("ascii") + b"\xF7")
     mod.OnSysEx(ev)
+    if len(fl_falso.ENVIADOS) == before:
+        # Respuesta diferida (archivos): sale en el siguiente OnIdle, como en FL.
+        mod.OnIdle()
+    else:
+        mod.OnIdle()  # trabajos de fondo pendientes (releer token)
     return fl_falso.ENVIADOS[before:], ev
 
 
@@ -182,6 +187,32 @@ def main():
     r = fl_falso.ENVIADOS[before:]
     check("v1 dump state", r and r[0][5] == 0x4F and b"tempo=150.0" in r[0], r)
 
+    # Ningún archivo se toca dentro de OnSysEx (en FL 26.1.3 colgó FL): se comprueba con un open
+    # que falla si se llama durante OnSysEx.
+    import builtins
+    dentro = [False]
+    real_open0 = builtins.open
+
+    def open_vigilado(*a, **k):
+        if dentro[0]:
+            raise AssertionError("open() dentro de OnSysEx")
+        return real_open0(*a, **k)
+    mod.open = open_vigilado
+    real_onsysex = mod.OnSysEx
+
+    def onsysex_vigilado(ev):
+        dentro[0] = True
+        try:
+            real_onsysex(ev)
+        finally:
+            dentro[0] = False
+    mod.OnSysEx = onsysex_vigilado
+    for i, cmd in enumerate(("version", "archivo", "ping", "dump state")):
+        k, t, _ = pedir_todo(mod, 6, 50 + i, token, cmd)
+        check("sin archivos dentro de OnSysEx: " + cmd, k == "O" and "AssertionError" not in t, (k, t))
+    mod.OnSysEx = real_onsysex
+    mod.open = real_open0
+
     # FL 26.1.3: un script no puede escribir archivos ("FileIO returned NULL"). Sin token.txt el
     # bridge usa un token de sesión; cuando el plugin escribe token.txt, "version" lo lee.
     import builtins
@@ -206,7 +237,7 @@ def main():
         check("sin token.txt: el token de sesión (pegado a mano) vale", k == "O", (k, t))
         escribir_token_plugin(tmp2, "pl4g1n00")
         k, t, _ = pedir_todo(mod2, 5, 2, "????????", "version")
-        check("'version' lee el token.txt que acaba de crear el plugin", k == "O" and "token_archivo=leido" in t and mod2._ESTADO["token"] == "pl4g1n00", (k, t))
+        check("tras 'version', OnIdle lee el token.txt que acaba de crear el plugin", k == "O" and mod2._ESTADO["token_archivo"] == "leido" and mod2._ESTADO["token"] == "pl4g1n00", (k, t, mod2._ESTADO))
         k, t, _ = pedir_todo(mod2, 5, 3, "pl4g1n00", "archivo")
         check("P-02 sin escritura: error claro, sin colgarse", k == "E" and "no se puede escribir" in t, (k, t))
         mod2.OnInit()  # reiniciar el script (tocar MIDI settings)

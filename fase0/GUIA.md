@@ -51,6 +51,13 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 | **P-11** | Abre un diálogo de FL (por ejemplo File > Save as... y no lo cierres). Pulsa **P-11** y luego cierra el diálogo. | ¿FL se queda colgado? ¿Qué pone el registro (safeToEdit)? | |
 | **P-12** | Pulsa **P-12**. Si quieres, abre FL dos veces el plugin (dos instancias) y pulsa P-12 en las dos a la vez. | El registro da cuántos pings salen bien y el tiempo medio. ¿Alguno mal? | |
 
+## Si FL se queda colgado ("No responde")
+
+- **Versión de FL.** Antes de la 26.1.7, FL tiene cuelgues conocidos con SysEx y con scripts que llaman a funciones de FL (los arreglos están en las notas de 26.1.3, 26.1.4 y 26.1.7). Con la 26.1.3 se han visto cuelgues con un `ping` mientras el proyecto cargaba y después de P-06. Lo primero es actualizar FL (Help > Check for updates).
+- **Espera a que el proyecto termine de cargar** antes de pulsar cualquier prueba.
+- El bridge 2.0-fase0.4 ya no lee ni escribe archivos mientras responde a una orden: lo hace después, en el siguiente ciclo de FL. Si con esta versión FL se cuelga en P-01, vuelve al bridge del kit 0.1.1 y dímelo.
+- Si un cuelgue pasa justo después de una prueba que respondió "OK", apunta cuál fue: también es un resultado.
+
 ## Seguridad: lo que todavía no protege el token
 
 Mientras el bridge v1 siga activo (lo usan `flbridge.ps1` y la skill), su orden `eval` puede ejecutar cualquier cosa en FL, incluido leer el token del v2 o el archivo `token.txt`. El token solo cierra el protocolo v2. En la fase 4, cuando la skill use v2, se pondrá `V1_ACTIVO = False` al principio de `device_ClaudeBridge2.py` y el hueco se cierra. Mientras tanto, el riesgo es el mismo que con tu bridge de ahora.

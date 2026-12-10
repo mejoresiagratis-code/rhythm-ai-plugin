@@ -30,7 +30,7 @@
 import device
 import midi
 
-VERSION = "2.0-fase0.3"
+VERSION = "2.0-fase0.4"
 
 # El protocolo v1 deja ejecutar cualquier cosa (eval/call). Se mantiene porque la skill y
 # flbridge.ps1 lo usan hoy; se apagará cuando usen v2 (fase 4). OJO: con v1 activo, un eval
@@ -242,8 +242,15 @@ def _leer_token():
     carpeta = _carpeta_datos()
     if carpeta is None:
         return "no: sin os/APPDATA"
+    path = carpeta + "/token.txt"
     try:
-        with open(carpeta + "/token.txt", "r") as f:
+        import os
+        if not os.path.isfile(path):
+            return "no: no existe " + path
+    except Exception:
+        pass
+    try:
+        with open(path, "r") as f:
             tok = f.read().strip()
         if len(tok) != 8 or not all(c.isalnum() for c in tok):
             return "no: token.txt no tiene 8 letras o cifras"
@@ -345,10 +352,9 @@ def _run(cmd, v2):
     if verb == "ping":
         return "pong"
     if verb == "version":
-        # El plugin crea token.txt antes de pedir "version": se vuelve a leer por si cambió.
-        estado = _leer_token()
-        if estado == "leido" or _ESTADO["token_archivo"] != "leido":
-            _ESTADO["token_archivo"] = estado
+        # El plugin crea token.txt antes de pedir "version". NUNCA se lee aquí: nada de archivos
+        # dentro de OnSysEx (en FL 26.1.3 colgó FL). Se relee en OnIdle, en el siguiente ciclo.
+        _IDLE.append(("token", None))
         gen = _MODULES.get("general")
         fl = gen.getVersion() if gen else "?"
         return "bridge=%s|api=%s|token_archivo=%s|v1=%s|experto=%s" % (
@@ -376,7 +382,7 @@ def _run(cmd, v2):
             raise PermissionError("get solo lee constantes")
         return repr(getattr(_MODULES[modname], attr))
     if verb == "archivo":
-        return _prueba_archivo()
+        raise _Diferida("archivo")
     if verb == "eval":
         if v2 and not MODO_EXPERTO:
             raise PermissionError("eval solo con MODO_EXPERTO = True")
@@ -391,6 +397,34 @@ def _run(cmd, v2):
 def _send(hdr, prefix, kind, text):
     data = bytes(b & 0x7F for b in text.encode("ascii", "replace"))
     device.midiOutSysex(bytes(hdr) + bytes(prefix) + bytes([kind]) + data + bytes([0xF7]))
+
+
+# Trabajo con archivos: nunca dentro de OnSysEx; se hace en OnIdle (hilo principal, fuera del
+# procesado de MIDI) y la respuesta sale desde ahí.
+_IDLE = []
+
+
+class _Diferida(Exception):
+    pass
+
+
+def _token_idle():
+    estado = _leer_token()
+    if estado == "leido" or _ESTADO["token_archivo"] != "leido":
+        _ESTADO["token_archivo"] = estado
+
+
+def OnIdle():
+    while _IDLE:
+        trabajo, dest = _IDLE.pop(0)
+        if trabajo == "token":
+            _token_idle()
+        elif trabajo == "archivo":
+            hdr, pre = dest
+            try:
+                _send(hdr, pre, OK, _escape(_prueba_archivo()))
+            except Exception as e:
+                _send(hdr, pre, ERR, _escape("%s: %s" % (type(e).__name__, e)))
 
 
 # v1: un solo hueco de troceo (como el kit). v2: uno por cliente, con su id.
@@ -410,7 +444,11 @@ def _on_v1(data):
         if body.strip().lower() == "more":
             text = _PENDING_V1[0]
         else:
-            text = _ascii_v1(_run(body, v2=False))  # v1 sin cambios (rutas con \ siguen igual)
+            try:
+                text = _ascii_v1(_run(body, v2=False))  # v1 sin cambios (rutas con \ siguen igual)
+            except _Diferida as d:
+                _IDLE.append((str(d), (HDR1, [msg_id])))
+                return
         if len(text) > CHUNK:
             _PENDING_V1[0] = text[CHUNK:]
             _send(HDR1, [msg_id], PART, text[:CHUNK])
@@ -445,7 +483,11 @@ def _on_v2(data):
             verb = cmd.strip().split(None, 1)[0].lower() if cmd.strip() else ""
             if verb not in SIN_TOKEN and token != _ESTADO["token"]:
                 raise PermissionError("token incorrecto (mira %APPDATA%\\RhythmAI\\fl\\token.txt)")
-            text = _escape(_run(cmd, v2=True))
+            try:
+                text = _escape(_run(cmd, v2=True))
+            except _Diferida as d:
+                _IDLE.append((str(d), (HDR2, pre)))  # responde OnIdle
+                return
         if len(text) > CHUNK:
             _PENDING_V2[client] = (msg_id, text[CHUNK:])
             _send(HDR2, pre, PART, text[:CHUNK])

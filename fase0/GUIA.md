@@ -28,7 +28,7 @@ Estas pruebas dicen qué caminos funcionan de verdad en tu FL antes de construir
 4. **Puerto RX solo como entrada.** En Options > MIDI settings > **Output**, `FLStudioMCP RX` tiene que estar **desactivado y sin número de puerto** (pon "-" en Port). Si FL lo tiene como salida:
    - el plugin no puede abrirlo (Windows solo deja abrirlo a uno), o
    - si tiene el mismo número que TX, las respuestas del bridge se van a RX en vez de a TX y parece que FL no contesta.
-   - **Ojo:** FL puede volver a activarlo al reiniciar. Revísalo cada vez que abras FL. Como salida de FL solo hace falta `FLStudioMCP TX`, con el mismo número que la entrada RX.
+   - **Ojo:** FL guarda esta configuración al cerrarse, así que si la cambias con FL abierto puede volver a ponerla al reiniciar. Lo que funcionó en tu sesión del 9 dic: con **FL cerrado**, en el registro de Windows `HKCU:\Software\Image-Line\FL Studio 26\Devices\MIDI output\FLStudioMCP RX`, poner su puerto en **11** (distinto del 10 de RX entrada y TX salida). Como salida de FL solo hace falta `FLStudioMCP TX`, con el mismo número que la entrada RX.
 5. **El token (una vez).** En FL 26.1.3 los scripts de dispositivo no pueden leer ni escribir archivos (sale "FileIO returned NULL"), así que el token va escrito dentro del propio bridge:
    - Carga RAI Fase 0 y pulsa **Fijar token en el bridge**. El plugin escribe el token en la línea `TOKEN_FIJO` de `device_ClaudeBridge2.py` (deja una copia `.py.bak`).
    - Cierra y abre FL. **Antes de pulsar nada**, comprueba que `FLStudioMCP RX` sigue desactivado en Output.
@@ -58,7 +58,7 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 ## Si FL se queda colgado ("No responde")
 
 - **Versión de FL.** Antes de la 26.1.7, FL tiene cuelgues conocidos con SysEx y con scripts que llaman a funciones de FL (los arreglos están en las notas de 26.1.3, 26.1.4 y 26.1.7). Con la 26.1.3 se han visto cuelgues con un `ping` mientras el proyecto cargaba y después de P-06. Lo primero es actualizar FL (Help > Check for updates).
-- **Espera a que el proyecto termine de cargar** antes de pulsar cualquier prueba.
+- **Espera a que el proyecto termine de cargar** antes de pulsar cualquier prueba. Si al abrir sale el diálogo de "sample perdido" (pasa con medipronew126), el bridge no responde hasta que lo cierres: no es un cuelgue.
 - El bridge 2.0-fase0.5 no toca archivos en ningún momento: hace en `version` exactamente lo mismo que el del kit 0.1.1, que aguantó 30 minutos. Si aun así FL se cuelga en P-01, vuelve al bridge del kit 0.1.1 y dímelo.
 - Si un cuelgue pasa justo después de una prueba que respondió "OK", apunta cuál fue: también es un resultado.
 

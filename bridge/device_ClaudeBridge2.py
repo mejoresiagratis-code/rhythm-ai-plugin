@@ -17,11 +17,14 @@
 #     - El byte de cliente separa las respuestas de cada programa (plugin, otra instancia, ps1).
 #     - Solo se aceptan órdenes de la lista blanca. "eval" solo con MODO_EXPERTO.
 #     - Token: en FL 26.1.3 un script de dispositivo no puede leer ni escribir archivos
-#       ("FileIO returned NULL"), así que el token va escrito AQUÍ, en TOKEN_FIJO. Lo escribe el
-#       plugin Rhythm AI (botón "Fijar token") junto con %APPDATA%\RhythmAI\fl\token.txt, que
-#       lee el plugin. Si TOKEN_FIJO está vacío, el bridge usa un token de sesión que sale en
-#       View > Script output (para pegarlo a mano). Sin token correcto solo responden "ping"
-#       y "version".
+#       ("FileIO returned NULL"), así que el token no va por archivo. Tres formas, por orden:
+#         1. "hola": el plugin genera el token y lo manda en una petición "hola" (el token va en
+#            su sitio de la cabecera). El bridge lo guarda en memoria. Si FL reinicia el script,
+#            el plugin recibe "token incorrecto" y repite "hola" solo. Solo se acepta si no hay
+#            ya otro token emparejado (o si el "hola" lleva el token actual).
+#         2. TOKEN_FIJO escrito en este archivo (botón "Fijar token" del plugin).
+#         3. Token de sesión que sale en View > Script output, para pegarlo a mano.
+#       Sin token correcto solo responden "ping", "version" y "hola".
 #     - Texto: ASCII; lo demás va como \uXXXX en los dos sentidos y la barra como \\.
 #     - Solo se procesan los tipos 'Q' y 'M': nuestras propias respuestas nunca se contestan.
 #
@@ -31,7 +34,7 @@
 import device
 import midi
 
-VERSION = "2.0-fase0.5"
+VERSION = "2.0-fase0.6"
 
 # Lo escribe el plugin (8 letras o cifras). Vacío = token de sesión.
 TOKEN_FIJO = ""
@@ -88,8 +91,8 @@ plugins.getParamName
 """.split())
 
 VERBOS_V2 = ("ping", "version", "modules", "dump", "snapshot", "get", "call", "multi",
-             "archivo", "eval")
-SIN_TOKEN = ("ping", "version")
+             "archivo", "eval", "hola")
+SIN_TOKEN = ("ping", "version", "hola")
 
 
 # ---------------------------------------------------------------- texto
@@ -231,7 +234,7 @@ def _nuevo_token():
     return "".join(out)
 
 
-_ESTADO = {"token": None, "token_archivo": "sin probar"}
+_ESTADO = {"token": None, "token_archivo": "sin probar", "emparejado": False}
 
 
 def _escribir(path, texto):
@@ -252,6 +255,7 @@ def _preparar_token():
     else:
         _ESTADO["token"] = _nuevo_token()
         _ESTADO["token_archivo"] = "sesion"
+    _ESTADO["emparejado"] = False
 
 
 def _prueba_archivo():
@@ -462,6 +466,9 @@ def _on_v2(data):
             _PENDING_V2.pop(client, None)  # una orden nueva anula el troceo anterior del cliente
             cmd = _unescape(rest)
             verb = cmd.strip().split(None, 1)[0].lower() if cmd.strip() else ""
+            if verb == "hola":
+                _send(HDR2, pre, OK, _escape(_hola(token)))
+                return
             if verb not in SIN_TOKEN and token != _ESTADO["token"]:
                 raise PermissionError("token incorrecto (pulsa Fijar token en el plugin o copia el de View > Script output)")
             try:
@@ -478,6 +485,22 @@ def _on_v2(data):
     except Exception as e:
         _PENDING_V2.pop(client, None)
         _send(HDR2, pre, ERR, _escape("%s: %s" % (type(e).__name__, e)))
+
+
+def _hola(token):
+    # Emparejar: el plugin propone su token (8 letras o cifras, en el sitio del token).
+    if not (len(token) == 8 and all(c.isalnum() and ord(c) < 128 for c in token)):
+        raise ValueError("token no valido: 8 letras o cifras")
+    if _ESTADO["token_archivo"] == "fijo":
+        if token != _ESTADO["token"]:
+            raise PermissionError("este bridge tiene TOKEN_FIJO: usa ese token")
+        return "hola: token fijo"
+    if _ESTADO["emparejado"] and token != _ESTADO["token"]:
+        raise PermissionError("ya hay otro programa emparejado; reinicia el script para cambiarlo")
+    _ESTADO["token"] = token
+    _ESTADO["token_archivo"] = "hola"
+    _ESTADO["emparejado"] = True
+    return "hola: emparejado"
 
 
 def OnInit():

@@ -245,6 +245,29 @@ def main():
     check("con TOKEN_FIJO: el token no cambia al reiniciar y no hace falta ningún archivo", mod3._ESTADO["token"] == "pl4g1n00", mod3._ESTADO)
     k, t, _ = pedir_todo(mod3, 5, 4, "pl4g1n00", "version")
     check("'version' dice token=fijo", k == "O" and "token=fijo" in t, (k, t))
+    # "hola": emparejar sin archivos; si FL reinicia el script, el plugin repite "hola".
+    mod5 = cargar_script(SCRIPT, "bridge2e")
+    mod5.open = open_bloqueado
+    mod5.OnInit()
+    k, t, _ = pedir_todo(mod5, 7, 1, "plugin01", "hola")
+    check("hola empareja el token del plugin", k == "O" and "emparejado" in t and mod5._ESTADO["token"] == "plugin01", (k, t))
+    k, t, _ = pedir_todo(mod5, 7, 2, "plugin01", "dump state")
+    check("con el token emparejado las órdenes funcionan", k == "O", (k, t))
+    k, t, _ = pedir_todo(mod5, 8, 1, "intruso1", "hola")
+    check("otro programa no puede emparejarse encima", k == "E" and mod5._ESTADO["token"] == "plugin01", (k, t))
+    k, t, _ = pedir_todo(mod5, 7, 3, "plugin01", "hola")
+    check("repetir hola con el mismo token vale", k == "O", (k, t))
+    mod5.OnInit()  # FL reinicia el script
+    k, t, _ = pedir_todo(mod5, 7, 4, "plugin01", "dump state")
+    check("tras reiniciar el script: token incorrecto", k == "E" and "token incorrecto" in t, (k, t))
+    k, t, _ = pedir_todo(mod5, 7, 5, "plugin01", "hola")
+    k2, t2, _ = pedir_todo(mod5, 7, 6, "plugin01", "dump state")
+    check("tras reiniciar, hola y la orden vuelven a funcionar", k == "O" and k2 == "O", (k, t, k2, t2))
+    k, t, _ = pedir_todo(mod5, 7, 7, "bad", "hola")
+    check("hola con token no válido da error", k == "E", (k, t))
+    k, t, _ = pedir_todo(mod3, 7, 8, "otro0000", "hola")
+    check("con TOKEN_FIJO, hola con otro token da error", k == "E" and mod3._ESTADO["token"] == "pl4g1n00", (k, t))
+
     mod4 = cargar_script(SCRIPT, "bridge2d")
     mod4.open = open_bloqueado
     mod4.OnInit()

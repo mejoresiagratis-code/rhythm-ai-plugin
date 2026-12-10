@@ -1,4 +1,5 @@
 #include "FlLink.h"
+#include "WinMidi.h"
 
 namespace
 {
@@ -107,7 +108,18 @@ juce::String FlLink::open (const juce::String& toFl, const juce::String& fromFl)
 
     output = juce::MidiOutput::openDevice (outId);
     if (output == nullptr)
-        lines.add ("NO: no se pudo abrir la salida '" + outName + juce::String::fromUTF8 ("' (¿ocupada por otro programa?)"));
+    {
+        // Como flbridge.ps1: abrir y cerrar con winmm en cada envío (desde un hilo propio).
+        lines.add ("JUCE no pudo dejar abierta la salida '" + outName + "'. " + juce::String (raiWinmmProbe (outName.toStdString())));
+       #if JUCE_WINDOWS
+        winmmOut = true;
+        winmm.port = outName;
+        winmm.startThread();
+        lines.add ("Se usa winmm (abrir y cerrar en cada orden) para '" + outName + "'.");
+       #else
+        lines.add ("NO: no se pudo abrir la salida '" + outName + "'");
+       #endif
+    }
     input = juce::MidiInput::openDevice (inId, this);
     if (input == nullptr)
         lines.add ("NO: no se pudo abrir la entrada '" + inName + juce::String::fromUTF8 ("' (¿ocupada por otro programa?)"));
@@ -130,6 +142,13 @@ void FlLink::close()
 {
     if (input != nullptr)
         input->stop();
+    if (winmm.isThreadRunning())
+    {
+        winmm.signalThreadShouldExit();
+        winmm.wake.signal();
+        winmm.stopThread (2000);
+    }
+    winmmOut = false;
     std::map<int, Pending> old;
     {
         const juce::ScopedLock sl (lock);
@@ -205,12 +224,59 @@ juce::MemoryBlock FlLink::encodeRequest (int clientByte, int id, char kind, cons
 
 void FlLink::sendRaw (const juce::MemoryBlock& body)
 {
+    if (winmmOut)
+    {
+        // SysEx completo (F0 ... F7) para winmm.
+        juce::MemoryBlock full;
+        const juce::uint8 f0 = 0xF0, f7 = 0xF7;
+        full.append (&f0, 1);
+        full.append (body.getData(), body.getSize());
+        full.append (&f7, 1);
+        winmm.push (std::move (full));
+        return;
+    }
     const juce::ScopedLock sl (lock);
     if (output != nullptr)
         output->sendMessageNow (juce::MidiMessage::createSysExMessage (body.getData(), (int) body.getSize()));
 }
 
+void FlLink::WinmmSender::push (juce::MemoryBlock mb)
+{
+    {
+        const juce::ScopedLock sl (qlock);
+        queue.push_back (std::move (mb));
+    }
+    wake.signal();
+}
+
+void FlLink::WinmmSender::run()
+{
+    while (! threadShouldExit())
+    {
+        wake.wait (500);
+        std::vector<juce::MemoryBlock> batch;
+        {
+            const juce::ScopedLock sl (qlock);
+            batch.swap (queue);
+        }
+        for (auto& mb : batch)
+        {
+            std::string err;
+            if (! raiWinmmSendSysex (port.toStdString(), (const unsigned char*) mb.getData(), mb.getSize(), err))
+            {
+                const juce::ScopedLock sl (qlock);
+                lastError = juce::String (err);
+            }
+        }
+    }
+}
+
 void FlLink::send (const juce::String& command, Callback cb, int timeoutMs)
+{
+    sendInternal (command, std::move (cb), timeoutMs, false);
+}
+
+void FlLink::sendInternal (const juce::String& command, Callback cb, int timeoutMs, bool retried)
 {
     if (! isOpen())
     {
@@ -237,6 +303,8 @@ void FlLink::send (const juce::String& command, Callback cb, int timeoutMs)
         p.cb = std::move (cb);
         p.start = juce::Time::getMillisecondCounterHiRes();
         p.timeoutMs = timeoutMs;
+        p.command = command;
+        p.retried = retried;
         pending[id] = std::move (p);
     }
     sendRaw (encodeRequest (client, id, kindAsk, token, command));
@@ -295,13 +363,36 @@ void FlLink::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessag
 void FlLink::finish (int id, Reply r)
 {
     Callback cb;
+    juce::String command;
+    bool retried = true;
+    int timeoutMs = 4000;
     {
         const juce::ScopedLock sl (lock);
         auto it = pending.find (id);
         if (it == pending.end())
             return;
         cb = std::move (it->second.cb);
+        command = it->second.command;
+        retried = it->second.retried;
+        timeoutMs = it->second.timeoutMs;
         pending.erase (it);
+    }
+    // FL reinició el script y olvidó el token: "hola" y repetir la orden una vez.
+    if (! r.ok && autoHello && ! retried && command != "hola" && r.text.contains ("token incorrecto"))
+    {
+        juce::WeakReference<FlLink> weak (this);
+        auto first = r;
+        sendInternal ("hola", [weak, command, cb, timeoutMs, first] (const Reply& h)
+        {
+            auto* self = weak.get();
+            if (self == nullptr || ! h.ok)
+            {
+                if (cb) cb (first);
+                return;
+            }
+            self->sendInternal (command, cb, timeoutMs, true);
+        }, timeoutMs, true);
+        return;
     }
     if (cb) cb (r);
 }
@@ -327,7 +418,13 @@ void FlLink::checkTimeouts()
     {
         Reply r;
         r.timeout = true;
-        r.text = juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX desactivado en Output?)");
+        juce::String werr;
+        if (winmmOut)
+        {
+            const juce::ScopedLock sl (winmm.qlock);
+            werr = winmm.lastError;
+        }
+        r.text = (werr.isNotEmpty() ? "winmm: " + werr + ". " : juce::String()) + juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX desactivado en Output?)");
         if (e.second) e.second (r);
     }
 }

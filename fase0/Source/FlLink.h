@@ -26,7 +26,12 @@ public:
     // Abre los puertos por nombre (o parte del nombre). Devuelve un texto con lo que pasó.
     juce::String open (const juce::String& toFl = "FLStudioMCP RX", const juce::String& fromFl = "FLStudioMCP TX");
     void close();
-    bool isOpen() const { return output != nullptr && input != nullptr; }
+    bool isOpen() const { return (output != nullptr || winmmOut) && input != nullptr; }
+    bool usingWinmm() const { return winmmOut; }
+
+    // Si una orden vuelve con "token incorrecto" (FL reinició el script), manda "hola" con el
+    // token del plugin y repite la orden una vez.
+    void setAutoHello (bool b) { autoHello = b; }
 
     void setToken (const juce::String& t) { token = t.substring (0, 8).paddedRight ('-', 8); }
     juce::String getToken() const { return token; }
@@ -45,6 +50,8 @@ public:
     static juce::File dataDir();
 
     void send (const juce::String& command, Callback cb, int timeoutMs = 4000);
+    // Empareja el token del plugin con el bridge (sin archivos).
+    void hello (Callback cb) { send ("hola", std::move (cb)); }
 
     // Utilidades para pruebas sin FL: codificar y decodificar el protocolo.
     static juce::MemoryBlock encodeRequest (int client, int id, char kind, const juce::String& token, const juce::String& text);
@@ -54,6 +61,7 @@ public:
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
     void sendRaw (const juce::MemoryBlock& sysexBody);
+    void sendInternal (const juce::String& command, Callback cb, int timeoutMs, bool retried);
     void finish (int id, Reply r);
     void checkTimeouts();
 
@@ -64,6 +72,22 @@ private:
         int chunks = 0;
         double start = 0;
         int timeoutMs = 4000;
+        juce::String command;
+        bool retried = false;
+    };
+
+    // Envíos por winmm en un hilo propio (abrir, mandar, cerrar): nunca en el hilo de FL.
+    struct WinmmSender : juce::Thread
+    {
+        WinmmSender() : juce::Thread ("RAI winmm") {}
+        void run() override;
+        void push (juce::MemoryBlock mb);
+        juce::String port;
+        juce::CriticalSection qlock;
+        std::vector<juce::MemoryBlock> queue;
+        juce::WaitableEvent wake;
+        std::function<void (const juce::String&)> onError;
+        juce::String lastError; // protegido por qlock
     };
 
     juce::CriticalSection lock;
@@ -73,6 +97,9 @@ private:
     juce::String token { "--------" };
     int client = 1;
     int nextId = 1;
+    bool winmmOut = false;
+    bool autoHello = true;
+    WinmmSender winmm;
 
     struct TimeoutTimer : juce::Timer
     {

@@ -53,6 +53,7 @@ foreach(kind Instrumento Efecto)
         Source/FlLink.cpp
         Source/Pyscripts.cpp
         Source/WinKeys.cpp
+        Source/WinMidi.cpp
         Source/PocProcessor.cpp
         Source/PocEditor.cpp)
 
@@ -75,7 +76,7 @@ endforeach()
 option(RAI_FASE0_TESTS "Compilar la prueba del protocolo" OFF)
 if(RAI_FASE0_TESTS)
     juce_add_console_app(RAIFase0Protocolo PRODUCT_NAME "RAIFase0Protocolo")
-    target_sources(RAIFase0Protocolo PRIVATE tests/Protocolo.cpp Source/FlLink.cpp Source/Pyscripts.cpp)
+    target_sources(RAIFase0Protocolo PRIVATE tests/Protocolo.cpp Source/FlLink.cpp Source/Pyscripts.cpp Source/WinMidi.cpp)
     target_compile_definitions(RAIFase0Protocolo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     if(MSVC)
         target_compile_options(RAIFase0Protocolo PRIVATE /utf-8)

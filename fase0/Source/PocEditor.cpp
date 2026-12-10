@@ -350,6 +350,8 @@ void PocEditor::openPorts()
     status.setText (juce::String::fromUTF8 ("Puertos abiertos · cliente ") + juce::String (proc.link.getClient()), juce::dontSendNotification);
     runSteps ("P-01", {
         [] (const juce::StringArray&) { return juce::String ("version"); },
+        // Emparejar el token del plugin (sin archivos en FL). Si el bridge tiene TOKEN_FIJO, da error y no pasa nada.
+        [] (const juce::StringArray&) { return juce::String ("hola"); },
         [] (const juce::StringArray&) { return juce::String ("ping"); },
         [] (const juce::StringArray&) { return juce::String ("dump state"); },
         [] (const juce::StringArray&) { return juce::String ("call channels.getChannelName 0"); }
@@ -359,8 +361,8 @@ void PocEditor::openPorts()
             proc.log (juce::String::fromUTF8 ("P-01: sin respuesta a 'version'. Revisa en Options > MIDI settings: 1) en Input, FLStudioMCP RX con 'Claude Bridge v2'; "
                                               "2) en Output, FLStudioMCP TX con el MISMO número de puerto que RX; 3) en Output, FLStudioMCP RX DESACTIVADO "
                                               "y sin número de puerto (FL lo vuelve a activar al reiniciar: si tiene el mismo número, las respuestas se van a RX en vez de a TX)."));
-        else if (r[2].isEmpty())
-            proc.log ("P-01: FL responde, pero el token no vale. Si 'version' dice token=sesion, pulsa 'Fijar token en el bridge' (o copia el token de View > Script output al campo Token).");
+        else if (r[3].isEmpty())
+            proc.log ("P-01: FL responde, pero el token no vale. Si 'hola' dio error, mira el motivo; si no, copia el token de View > Script output al campo Token.");
         else
             proc.log ("P-01: BIEN. Ahora prueba lo mismo con flbridge.ps1 abierto a la vez ('.\\flbridge.ps1 ping').");
     });

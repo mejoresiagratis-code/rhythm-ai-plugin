@@ -18,7 +18,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configurar
-        run: cmake -B build -A x64 -DRHYTHMAI_VERSION=${{ env.VERSION }} -DRHYTHMAI_BUILD_TESTS=ON
+        # Entre comillas: PowerShell parte -DX=1.0.53 en "-DX=1" y ".0.53", y el plugin salía como versión "1".
+        run: cmake -B build -A x64 "-DRHYTHMAI_VERSION=${{ env.VERSION }}" -DRHYTHMAI_BUILD_TESTS=ON
 
       - name: Compilar
         run: cmake --build build --config Release --target RhythmAI_VST3 RhythmAI_Standalone
@@ -59,7 +60,8 @@ jobs:
       - name: Empaquetar el VST3 con su versión
         shell: pwsh
         run: |
-          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\*" -DestinationPath "installer\Output\RhythmAI-$env:VERSION-VST3.zip" -Force
+          # Solo la carpeta del plugin (sin los .exp y .lib que deja el enlazador).
+          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3" -DestinationPath "installer\Output\RhythmAI-$env:VERSION-VST3.zip" -Force
 
       - name: Publicar en Releases
         if: github.ref == 'refs/heads/main'
@@ -80,7 +82,7 @@ jobs:
           # El zip que se descarga se llama como la versión; las ramas de prueba llevan "-prueba".
           name: RhythmAI-${{ env.VERSION }}-Windows${{ github.ref != 'refs/heads/main' && '-prueba' || '' }}
           path: |
-            build/RhythmAI_artefacts/Release/VST3/
+            build/RhythmAI_artefacts/Release/VST3/Rhythm AI.vst3/
             build/RhythmAI_artefacts/Release/Standalone/
             installer/Output/*.exe
             installer/Output/*.zip

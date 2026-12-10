@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rhythm AI 2.0 · maqueta de interfaz</title>
+<style>
+:root{
+  --bg:#121417; --panel:#1a1d22; --cell:#22262d; --cell2:#2a2f37; --line:#2a2f37; --line2:#353b45;
+  --text:#e8eaed; --dim:#9aa0aa; --faint:#6b717b;
+  --accent:#ff7a3d; --accent-d:#e0662c;
+  --ok:#3cc98a; --warn:#f5c542; --err:#ff5d5d; --info:#4aa8ff;
+  --o-gen:#4aa8ff; --o-emo:#b18cff; --o-usr:#3cc9a7; --o-azar:#f5c542; --o-claude:#ff9f6b;
+  --kick:#ff7a3d; --snare:#ff9f6b; --hat:#f5c542; --clap:#ffb38a; --bass:#4aa8ff; --chords:#b18cff; --lead:#ff6fa8; --pad:#3cc9a7; --pluck:#9be15d; --fx:#5ad1e6;
+  --r:10px; --r-s:7px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0b0c0e;color:var(--text);font-family:"Segoe UI",Inter,system-ui,sans-serif;font-size:14px;line-height:1.35;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.shot{width:1520px;padding:28px 40px 32px;background:#0b0c0e}
+.shot-h{display:flex;align-items:baseline;gap:16px;margin:0 0 16px}
+.shot-h h1{font-size:24px;margin:0;font-weight:700}
+.shot-h span{color:var(--dim);font-size:15px}
+.win{width:1440px;height:900px;background:var(--bg);border:1px solid #2d323b;border-radius:12px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+/* barra superior */
+.top{height:60px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:#15181c;flex:none}
+.logo{font-size:20px;font-weight:700;white-space:nowrap}
+.logo b{color:var(--accent)}
+.logo small{font-size:12px;color:var(--dim);font-weight:500;margin-left:6px}
+.seg{display:inline-flex;background:var(--cell);border-radius:var(--r-s);padding:3px;gap:2px;flex:none}
+.seg a{padding:7px 14px;border-radius:5px;color:var(--dim);font-weight:600;white-space:nowrap;font-size:14px}
+.seg a.on{background:var(--accent);color:#16181b}
+.parte a{padding:7px 10px}
+.seg.soft a.on{background:#3a404b;color:var(--text)}
+.tabs{display:flex;gap:4px;margin-left:10px}
+.tabs a{padding:8px 16px;border-radius:8px;color:var(--dim);font-weight:600;white-space:nowrap}
+.tabs a.on{background:var(--cell2);color:var(--text)}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;background:var(--cell);border-radius:999px;padding:6px 12px;font-size:13px;white-space:nowrap;color:var(--text)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none}
+.dot.off{background:var(--faint)} .dot.warn{background:var(--warn)} .dot.err{background:var(--err)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border-radius:var(--r-s);background:var(--cell);color:var(--text);font-weight:600;white-space:nowrap;border:1px solid transparent;font-size:14px}
+.btn.ghost{background:transparent;border-color:var(--line2)}
+.btn.pri{background:var(--accent);color:#16181b}
+.btn.big{height:52px;font-size:17px;padding:0 26px;border-radius:10px}
+.btn.icon{width:38px;padding:0}
+.btn.sm{height:30px;padding:0 10px;font-size:13px}
+.btn.dis{opacity:.45}
+/* campos */
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.2px;white-space:nowrap}
+.sel{height:40px;background:var(--cell);border-radius:var(--r-s);display:flex;align-items:center;padding:0 12px;gap:8px;white-space:nowrap;overflow:hidden;font-size:15px}
+.sel::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--dim);border-bottom:2px solid var(--dim);transform:rotate(45deg) translateY(-3px);flex:none}
+.sel.nochev::after{display:none}
+.sel .sub{color:var(--dim);font-size:13px}
+.panel{background:var(--panel);border-radius:var(--r);border:1px solid #20242a}
+.lbl{font-size:12px;color:var(--dim);font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+.muted{color:var(--dim)}
+/* origen */
+.o{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 6px;border-radius:5px;font-size:11.5px;font-weight:800;color:#121417}
+.o.g{background:var(--o-gen)} .o.e{background:var(--o-emo)} .o.u{background:var(--o-usr)} .o.a{background:var(--o-azar)} .o.c{background:#ff9f6b} .o.p{background:#8b919b} .o.d{background:#ff6fa8}
+/* pista */
+.trk{display:flex;align-items:center;gap:10px;height:46px;line-height:1.2;padding:0 10px 0 0;border-radius:8px;font-size:15px}
+.trk .bar{width:4px;height:22px;border-radius:2px;flex:none}
+.trk .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk .dest{font-size:12px;color:var(--dim);white-space:nowrap}
+.trk.sel2{background:var(--cell2)}
+.trk.off .nm{color:var(--faint)}
+.ms{width:24px;height:22px;border-radius:5px;border:1px solid var(--line2);font-size:11px;color:var(--dim);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.ms.on{background:var(--warn);color:#121417;border-color:var(--warn)}
+.tg{width:34px;height:20px;border-radius:10px;background:#3a404b;position:relative;flex:none}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#c9ccd1}
+.tg.on::after{left:17px;background:#fff}
+/* anotaciones */
+.n{position:absolute;width:28px;height:28px;border-radius:50%;background:#f5c542;color:#121417;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 0 3px #121417;z-index:20}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px;width:1440px}
+.note{background:#16191d;border:1px solid #23272e;border-radius:10px;padding:14px 16px;display:flex;gap:12px;font-size:14.5px;line-height:1.45;color:#d6d9de}
+.note i{font-style:normal;flex:none;width:26px;height:26px;border-radius:50%;background:#f5c542;color:#121417;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px}
+.note b{color:#fff}
+/* rejilla */
+.grid{position:relative;background:#16191d;border-radius:8px;overflow:hidden}
+.keys{position:absolute;left:0;top:28px;bottom:0;width:46px;background:#1a1d22;border-right:1px solid var(--line)}
+.ruler{position:absolute;left:46px;right:0;top:0;height:28px;border-bottom:1px solid var(--line);background:#1a1d22}
+.cellarea{position:absolute;left:46px;right:0;top:28px;bottom:0}
+.nt{position:absolute;border-radius:3px}
+.gnote{position:absolute;border-radius:3px;border:1px dashed rgba(255,122,61,.55);background:rgba(255,122,61,.08)}
+.gnote.ch{border-color:rgba(177,140,255,.5);background:rgba(177,140,255,.10)}
+/* tarjetas variacion */
+.vcard{background:var(--cell);border-radius:9px;padding:10px 12px;border:2px solid transparent;display:flex;flex-direction:column;gap:6px;min-width:0}
+.vcard.on{border-color:var(--accent);background:#2a221e}
+.vcard .t{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard .s{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini{height:30px;display:flex;align-items:flex-end;gap:2px}
+.mini i{flex:1;background:#4b525e;border-radius:1px}
+.vcard.on .mini i{background:var(--accent)}
+.helpbar{height:32px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;padding:0 20px;gap:10px;font-size:13px;color:var(--dim);background:#15181c;white-space:nowrap;overflow:hidden}
+.helpbar b{color:var(--text)}
+.kbd{border:1px solid var(--line2);border-radius:4px;padding:0 5px;font-size:12px;color:var(--text)}
+/* slider */
+.sld{height:6px;background:#3a404b;border-radius:3px;position:relative;margin:10px 0 6px}
+.sld i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--info)}
+.sld b{position:absolute;top:-6px;width:18px;height:18px;border-radius:50%;background:#fff;margin-left:-9px}
+table{border-collapse:collapse;width:100%}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ---------- utilidades ---------- */
+const $=s=>document.querySelector(s);
+function rnd(seed){let s=seed;return()=>{s=(s*9301+49297)%233280;return s/233280}}
+function topBar(view, mode){
+  const tabs = mode==='facil' ? '' : `<div class="tabs">
+     <a class="${view==='gen'?'on':''}">Generar</a>
+     <a class="${view==='fl'?'on':''}">Proyecto FL</a>
+     <a class="${view==='pat'?'on':''}">Patrones por género</a></div>`;
+  return `<div class="top">
+    <div class="logo">Rhythm <b>AI</b><small>2.0</small></div>
+    <div class="seg" style="margin-left:14px"><a class="${mode==='facil'?'on':''}">Fácil</a><a class="${mode!=='facil'?'on':''}">Completo</a></div>
+    ${tabs}
+    <div class="sp"></div>
+    ${mode==='facil'?'':`<span class="pill" title="Preset"><b style="font-weight:600">Gabber oscuro</b><span style="color:var(--accent)">●</span></span>
+    <div class="btn icon ghost" title="Deshacer">&#8630;</div>`}
+    <span class="pill" style="gap:10px"><span class="dot"></span>FL <span class="num muted">180 BPM</span>${mode==='facil'?'':`<span style="width:1px;height:14px;background:#3a404b"></span><span class="dot"></span>Claude<span style="width:1px;height:14px;background:#3a404b"></span><span class="dot off"></span>IA local`}</span>
+    ${mode==='facil'?'':`<div class="btn ghost">Ajustes</div>`}
+    <div class="btn icon ghost" title="Ayuda">?</div>
+  </div>`;
+}
+function genBar(){
+  return `<div style="display:flex;gap:14px;align-items:flex-end;padding:16px 20px;border-bottom:1px solid var(--line);flex:none;background:#15181c">
+    <div class="field" style="width:180px;flex:none"><label>Género</label><div class="sel">Gabber 90s</div></div>
+    <div class="field" style="width:140px;flex:none"><label>Emoción</label><div class="sel">Oscura</div></div>
+    <div class="field" style="flex:none"><label>Parte de la canción</label>
+      <div class="seg soft parte" style="height:40px;align-items:center"><a>Intro</a><a>Build-up</a><a class="on" style="background:var(--accent);color:#16181b">Drop</a><a>Break</a><a>Groove</a><a>Outro</a><a>Tema entero</a></div></div>
+    <div class="field" style="width:84px;flex:none"><label>Compases</label><div class="sel num">8</div></div>
+    <div class="field" style="width:130px;flex:none"><label>Tono</label><div class="sel">La menor</div></div>
+    <div class="sp"></div>
+    <div class="btn ghost icon" style="height:40px;width:44px;flex:none" title="Describir con palabras / pedir a Claude">✎</div>
+    <div class="btn pri big" style="width:170px;flex:none">Generar</div>
+  </div>`;
+}
+const TRACKS=[
+ ['g','PERCUSIÓN'],
+ ['Kick','--kick','Ch 1 Kick',1],['Snare','--snare','Ch 2 Snare',0],['Clap','--clap','Ch 3 Clap',1],['Hat','--hat','Ch 4 Hat',1],['Open hat','--hat','Ch 5',0],['Riser FX','--fx','Ch 9 FX',1],
+ ['g','MELÓDICOS'],
+ ['Bajo','--bass','Ch 6 Serum 2',1,true],['Acordes','--chords','Ch 7 Sylenth1',1],['Lead','--lead','Ch 8 Serum 2',1],['Pad','--pad','sin canal',0],
+];
+function trackList(sel='Bajo', showDest=true){
+  let h='';
+  for(const t of TRACKS){
+    if(t[0]==='g'){h+=`<div class="lbl" style="margin:14px 0 6px 12px">${t[1]}</div>`;continue}
+    const on=t[3]; const isSel=t[0]===sel;
+    h+=`<div class="trk ${isSel?'sel2':''} ${on?'':'off'}"><span class="bar" style="background:var(${t[1]});opacity:${on?1:.35}"></span>
+      <span class="nm">${t[0]}${showDest?`<br><span class="dest">→ ${t[2]}</span>`:''}</span>
+      <span class="ms">M</span><span class="ms">S</span><span class="tg ${on?'on':''}"></span></div>`;
+  }
+  return h;
+}
+function noteGrid(w,h,opts={}){
+  // piano roll del bajo con kick y acordes de fondo
+  const rows=['A2','G2','E2','D2','C2','A1'];
+  const steps=32; const cw=(w-46)/steps; const rh=(h-28)/rows.length;
+  let s=`<div class="grid" style="width:${w}px;height:${h}px"><div class="ruler">`;
+  for(let b=0;b<2;b++){for(let q=0;q<4;q++){s+=`<span class="num" style="position:absolute;left:${(b*16+q*4)*cw+6}px;top:6px;font-size:12px;color:${q?'var(--faint)':'var(--dim)'}">${b+1}${q?'.'+(q+1):''}</span>`}}
+  s+=`</div><div class="keys">`;
+  rows.forEach((r,i)=>{s+=`<span style="position:absolute;left:8px;top:${i*rh+rh/2-8}px;font-size:12px;color:var(--dim)">${r}</span>`});
+  s+=`</div><div class="cellarea">`;
+  for(let i=0;i<=steps;i++){s+=`<div style="position:absolute;left:${i*cw}px;top:0;bottom:0;width:1px;background:${i%16==0?'#3a404b':i%4==0?'#2a2f37':'#1e2227'}"></div>`}
+  rows.forEach((r,i)=>{s+=`<div style="position:absolute;left:0;right:0;top:${(i+1)*rh}px;height:1px;background:#1e2227"></div>`});
+  // acordes de fondo
+  [[0,8,0],[8,8,1],[16,8,2],[24,8,0]].forEach(([a,l,rw])=>{s+=`<div class="gnote ch" style="left:${a*cw+1}px;width:${l*cw-2}px;top:${rw*rh+4}px;height:${rh-8}px"></div>`});
+  // kick de fondo
+  for(let i=0;i<steps;i+=4){s+=`<div class="gnote" style="left:${i*cw+2}px;width:${cw-4}px;top:${5*rh+5}px;height:${rh-10}px"></div>`}
+  // bajo rodante
+  const r=rnd(7);
+  for(let i=0;i<steps;i++){ if(i%4===0) continue; const row = i%4===2?5:(r()>.7?4:5); s+=`<div class="nt" style="left:${i*cw+2}px;width:${cw-4}px;top:${row*rh+6}px;height:${rh-12}px;background:var(--bass);opacity:${.7+r()*.3}"></div>`}
+  s+=`<div style="position:absolute;left:${10*cw}px;top:0;bottom:0;width:2px;background:#fff;opacity:.8"></div>`;
+  s+=`</div></div>`;
+  return s;
+}
+function miniBars(seed,n=16){const r=rnd(seed);let s='<div class="mini">';for(let i=0;i<n;i++){s+=`<i style="height:${i%4==0?100:Math.round(15+r()*70)}%"></i>`}return s+'</div>'}
+function varCards(sel=3){
+  const tags=['reglas','síncopas','relleno','corte final','rodante','galope','tresillos','Claude'];
+  let s='';
+  for(let i=1;i<=8;i++){s+=`<div class="vcard ${i===sel?'on':''}"><div class="t">${i}. Drop ${i}</div><div class="s">${tags[i-1]}</div>${miniBars(i*13)}</div>`}
+  return s;
+}
+function shot(id,title,sub,body,notes){
+  return `<section class="shot" id="${id}"><div class="shot-h"><h1>${title}</h1><span>${sub}</span></div>${body}
+  <div class="notes">${notes.map((n,i)=>`<div class="note"><i>${i+1}</i><div>${n}</div></div>`).join('')}</div></section>`;
+}
+const N=(k,x,y)=>`<div class="n" style="left:${x}px;top:${y}px">${k}</div>`;
+
+/* ================= 1. VISTA PRINCIPAL ================= */
+const s1 = `<div class="win">${topBar('gen','completo')}${genBar()}
+  <div style="flex:1;display:flex;gap:14px;padding:14px 20px 0;min-height:0">
+    <div class="panel" style="width:250px;padding:6px 8px;overflow:hidden;flex:none">
+      ${trackList('Bajo')}
+      <div class="muted" style="font-size:13px;margin:10px 12px">+ 6 pistas que no usa Gabber</div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:10px;height:34px">
+        <span style="font-weight:700;font-size:16px;white-space:nowrap"><span class="dot" style="display:inline-block;background:var(--bass);margin-right:8px"></span>Bajo</span>
+        <span class="muted" style="font-size:13px;white-space:nowrap">Detrás:</span>
+        <span class="pill" style="background:#3a261c;color:#ffb38a">Kick ✓</span><span class="pill" style="background:#2c2540;color:#cdb8ff">Acordes ✓</span><span class="pill">+</span>
+        <div class="sp"></div>
+        <span class="pill num" title="Semilla de la variación: cópiala o fíjala para repetir">Semilla 48213 · fijar</span>
+        <div class="sel num" style="height:32px;font-size:13px;width:110px">16 pasos</div>
+        <div class="btn sm ghost">−</div><div class="btn sm ghost">+</div><div class="btn sm ghost">Ajustar</div>
+      </div>
+      ${noteGrid(780,404)}
+      <div style="display:grid;grid-template-columns:repeat(8,1fr);gap:8px">${varCards(3)}</div>
+    </div>
+    <div class="panel" style="width:330px;padding:16px;flex:none;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:var(--bass);width:12px;height:12px"></span><b style="font-size:18px">Bajo</b><div class="sp"></div><div class="btn sm ghost">Mono</div><div class="btn sm ghost">Fijar</div></div>
+      <div class="field"><label>Densidad · <span class="num">62 %</span></label><div class="sld"><i style="width:62%"></i><b style="left:62%"></b></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field"><label>Octava</label><div class="sel num">0</div></div>
+        <div class="field"><label>Duración de nota</label><div class="sel">Según género</div></div>
+      </div>
+      <div class="field"><label>Cómo toca</label><div class="sel">Según género <span class="sub">(rodante)</span></div></div>
+      <div class="field"><label>Swing · <span class="num">0 %</span></label><div class="sld"><i style="width:0%"></i><b style="left:2%"></b></div></div>
+      <div style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;font-weight:600"><span>▸ Más ajustes</span><span class="muted" style="font-size:13px">Ritmo · Expresión · Propio</span></div>
+        <div style="display:flex;justify-content:space-between;font-weight:600"><span>▸ Sonido al escuchar</span><span class="muted" style="font-size:13px">Canal FL 6</span></div>
+        <div style="display:flex;justify-content:space-between;font-weight:600"><span>▸ Armonía</span><span class="muted" style="font-size:13px">sigue a Acordes</span></div>
+      </div>
+      <div class="sp"></div>
+      <div class="btn ghost" style="justify-content:space-between"><span>Por qué suena así</span><span class="muted" style="font-size:13px">ver valores</span></div>
+    </div>
+  </div>
+  <div style="height:76px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px">
+    <div class="btn big" style="background:#e8eaed;color:#121417;width:170px">▶ Escuchar</div>
+    <div class="btn big ghost">Guardar todo</div>
+    <div class="btn big ghost">Tu melodía / audio</div>
+    <div class="sp"></div>
+    <div class="btn big ghost" style="border:2px dashed #4b525e;color:var(--dim)">⇲ Arrastra Bajo</div>
+    <div class="btn pri big" style="width:250px;justify-content:space-between"><span>Enviar a FL</span><span style="font-size:13px;font-weight:600;opacity:.8">6 pistas · Sustituir</span></div>
+  </div>
+  <div class="helpbar"><b>Densidad:</b> cuántas notas toca la pista. Ejemplo: 30 % = bajo con huecos; 80 % = bajo rodante continuo. <span class="sp"></span><span class="kbd">Espacio</span> escuchar · <span class="kbd">G</span> generar · <span class="kbd">1-8</span> elegir variación</div>
+  ${N(1,192,110)}${N(2,1236,66)}${N(3,10,175)}${N(4,560,212)}${N(5,470,622)}${N(6,1402,175)}${N(7,1150,800)}${N(8,1100,40)}${N(9,4,860)}
+</div>`;
+const n1=[
+ '<b>Flujo principal en una sola línea:</b> género → emoción → parte → <b>Generar</b>. Compases y tono quedan al lado; tempo y tonalidad se leen de FL si está conectado.',
+ '<b>Generar</b> es el único botón naranja grande arriba. El lápiz (<b>Describir</b>) abre el texto libre y la petición a Claude (antes ocupaba una barra entera).',
+ '<b>Lista de pistas</b> con el canal de FL de destino debajo del nombre (→ Ch 6 Serum 2). M = silencio, S = solo, interruptor = suena o no.',
+ '<b>Rejilla / piano roll</b> amplia (780 × 400 px). Kick y Acordes se ven detrás en transparente; solo para mirar. Zoom y pasos arriba a la derecha.',
+ '<b>8 variaciones</b> en una fila, siempre visibles, con miniatura. Teclas 1-8 para elegir. La 8 vino de Claude (etiqueta en la tarjeta).',
+ '<b>Panel de la pista:</b> 4 controles + swing a la vista. Todo lo demás (Ritmo, Expresión, Propio, Sonido, Armonía) plegado. "Por qué suena así" abre sus valores reales.',
+ '<b>Enviar a FL</b> (botón principal abajo) recuerda el último modo y cuántas pistas van. Arrastrar sigue existiendo a su izquierda.',
+ '<b>Estado siempre visible:</b> FL Studio (bridge) con su tempo, Claude e IA local. Punto verde = conectado, gris = apagado, amarillo = espera, rojo = fallo.',
+ '<b>Ayuda en 3 capas:</b> consejo corto al pasar el ratón, explicación con ejemplo en la barra de abajo, y la guía con <b>?</b>. Atajos de teclado a la derecha.'
+];
+
+/* ================= 2. ENVIAR A FL ================= */
+function modeCard(name,desc,on,diagram){
+  return `<div style="background:${on?'#2a221e':'var(--cell)'};border:2px solid ${on?'var(--accent)':'transparent'};border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px">
+    <div style="font-weight:700;font-size:16px">${name}</div>${diagram}<div class="muted" style="font-size:13px;line-height:1.4">${desc}</div></div>`;
+}
+const blk=(c,w,lbl='')=>`<span style="display:inline-flex;align-items:center;justify-content:center;height:22px;flex:${w} 1 0;min-width:0;background:${c};border-radius:4px;font-size:11px;font-weight:700;color:#121417">${lbl}</span>`;
+const dia=(...b)=>`<div style="display:flex;gap:3px;background:#16191d;border-radius:6px;padding:8px;height:38px;align-items:center">${b.join('')}</div>`;
+const rowSend=(on,name,col,ch,pat,note='')=>`<tr style="border-top:1px solid var(--line)">
+  <td style="padding:6px 6px;width:34px"><span style="display:inline-block;width:18px;height:18px;border-radius:4px;background:${on?'var(--accent)':'transparent'};border:2px solid ${on?'var(--accent)':'#4b525e'}"></span></td>
+  <td style="padding:6px 6px;font-weight:600;white-space:nowrap"><span class="dot" style="display:inline-block;background:var(${col});margin-right:8px"></span>${name}</td>
+  <td style="padding:6px"><div class="sel" style="height:36px;font-size:14px">${ch}</div></td>
+  <td style="padding:6px"><div class="sel" style="height:36px;font-size:14px">${pat}</div></td>
+  <td style="padding:6px 10px;font-size:13px;color:var(--dim);white-space:nowrap">${note}</td></tr>`;
+const s2 = `<div class="win">${topBar('gen','completo')}${genBar()}
+ <div style="position:absolute;inset:60px 0 0 0;background:rgba(8,9,11,.72);z-index:5"></div>
+ <div class="panel" style="position:absolute;left:170px;top:92px;width:1100px;height:780px;z-index:6;background:#1a1d22;border:1px solid #333a44;box-shadow:0 20px 60px rgba(0,0,0,.6);display:flex;flex-direction:column">
+   <div style="display:flex;align-items:center;gap:14px;padding:18px 24px;border-bottom:1px solid var(--line)">
+     <b style="font-size:21px">Enviar a FL Studio</b>
+     <div class="seg soft" style="margin-left:10px"><a class="on">Enviar al piano roll</a><a>Traer desde el piano roll</a></div>
+     <div class="sp"></div><span class="pill"><span class="dot"></span>Bridge conectado · Proyecto "medipronew126"</span><div class="btn icon ghost">✕</div>
+   </div>
+   <div style="display:flex;gap:22px;padding:18px 24px;flex:1;min-height:0">
+     <div style="flex:1.25;display:flex;flex-direction:column;gap:10px;min-width:0">
+       <div class="lbl">1 · Qué pistas y a qué canal</div>
+       <table style="font-size:14px">
+         <tr class="muted" style="font-size:12px;text-align:left"><th></th><th style="padding:4px 6px">Pista</th><th style="padding:4px 6px;width:220px">Canal de FL</th><th style="padding:4px 6px;width:170px">Patrón</th><th style="padding:4px 10px;text-align:left">Camino</th></tr>
+         ${rowSend(1,'Kick','--kick','1 · Kick 909','Drop A (nuevo)','pasos')}
+         ${rowSend(1,'Clap','--clap','3 · Clap','Drop A (nuevo)','pasos')}
+         ${rowSend(1,'Hat','--hat','4 · Hat','Drop A (nuevo)','pasos')}
+         ${rowSend(1,'Riser FX','--fx','9 · FX Riser','Drop A (nuevo)','piano roll')}
+         ${rowSend(1,'Bajo','--bass','6 · Serum 2 (Bass)','Drop A (nuevo)','piano roll')}
+         ${rowSend(1,'Acordes','--chords','7 · Sylenth1 Pad','Drop A (nuevo)','piano roll')}
+         ${rowSend(0,'Lead','--lead','8 · Serum 2 Lead','—','')}
+       </table>
+       <div class="muted" style="font-size:13px;line-height:1.45">El canal se recuerda por pista (por su nombre). Si no hay, se propone el canal de FL con el mismo nombre. Crear canales nuevos no se puede desde fuera de FL.</div>
+       <div style="display:flex;align-items:center;gap:10px;font-size:14px;margin-top:2px"><span style="display:inline-block;width:18px;height:18px;border-radius:4px;background:var(--accent)"></span>Copia del pattern antes de sustituir</div>
+       <div style="background:#2a2616;border:1px solid #5a4a1a;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.45;color:#f0dca0"><b style="color:#f5c542">Una vez por sesión:</b> en FL, abre un piano roll y pulsa Tools &gt; Scripting &gt; <b>Rhythm AI - Aplicar</b>. Después las melódicas van solas. La batería (pasos) no lo necesita.</div>
+     </div>
+     <div style="flex:1;display:flex;flex-direction:column;gap:10px;min-width:0">
+       <div class="lbl">2 · Cómo se pega</div>
+       <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+         ${modeCard('Sustituir','Borra las notas del patrón y pone las nuevas.',true,dia(blk('var(--accent)',200,'nuevo')))}
+         ${modeCard('Pegar detrás','Las nuevas van en el compás siguiente a lo que ya hay.',false,dia(blk('#5b636f',96,'antes'),blk('var(--accent)',100,'nuevo')))}
+         ${modeCard('Pegar delante','Las nuevas van primero y lo de antes se corre.',false,dia(blk('var(--accent)',100,'nuevo'),blk('#5b636f',96,'antes')))}
+         ${modeCard('Trocear en slices','Corta en trozos y los reordena, repite o da la vuelta.',false,dia(blk('var(--accent)',47,'1'),blk('var(--accent)',47,'2'),blk('var(--accent)',47,'3'),blk('var(--accent)',47,'4')))}
+       </div>
+       <div style="display:flex;gap:10px;align-items:flex-end">
+         <div class="field" style="flex:1"><label>Trozos (solo Trocear)</label><div class="sel" style="opacity:.5">1/4 · reordenar</div></div>
+         <div class="field" style="flex:1"><label>Variación</label><div class="sel">3 · Drop 3</div></div>
+       </div>
+       <div class="lbl" style="margin-top:4px">Así quedará el patrón "Drop A" en FL</div>
+       <div style="background:#16191d;border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:5px">
+         ${[['Kick','--kick'],['Clap','--clap'],['Hat','--hat'],['Bajo','--bass'],['Acordes','--chords']].map(([n,c],k)=>`<div style="display:flex;align-items:center;gap:10px;height:15px"><span style="width:64px;font-size:12px;color:var(--dim)">${n}</span><div style="flex:1;display:flex;gap:2px;height:11px">${Array.from({length:32},(_,i)=>`<i style="flex:1;border-radius:1px;background:${(k==0&&i%4==0)||(k==1&&i%8==4)||(k==2&&i%4==2)||(k==3&&i%4!=0)||(k==4&&i%8<6)?`var(${c})`:'#262a31'}"></i>`).join('')}</div></div>`).join('')}
+         <div class="muted" style="font-size:12px;margin-left:74px">8 compases · se escribe con el script de piano roll de FL</div>
+       </div>
+     </div>
+   </div>
+   <div style="display:flex;align-items:center;gap:12px;padding:16px 24px;border-top:1px solid var(--line)">
+     <span class="muted" style="font-size:13px;max-width:560px;line-height:1.4">Antes de cambiar nada se guarda una copia del patrón. <b style="color:var(--text)">Deshacer último envío</b> lo devuelve a como estaba.</span>
+     <div class="sp"></div>
+     <div class="btn big ghost">Deshacer último envío</div>
+     <div class="btn pri big" style="width:230px">Enviar 6 pistas</div>
+   </div>
+ </div>
+ ${N(1,184,180)}${N(2,738,180)}${N(3,1250,106)}${N(4,152,800)}${N(5,1258,800)}${N(6,762,540)}${N(7,738,636)}${N(8,152,600)}
+</div>`;
+const n2=[
+ '<b>Una fila por pista</b>, con casilla, canal de FL (lista leída del Channel Rack por el bridge) y patrón destino. El canal elegido se guarda en el preset.',
+ '<b>4 modos con dibujo:</b> Sustituir, Pegar detrás, Pegar delante y Trocear en slices. El dibujo enseña qué pasa antes de pulsar.',
+ '<b>Estado del bridge</b> y nombre del proyecto abierto. Sin bridge, esta ventana solo ofrece arrastrar y "Guardar .mid".',
+ '<b>Red de seguridad:</b> copia del patrón antes de escribir y "Deshacer último envío". Nada se pierde por probar.',
+ '<b>Un solo botón</b> que dice cuántas pistas van. Al terminar: aviso "6 pistas enviadas al patrón Drop A" en la barra de ayuda.',
+ '<b>Trocear:</b> tamaño del trozo (1/1 a 1/16) y qué hacer: reordenar, stutter, gate, reverse, medio, doble o huecos. Solo se activa en ese modo.',
+ '<b>Vista previa</b> de cómo quedará el patrón antes de enviar: cada pista en su fila, con su color.',
+ '<b>Camino por pista:</b> la batería en 1/16 va por <b>pasos</b> (directo por el bridge); las melódicas van al <b>piano roll</b> con el script de FL, que hay que activar con un clic por sesión (aviso ámbar).'
+];
+
+/* ================= 3. TRAER DESDE FL ================= */
+function diffGrid(w,h){
+  const steps=32, cw=(w-46)/steps, rows=6, rh=(h-28)/rows;
+  let s=`<div class="grid" style="width:${w}px;height:${h}px"><div class="ruler"><span style="position:absolute;left:8px;top:6px;font-size:12px;color:var(--dim)">1</span><span style="position:absolute;left:${16*cw+8}px;top:6px;font-size:12px;color:var(--dim)">2</span></div><div class="keys">${['A2','G2','E2','D2','C2','A1'].map((r,i)=>`<span style="position:absolute;left:8px;top:${i*rh+rh/2-8}px;font-size:12px;color:var(--dim)">${r}</span>`).join('')}</div><div class="cellarea">`;
+  for(let i=0;i<=steps;i++){s+=`<div style="position:absolute;left:${i*cw}px;top:0;bottom:0;width:1px;background:${i%16==0?'#3a404b':i%4==0?'#2a2f37':'#1e2227'}"></div>`}
+  const r=rnd(3);
+  for(let i=0;i<steps;i++){ if(i%4===0) continue; const row=i%4===2?5:(i%8===1?3:4);
+    let col='var(--bass)', extra='';
+    if(i===9||i===21){col='transparent';extra='border:2px dashed #ff5d5d;'}
+    if(i===14||i===26){col='var(--ok)'}
+    s+=`<div class="nt" style="left:${i*cw+2}px;width:${cw-4}px;top:${row*rh+6}px;height:${rh-12}px;background:${col};${extra}"></div>`}
+  s+=`<div class="nt" style="left:${30*cw+2}px;width:${cw*2-4}px;top:${1*rh+6}px;height:${rh-12}px;background:var(--ok)"></div>`;
+  return s+`</div></div>`;
+}
+const s3 = `<div class="win">${topBar('gen','completo')}${genBar()}
+ <div style="position:absolute;inset:60px 0 0 0;background:rgba(8,9,11,.72);z-index:5"></div>
+ <div class="panel" style="position:absolute;left:170px;top:92px;width:1100px;height:780px;z-index:6;background:#1a1d22;border:1px solid #333a44;box-shadow:0 20px 60px rgba(0,0,0,.6);display:flex;flex-direction:column">
+   <div style="display:flex;align-items:center;gap:14px;padding:18px 24px;border-bottom:1px solid var(--line)">
+     <b style="font-size:21px">Enviar a FL Studio</b>
+     <div class="seg soft" style="margin-left:10px"><a>Enviar al piano roll</a><a class="on">Traer desde el piano roll</a></div>
+     <div class="sp"></div><span class="pill"><span class="dot"></span>Bridge conectado</span><div class="btn icon ghost">✕</div>
+   </div>
+   <div style="padding:18px 24px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+     <div style="display:flex;gap:14px;align-items:flex-end">
+       <div class="field" style="width:260px"><label>Desde el canal de FL</label><div class="sel">6 · Serum 2 (Bass)</div></div>
+       <div class="field" style="width:200px"><label>Patrón</label><div class="sel">Drop A</div></div>
+       <div class="field" style="width:200px"><label>A la pista</label><div class="sel">Bajo</div></div>
+       <div class="sp"></div>
+       <div class="btn ghost" style="height:40px">Leer otra vez</div>
+     </div>
+     <div style="display:flex;gap:18px;font-size:13px;align-items:center">
+       <span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--bass);vertical-align:-1px"></span> igual que lo enviado</span>
+       <span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--ok);vertical-align:-1px"></span> añadida en FL (3)</span>
+       <span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;border:2px dashed var(--err);vertical-align:-2px"></span> borrada en FL (2)</span>
+       <span class="muted">· 1 nota con otra velocity</span>
+     </div>
+     ${diffGrid(1052,280)}
+     <div class="lbl" style="margin-top:4px">Cómo guardarlo</div>
+     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+       ${modeCard('Como variación nueva','Tarjeta "9 · Editada en FL", hija de la 3. La pista queda fijada.',true,'')}
+       ${modeCard('Sobrescribir la variación 3','Cambia la variación elegida por lo que hay en FL.',false,'')}
+       ${modeCard('Como Tu melodía','La usa de base para generar 8 variaciones nuevas.',false,'')}
+     </div>
+   </div>
+   <div style="display:flex;align-items:center;gap:12px;padding:16px 24px;border-top:1px solid var(--line)">
+     <span class="muted" style="font-size:13px;line-height:1.4;max-width:620px">Batería: se lee directa (pasos). Melódicas: en el piano roll de FL pulsa Tools &gt; Scripting &gt; <b style="color:var(--text)">Rhythm AI - Enviar al plugin</b>.</span>
+     <div class="sp"></div><div class="btn big ghost">Cargar .mid o .flp</div><div class="btn big ghost">Cancelar</div><div class="btn pri big" style="width:210px">Guardar en el plugin</div>
+   </div>
+ </div>
+ ${N(1,152,180)}${N(2,152,262)}${N(3,152,600)}${N(4,1258,800)}
+</div>`;
+const n3=[
+ '<b>De dónde y a dónde:</b> canal y patrón de FL → pista del plugin. Se propone solo el canal al que se envió esa pista la última vez.',
+ '<b>Comparación clara</b> con lo que se envió: igual, añadida o borrada en FL. Así se ve de un vistazo qué cambió Pablo a mano.',
+ '<b>3 formas de guardar:</b> variación nueva (por defecto, no se pierde nada), sobrescribir, o usarlo como Tu melodía para generar más.',
+ '<b>Ida y vuelta completa:</b> generar → enviar → retocar en FL → traer → seguir generando. Sin bridge, o si el script no puede escribir archivos, se usa "Cargar .mid o .flp" (Exportar MIDI en FL: Mayús+Ctrl+M).'
+];
+
+/* ================= 4. PROYECTO FL / MIXER ================= */
+function strip(i,name,col,vol,peak,sel=false){
+  return `<div style="width:76px;flex:none;background:${sel?'#262b33':'var(--cell)'};border:2px solid ${sel?'var(--accent)':'transparent'};border-radius:8px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:7px">
+    <div class="num muted" style="font-size:12px">${i}</div>
+    <div style="height:4px;width:100%;background:${col};border-radius:2px"></div>
+    <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;text-align:center">${name}</div>
+    <div style="display:flex;gap:6px;height:230px;align-items:flex-end">
+      <div style="width:8px;height:100%;background:#16191d;border-radius:3px;position:relative;overflow:hidden"><div style="position:absolute;bottom:0;left:0;right:0;height:${peak}%;background:linear-gradient(to top,#3cc98a 0%,#3cc98a 70%,#f5c542 88%,#ff5d5d 100%)"></div></div>
+      <div style="width:24px;height:100%;position:relative"><div style="position:absolute;left:11px;top:0;bottom:0;width:2px;background:#3a404b"></div><div style="position:absolute;left:0;bottom:${vol}%;width:24px;height:12px;border-radius:3px;background:#c9ccd1;margin-bottom:-6px"></div></div>
+    </div>
+    <div class="num" style="font-size:12px">${(vol/100*12-9).toFixed(1)} dB</div>
+    <div style="display:flex;gap:4px"><span class="ms">M</span><span class="ms">S</span></div>
+  </div>`;
+}
+const chRow=(n,name,plug,ins,col)=>`<div style="display:flex;align-items:center;gap:10px;height:40px;border-bottom:1px solid var(--line);font-size:14px">
+  <span class="num muted" style="width:20px">${n}</span><span style="width:4px;height:20px;background:var(${col});border-radius:2px"></span>
+  <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}<br><span class="muted" style="font-size:12px">${plug}</span></span>
+  <span class="num muted" style="font-size:12px;white-space:nowrap">→ Ins ${ins}</span></div>`;
+const prm=(n,v,pct,o='')=>`<div style="display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)">
+  <div style="display:flex;justify-content:space-between;font-size:14px"><span>${n}</span><span class="num" style="font-weight:600">${v}</span></div>
+  <div class="sld" style="margin:4px 0"><i style="width:${pct}%;background:var(--accent)"></i><b style="left:${pct}%;width:14px;height:14px;top:-4px;margin-left:-7px"></b></div></div>`;
+const s4 = `<div class="win">${topBar('fl','completo')}
+  <div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);background:#15181c">
+    <b style="font-size:17px">medipronew126.flp</b><span class="muted">· leído hace 2 s</span>
+    <div class="btn sm ghost">Actualizar</div>
+    <div class="sp"></div>
+    <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label>Tempo</label><div class="sel nochev num" style="width:90px;height:36px">180,000</div></div>
+    <div class="btn ghost">▶ Play en FL</div><div class="btn ghost">Guardar proyecto…</div>
+  </div>
+  <div style="flex:1;display:flex;gap:14px;padding:14px 20px;min-height:0">
+    <div class="panel" style="width:260px;padding:12px 14px;flex:none;overflow:hidden">
+      <div class="lbl" style="margin-bottom:6px">Canales (Channel Rack)</div>
+      ${chRow(1,'Kick 909','Sampler','11','--kick')}${chRow(2,'Snare','Sampler','12','--snare')}${chRow(3,'Clap','Sampler','13','--clap')}${chRow(4,'Hat','Sampler','14','--hat')}${chRow(6,'Bass','Serum 2','5','--bass')}${chRow(7,'Pad','Sylenth1','6','--chords')}${chRow(8,'Lead','Serum 2','7','--lead')}${chRow(9,'FX Riser','Sampler','9','--fx')}
+      <div class="muted" style="font-size:12.5px;margin-top:10px;line-height:1.4">Clic en un canal = ver su insert. Doble clic = usarlo de destino para la pista que tenga el mismo nombre.</div>
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:12px;min-width:0">
+      <div class="panel" style="padding:12px 14px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span class="lbl">Mixer</span><span class="muted" style="font-size:13px">· picos antes del fader, cada 200 ms mientras suena</span><div class="sp"></div><div class="btn sm ghost">Inserts 1-8 ▸</div></div>
+        <div style="display:flex;gap:8px">
+          ${strip('M','Master','#e8eaed',70,62)}${strip(5,'Bass','var(--bass)',62,74,true)}${strip(6,'Pad','var(--chords)',55,40)}${strip(7,'Lead','var(--lead)',58,55)}${strip(9,'FX','var(--fx)',45,20)}${strip(11,'Kick','var(--kick)',72,92)}${strip(12,'Snare','var(--snare)',60,50)}
+        </div>
+      </div>
+      <div class="panel" style="padding:12px 14px;display:flex;align-items:center;gap:14px">
+        <div style="flex:none"><div class="lbl">Escuchar del mixer</div><div class="muted" style="font-size:12px;margin-top:3px">con "Rhythm AI Oído"</div></div>
+        <div class="sel" style="width:190px;height:38px;flex:none">Insert 7 · Lead</div>
+        <div style="flex:1;min-width:60px;height:30px;background:#16191d;border-radius:6px;position:relative;overflow:hidden">${(()=>{let s='';const r=rnd(5);for(let i=0;i<70;i++){const h=10+r()*80;s+=`<i style="position:absolute;left:${i*1.43}%;width:.9%;top:${50-h/2}%;height:${h}%;background:var(--lead);opacity:.75;border-radius:1px"></i>`}return s})()}</div>
+        <div class="btn ghost" style="flex:none">Pasar a MIDI</div><div class="btn ghost" style="flex:none">Seguir ritmo</div>
+      </div>
+      <div class="panel" style="padding:12px 14px;flex:1;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px"><span class="lbl">Canal 6 · Bass</span><span class="muted" style="font-size:13px">· Serum 2 · va al insert 5</span><div class="sp"></div><div class="btn sm ghost">Usar para la pista Bajo</div></div>
+        <div style="display:flex;gap:10px;align-items:flex-start"><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 210deg,#3a404b 210deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Volumen</div><div class="num" style="font-size:13px;font-weight:600">78 %</div></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 135deg,#3a404b 135deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Paneo</div><div class="num" style="font-size:13px;font-weight:600">C</div></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 135deg,#3a404b 135deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Tono</div><div class="num" style="font-size:13px;font-weight:600">0 st</div></div><div style="width:1px;align-self:stretch;background:var(--line);margin:0 8px"></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 113deg,#3a404b 113deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Macro 1</div><div class="num" style="font-size:13px;font-weight:600">42 %</div></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 27deg,#3a404b 27deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Macro 2</div><div class="num" style="font-size:13px;font-weight:600">10 %</div></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 170deg,#3a404b 170deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Cutoff</div><div class="num" style="font-size:13px;font-weight:600">63 %</div></div><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:92px"><div style="width:52px;height:52px;border-radius:50%;background:conic-gradient(from 225deg,var(--accent) 0 67deg,#3a404b 67deg 270deg,transparent 270deg);display:flex;align-items:center;justify-content:center"><div style="width:40px;height:40px;border-radius:50%;background:var(--cell)"></div></div><div style="font-size:12.5px;color:var(--dim);white-space:nowrap">Drive</div><div class="num" style="font-size:13px;font-weight:600">25 %</div></div></div>
+      </div>
+    </div>
+    <div class="panel" style="width:330px;padding:14px 16px;flex:none;display:flex;flex-direction:column;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">Insert 5 · Bass</b></div>
+      <div class="lbl" style="margin:12px 0 6px">Efectos del insert</div>
+      ${[['1','Fruity Parametric EQ 2',1],['2','Fruity Compressor',1],['3','Fruity Soft Clipper',0]].map(([n,p,on])=>`<div style="display:flex;align-items:center;gap:10px;height:36px;${n==='1'?'background:var(--cell2);border-radius:6px;padding:0 8px;margin:0 -8px':''}"><span class="num muted" style="width:14px">${n}</span><span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p}</span><span class="tg ${on?'on':''}"></span></div>`).join('')}
+      <div class="muted" style="font-size:12.5px;margin:6px 0 10px">Cargar o quitar efectos y presets: solo desde FL (o pídeselo a Claude).</div>
+      <div class="lbl" style="margin:4px 0 2px">Parámetros · EQ 2</div>
+      ${prm('Banda 1 · frecuencia','47 Hz',18)}${prm('Banda 1 · nivel','−6,0 dB',33)}${prm('Banda 4 · nivel','+1,5 dB',54)}${prm('Nivel general','0,0 dB',50)}
+      <div class="sp"></div>
+      <div class="btn ghost" style="width:100%">Leer más parámetros (de 10 en 10)</div>
+    </div>
+  </div>
+  <div class="helpbar"><b>Proyecto FL:</b> lo que cambies aquí se aplica al momento en FL por el bridge. <b>Deshacer</b> (arriba) también deshace estos cambios.<span class="sp"></span><span class="dot"></span> FL responde en 40 ms</div>
+  ${N(1,8,126)}${N(2,290,126)}${N(3,296,568)}${N(4,1100,126)}${N(5,1100,790)}${N(6,890,80)}${N(7,290,690)}
+</div>`;
+const n4=[
+ '<b>Canales del proyecto</b> con su plugin y su insert. Es la misma lista que sale al elegir el canal destino de cada pista.',
+ '<b>Mixer en vivo:</b> fader, M/S, nombre, color y medidor de cada insert. Mover un fader aquí lo mueve en FL al momento.',
+ '<b>Entrada desde el mixer:</b> el efecto compañero "Rhythm AI Oído", puesto en un insert, manda su audio al plugin: "Pasar a MIDI" (usa Desde audio) o "Seguir ritmo" (kick y golpes reales). El selector solo lista inserts con Oído.',
+ '<b>Insert elegido:</b> efectos con su interruptor (encender y apagar sí se puede) y sus parámetros con el valor real en dB, Hz o %.',
+ '<b>Lectura por tandas</b> de 10 parámetros para no colgar FL (los bucles largos de lectura lo bloquean). Cargar plugins o presets: no se puede por la API.',
+ '<b>Tempo, Play y Guardar proyecto</b> (pide confirmación) en la cabecera; siempre se ve el archivo y cuándo se leyó. Los medidores se refrescan 5 veces por segundo solo con esta pestaña abierta.',
+ '<b>Canal elegido:</b> volumen, paneo, tono y los parámetros que se hayan leído de su plugin (Serum 2), con su valor tal como lo da FL.'
+];
+
+/* ================= 5. PATRONES POR GÉNERO ================= */
+const prow=(set,a,oa,b,ob,diff,hl='')=>`<tr style="border-top:1px solid var(--line);${hl}">
+  <td style="padding:6px 12px;white-space:nowrap">${set}</td>
+  <td style="padding:8px 12px" class="num"><b style="font-weight:600">${a}</b></td><td style="padding:8px 4px">${oa}</td>
+  <td style="padding:8px 12px" class="num"><b style="font-weight:600">${b}</b></td><td style="padding:8px 4px">${ob}</td>
+  <td style="padding:8px 12px;font-size:13px;color:${diff==='igual'?'var(--faint)':diff.startsWith('¡')?'var(--warn)':diff.startsWith('elegida')?'var(--dim)':'var(--ok)'};white-space:nowrap">${diff}</td></tr>`;
+const G='<span class="o g">G</span>',E='<span class="o e">E</span>',U='<span class="o u">U</span>',A='<span class="o a">A</span>',P='<span class="o p">P</span>',C='<span class="o c">C</span>';
+const grpRow=(n,col)=>`<tr><td colspan="6" style="padding:10px 12px 4px"><span class="dot" style="display:inline-block;background:var(${col});margin-right:8px"></span><b style="font-size:15px">${n}</b></td></tr>`;
+const s5 = `<div class="win">${topBar('pat','completo')}
+  <div style="display:flex;gap:14px;align-items:flex-end;padding:14px 20px;border-bottom:1px solid var(--line);background:#15181c">
+    <div class="field" style="width:170px"><label>Género</label><div class="sel">Gabber 90s</div></div>
+    <div class="field" style="width:170px"><label>Comparar con</label><div class="sel">Hardstyle</div></div>
+    <div class="field" style="width:160px"><label>Emoción</label><div class="sel">Oscura</div></div>
+    <div class="field" style="width:140px"><label>Parte</label><div class="sel">Drop</div></div>
+    <div class="field" style="width:190px"><label>Variación</label><div class="sel">3 · semilla 48213</div></div>
+    <div class="field" style="width:150px"><label>Mostrar</label><div class="sel">Todos</div></div>
+    <div class="sp"></div>
+    <div class="btn ghost" style="height:40px">Copiar para Claude</div><div class="btn ghost" style="height:40px">Exportar CSV</div>
+  </div>
+  <div style="flex:1;display:flex;gap:14px;padding:14px 20px;min-height:0">
+    <div class="panel" style="flex:1;overflow:hidden;padding:6px 8px">
+      <table style="font-size:14.5px">
+        <tr class="muted" style="font-size:12px;text-align:left"><th style="padding:8px 12px">Ajuste</th><th style="padding:8px 12px" colspan="2">Gabber 90s · Oscura</th><th style="padding:8px 12px" colspan="2">Hardstyle · Oscura</th><th style="padding:8px 12px">Aviso</th></tr>
+        ${grpRow('Kick','--kick')}
+        ${prow('Patrón','cuatro al suelo',G,'cuatro al suelo',G,'igual')}
+        ${prow('Relleno de fin de frase','No',P,'Sí, cada 8 compases',G,'¡pisado por la parte!','background:#2a2616')}
+        ${grpRow('Bajo','--bass')}
+        ${prow('Movimiento','rodante 1/16',A,'reverse bass',G,'¡al azar! semilla 48213','background:#2a2616')}
+        ${prow('Densidad','62 %',U,'55 %',G,'tocado por ti')}
+        ${prow('Octava','−1',E,'0',G,'cambia por emoción')}
+        ${prow('Relación con el kick','evitar',G,'cola (rumble)',G,'cambia por género')}
+        ${grpRow('Acordes','--chords')}
+        ${prow('Voicing','quinta (power chord)',G,'sus, 3 notas',G,'cambia por género')}
+        ${grpRow('Synth','--pluck')}
+        ${prow('Rol','hoover',G,'stab',G,'cambia por género')}
+        ${prow('Ritmo del hoover','3+3+2',A,'—',G,'¡al azar sin control!','background:#2a2616')}
+        ${grpRow('Lead','--lead')}
+        ${prow('Forma','AAAB',C,'ABAB',C,'elegida entre 24 candidatas')}
+        </table>
+    </div>
+    <div class="panel" style="width:330px;padding:16px;flex:none;display:flex;flex-direction:column;gap:14px">
+      <div class="lbl">De dónde sale cada valor</div>
+      <div style="display:flex;flex-direction:column;gap:9px;font-size:14.5px">
+        <div style="display:flex;gap:10px;align-items:center">${G}<span>del <b>género</b> (estilo)</span></div>
+        <div style="display:flex;gap:10px;align-items:center">${E}<span>de la <b>emoción</b></span></div>
+        <div style="display:flex;gap:10px;align-items:center">${P}<span>de la <b>parte</b> (Drop, Groove…)</span></div>
+        <div style="display:flex;gap:10px;align-items:center">${U}<span>lo cambiaste <b>tú</b></span></div>
+        <div style="display:flex;gap:10px;align-items:center"><span class="o d">D</span><span>de la <b>descripción</b> o Claude</span></div>
+        <div style="display:flex;gap:10px;align-items:center">${A}<span>salió <b>al azar</b> (con semilla)</span></div>
+        <div style="display:flex;gap:10px;align-items:center"><span class="o c">C</span><span>lo eligió el <b>crítico</b> interno</span></div>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:14px">
+        <div class="lbl" style="margin-bottom:10px">Resumen de la variación 3</div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:14.5px" class="num">
+          <span>Ajustes mirados</span><b>64</b><span>Del género</span><b>38</b><span>De la emoción</span><b>11</b><span>De la parte</span><b>6</b><span>Tuyos</span><b>4</b><span style="color:var(--warn)">Al azar</span><b style="color:var(--warn)">3</b><span>Avisos</span><b style="color:var(--warn)">3</b><span>Iguales que Hardstyle</span><b>19</b>
+        </div>
+      </div>
+      <div class="sp"></div>
+      <div class="btn ghost" style="width:100%">Repetir con la misma semilla</div>
+      <div class="btn ghost" style="width:100%">Ver todas las variaciones juntas</div>
+    </div>
+  </div>
+  <div class="helpbar"><b>Patrones por género:</b> el valor que usó de verdad el motor, no el nombre del menú. Si dos géneros salen iguales en todo, algo no se aplica.</div>
+  ${N(1,2,118)}${N(2,1080,62)}${N(3,470,232)}${N(4,486,356)}${N(5,1396,174)}${N(6,1396,420)}
+</div>`;
+const n5=[
+ '<b>Filtros arriba:</b> género, otro género para comparar, emoción, parte y variación. Se puede mirar cualquier combinación sin generar.',
+ '<b>Exportar CSV</b> y <b>Copiar para Claude</b>: la tabla entera en texto, para revisarla o pedir cambios.',
+ '<b>Valor real</b> de cada ajuste de cada instrumento, con unidades. Nada de "Según género": aquí sale lo que usó el motor. Ejemplo real de hoy: la parte Groove quita el relleno que el género pide.',
+ '<b>Marca de origen</b> con letra y color (G, E, P, U, D, A, C): no depende solo del color. Las filas con aviso (al azar sin control, pisado por otro ajuste, igual en todos los géneros) salen resaltadas.',
+ '<b>Leyenda fija</b> a la derecha, para no tener que recordar qué significa cada letra.',
+ '<b>Resumen:</b> cuántos ajustes vienen de cada sitio y cuántos coinciden con el otro género. Sirve de prueba rápida de que el género y la emoción cambian cosas.'
+];
+
+/* ================= 6. MODO FÁCIL ================= */
+const tile=(t,sub,col,on,w=196)=>`<div style="flex:1;min-width:0;height:128px;border-radius:14px;background:${on?'#2a221e':'var(--cell)'};border:3px solid ${on?'var(--accent)':'transparent'};padding:16px;display:flex;flex-direction:column;justify-content:space-between">
+  <span style="width:34px;height:34px;border-radius:9px;background:${col}"></span><div><div style="font-size:19px;font-weight:700">${t}</div><div class="muted" style="font-size:13px">${sub}</div></div></div>`;
+const easyCard=(i,on)=>`<div style="flex:1;background:${on?'#2a221e':'var(--cell)'};border:3px solid ${on?'var(--accent)':'transparent'};border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0">
+  <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;border-radius:50%;background:${on?'var(--accent)':'#3a404b'};display:flex;align-items:center;justify-content:center;font-size:16px;color:${on?'#121417':'#fff'}">▶</span><b style="font-size:20px">${i}</b></div>
+  ${miniBars(i*7,12).replace('class="mini"','class="mini" style="height:72px"')}</div>`;
+const s6 = `<div class="win">${topBar('gen','facil')}
+  <div style="flex:1;display:flex;flex-direction:column;gap:26px;padding:28px 48px 20px">
+    <div>
+      <div style="font-size:22px;font-weight:700;margin-bottom:14px"><span style="color:var(--accent)">1</span> · ¿Qué música?</div>
+      <div style="display:flex;gap:14px">${tile('Gabber','rápido y duro','#ff7a3d',true)}${tile('Hardstyle','kick con cola','#4aa8ff')}${tile('Hardcore','oscuro y potente','#ff5d5d')}${tile('Techno','hipnótico','#3cc9a7')}${tile('Makina','newstyle','#f5c542')}${tile('Otro…','ver todos','#5b636f')}</div>
+    </div>
+    <div>
+      <div style="font-size:22px;font-weight:700;margin-bottom:14px"><span style="color:var(--accent)">2</span> · ¿Cómo quieres que suene?</div>
+      <div style="display:flex;gap:14px">${tile('Oscura','misterio','#b18cff',true)}${tile('Con energía','para saltar','#ff9f6b')}${tile('Alegre','brillante','#f5c542')}${tile('Épica','grande','#4aa8ff')}${tile('Triste','melancólica','#6b8bd6')}${tile('Sorpréndeme','al azar','#5b636f')}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:24px">
+      <div class="btn pri" style="height:84px;width:420px;font-size:26px;border-radius:16px"><span style="color:#16181b">3 · ¡Crear música!</span></div>
+      <div class="muted" style="font-size:16px;line-height:1.5">Hace kick, bajo, acordes y más, todo a la vez.<br>Toca una tarjeta para escucharla.</div>
+    </div>
+    <div style="display:flex;gap:12px">${[1,2,3,4,5,6,7,8].map(i=>easyCard(i,i===2)).join('')}</div>
+  </div>
+  <div style="height:96px;flex:none;display:flex;align-items:center;gap:16px;padding:0 48px;border-top:1px solid var(--line);background:#15181c">
+    <div class="btn big ghost" style="height:60px;font-size:18px">Otra parecida</div>
+    <div class="btn big ghost" style="height:60px;font-size:18px">Otra distinta</div>
+    <div class="btn big ghost" style="height:60px;font-size:18px">Más / menos notas</div>
+    <div class="sp"></div>
+    <div class="btn big ghost" style="height:60px;font-size:18px;border:2px dashed #4b525e">⇲ Arrástrala a FL</div>
+    <div class="btn pri big" style="height:60px;font-size:20px;width:300px">Me gusta: a FL</div>
+  </div>
+  ${N(1,14,74)}${N(2,14,290)}${N(3,14,515)}${N(4,14,622)}${N(5,1400,806)}${N(6,338,16)}
+</div>`;
+const n6=[
+ '<b>Paso 1, estilo:</b> 6 botones grandes con nombre y una pista en palabras. "Otro…" abre la lista completa de géneros.',
+ '<b>Paso 2, cómo suena:</b> 6 emociones en lenguaje de calle. "Sorpréndeme" elige una al azar.',
+ '<b>Paso 3:</b> un único botón enorme. Hace todas las pistas que use el estilo, en la parte Drop y 8 compases.',
+ '<b>8 resultados</b> grandes con play. Un clic suena, otro clic para. Abajo: otra parecida, otra distinta y más o menos notas. No hay rejilla ni ajustes.',
+ '<b>Me gusta: a FL</b> envía todas las pistas a sus canales en modo Sustituir. Sin bridge, solo sale arrastrar.',
+ '<b>Fácil / Completo</b> arriba: lo generado se conserva al cambiar de modo. El modo fácil es el que se ve al abrir por primera vez.'
+];
+
+$('#root').innerHTML =
+  shot('principal','1 · Vista principal (modo Completo)','Generar → elegir variación → enviar. Ventana 1440 × 900 al 100 %',s1,n1)+
+  shot('enviar','2 · Enviar a FL Studio','canal por pista, 4 modos de pegado, deshacer',s2,n2)+
+  shot('traer','3 · Traer desde el piano roll','guardar en el plugin lo editado en FL',s3,n3)+
+  shot('proyecto','4 · Proyecto FL (mixer y canales en vivo)','editar mixer, canales y parámetros por el bridge',s4,n4)+
+  shot('patrones','5 · Lista de patrones por género','valor real de cada ajuste y de dónde salió',s5,n5)+
+  shot('facil','6 · Modo fácil','3 pasos: estilo, cómo suena, crear',s6,n6);
+</script>
+</body>
+</html>

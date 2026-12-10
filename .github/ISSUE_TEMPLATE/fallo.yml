@@ -1,0 +1,30 @@
+name: Fallo
+description: Algo no funciona como debería
+title: "Fallo: "
+labels: ["tipo: fallo"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      description: La de Ajustes > Novedades (por ejemplo, v1.0.52)
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Qué hiciste
+      description: Pasos para que vuelva a pasar
+      placeholder: "1. Abro Rhythm AI en un canal\n2. Elijo Gabber 90s y Generar\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas y qué pasó
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Capturas, .mid o proyecto (copia)

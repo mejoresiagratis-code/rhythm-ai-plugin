@@ -1,0 +1,55 @@
+// QA: carga el procesador del plugin sin interfaz, genera, pone el bajo en "Canal de FL" y comprueba la salida MIDI.
+#include "../Source/PluginProcessor.h"
+#include <iostream>
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
+static juce::var cmd (const juce::String& json) { return juce::JSON::parse (json); }
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    std::unique_ptr<RhythmAIProcessor> p (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));
+    const double sr = 48000; const int bs = 512;
+    p->setPlayConfigDetails (0, 2, sr, bs);
+    p->prepareToPlay (sr, bs);
+    auto show = [] (const char* what, const juce::var& r) { std::cout << what << ": " << juce::JSON::toString (r, true).substring (0, 300) << std::endl; };
+    show ("generar", p->handleMcpCommand (cmd (R"({"accion":"generar","ajustes":{"genero":"Techno","compases":4,"instrumentos":{"bajo":true}}})")));
+    int fails = 0;
+    for (auto [pista, expectNotes] : std::vector<std::pair<juce::String, bool>> { { "bajo", true }, { "kick", true }, { "bateria", true } })
+    {
+        show ("sonido", p->handleMcpCommand (cmd (R"({"accion":"sonido_de_pista","pista":")" + pista + R"(","fuente":"canal_fl"})")));
+        p->internalPlay = true;
+        juce::AudioBuffer<float> buf (2, bs);
+        juce::MidiBuffer midi;
+        int on = 0, off = 0; std::set<int> chans, notes; int maxOpen = 0, open = 0;
+        const int blocks = (int) (sr * 60.0 / 132.0 * 16 / bs);   // 4 compases a 132 BPM
+        for (int b = 0; b < blocks; ++b)
+        {
+            midi.clear(); buf.clear();
+            p->processBlock (buf, midi);
+            for (const auto m : midi)
+            {
+                auto msg = m.getMessage();
+                if (msg.isNoteOn()) { ++on; ++open; chans.insert (msg.getChannel()); notes.insert (msg.getNoteNumber()); }
+                if (msg.isNoteOff()) { ++off; --open; }
+                maxOpen = juce::jmax (maxOpen, open);
+            }
+        }
+        p->internalPlay = false;
+        midi.clear(); p->processBlock (buf, midi);
+        int finalOffs = 0; for (const auto m : midi) if (m.getMessage().isAllNotesOff() || m.getMessage().isNoteOff()) ++finalOffs;
+        std::cout << "MIDI " << pista << ": note-on " << on << ", note-off " << off << ", canales " << (int) chans.size() << " (" << (chans.empty() ? 0 : *chans.begin())
+                  << "), notas distintas " << (int) notes.size() << ", max abiertas " << maxOpen << ", cortes al parar " << finalOffs << std::endl;
+        if (expectNotes && on == 0) { ++fails; std::cout << "FALLO: no sale MIDI para " << pista << std::endl; }
+        if (on - off > 0 && finalOffs == 0) { ++fails; std::cout << "FALLO: notas colgadas\n"; }
+    }
+    // Estado del plugin (guardar/cargar como hace FL al guardar el proyecto).
+    juce::MemoryBlock state; p->getStateInformation (state);
+    std::unique_ptr<RhythmAIProcessor> q (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));
+    q->setStateInformation (state.getData(), (int) state.getSize());
+    juce::MemoryBlock state2; q->getStateInformation (state2);
+    std::cout << "estado: " << state.getSize() << " bytes, recargado " << state2.getSize() << " bytes, igual " << (state == state2 ? "si" : "no") << std::endl;
+    p->releaseResources();
+    std::cout << (fails == 0 ? "HOST QA OK" : "HOST QA CON FALLOS") << std::endl;
+    return fails;
+}

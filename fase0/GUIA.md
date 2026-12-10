@@ -25,7 +25,7 @@ Estas pruebas dicen qué caminos funcionan de verdad en tu FL antes de construir
    - Si tienes las 3 copias de Settings, usa la que lee tu FL: la misma en la que está el `ClaudeBridge` que funciona.
 2. **Plugins.** Copia `RAI Fase 0.vst3` y `RAI Fase 0 Oido.vst3` a `C:\Program Files\Common Files\VST3\`. En FL: Options > Manage plugins > Find installed plugins.
 3. **Elegir el bridge v2.** Options > MIDI settings > Input. Selecciona `FLStudioMCP RX`, y en "Controller type" elige **Claude Bridge v2**. La salida `FLStudioMCP TX` se queda como está, con el mismo número de puerto.
-   - En View > Script output sale "Claude Bridge v2 listo ... Token: abcd1234 (archivo: si)". Si pone "archivo: no", el plugin no podrá leer el token solo: cópialo a mano en su campo Token.
+   - En View > Script output sale "Claude Bridge v2 listo ... Token: abcd1234 (archivo: ...)". Si pone "archivo: no", es normal la primera vez: el Python de FL no deja crear carpetas. Al pulsar P-01, el plugin crea la carpeta y el bridge guarda el token solo. Si aun así no lo lee, cópialo a mano en el campo Token.
 4. Carga **RAI Fase 0** en el Channel Rack (como cualquier instrumento).
 
 **Para volver atrás** en cualquier momento, elige otra vez "Claude Bridge" en el puerto. Todo sigue como antes.

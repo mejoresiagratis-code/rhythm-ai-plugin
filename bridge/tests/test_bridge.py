@@ -170,6 +170,35 @@ def main():
     r = fl_falso.ENVIADOS[before:]
     check("v1 dump state", r and r[0][5] == 0x4F and b"tempo=150.0" in r[0], r)
 
+    # FL 26.1.3 no deja crear carpetas: el token no se guarda al arrancar; cuando el plugin
+    # crea la carpeta y pide "version", el bridge lo guarda.
+    import shutil
+    tmp2 = tempfile.mkdtemp(prefix="rai-bridge-nomkdir-")
+    fl_falso.instalar(tmp2)
+    real_makedirs = os.makedirs
+
+    def sin_mkdir(*a, **k):
+        raise PermissionError("mkdir bloqueado (como en FL 26.1.3)")
+    os.makedirs = sin_mkdir
+    try:
+        spec = importlib.util.spec_from_file_location("bridge2b", SCRIPT)
+        mod2 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod2)
+        mod2.OnInit()
+        tokfile = os.path.join(tmp2, "RhythmAI", "fl", "token.txt")
+        check("sin mkdir: el arranque no rompe y avisa", mod2._ESTADO["token_archivo"].startswith("no:") and not os.path.exists(tokfile), mod2._ESTADO)
+        import pathlib
+        pathlib.Path(os.path.dirname(tokfile)).mkdir(parents=True)  # lo que hace el plugin
+        k, t, _ = pedir_todo(mod2, 5, 1, "????????", "version")
+        check("sin mkdir: 'version' guarda el token cuando la carpeta ya existe",
+              k == "O" and "token_archivo=si" in t and open(tokfile).read() == mod2._ESTADO["token"], (k, t))
+        k, t, _ = pedir_todo(mod2, 5, 2, mod2._ESTADO["token"], "archivo")
+        check("sin mkdir: P-02 escribe en la carpeta ya creada", k == "O" and "igual" in t, (k, t))
+    finally:
+        os.makedirs = real_makedirs
+        shutil.rmtree(tmp2, ignore_errors=True)
+    sys.modules["device"].midiOutSysex = lambda b: fl_falso.ENVIADOS.append(bytes(b))
+
     # Todos los bytes de datos que salen son de 7 bits
     malos = [b for b in fl_falso.ENVIADOS if any(x > 0x7F for x in b[1:-1])]
     check("todo SysEx enviado es de 7 bits", not malos, len(malos))

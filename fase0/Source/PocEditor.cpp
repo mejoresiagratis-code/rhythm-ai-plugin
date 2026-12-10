@@ -323,19 +323,11 @@ void PocEditor::runNext (std::shared_ptr<std::vector<Step>> steps, size_t index,
 void PocEditor::openPorts()
 {
     proc.log ("── P-01 ──");
+    // El Python de FL puede no dejar crear carpetas: la crea el plugin para que el bridge
+    // guarde ahí el token (lo reintenta al recibir "version").
+    const bool dirOk = FlLink::dataDir().createDirectory().wasOk();
+    proc.log ("Carpeta del token " + FlLink::dataDir().getFullPathName() + (dirOk ? " lista" : " NO se pudo crear"));
     proc.log (proc.link.open());
-    auto tok = FlLink::readTokenFile();
-    if (tok.isNotEmpty())
-    {
-        proc.link.setToken (tok);
-        tokenEdit.setText (tok, juce::dontSendNotification);
-        proc.log ("Token leído de " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName());
-    }
-    else
-    {
-        proc.log ("No hay token en " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName()
-                  + ". Cópialo de la ventana de scripts de FL (VIEW > Script output) al campo Token.");
-    }
     if (! proc.link.isOpen())
     {
         status.setText ("No se pudieron abrir los puertos (mira el registro)", juce::dontSendNotification);
@@ -344,7 +336,23 @@ void PocEditor::openPorts()
     status.setText ("Puertos abiertos · cliente " + juce::String (proc.link.getClient()), juce::dontSendNotification);
     runSteps ("P-01", {
         [] (const juce::StringArray&) { return juce::String ("version"); },
-        [] (const juce::StringArray&) { return juce::String ("ping"); },
+        [this] (const juce::StringArray&)
+        {
+            // Tras "version" el token ya debería estar en el archivo.
+            auto tok = FlLink::readTokenFile();
+            if (tok.isNotEmpty())
+            {
+                proc.link.setToken (tok);
+                tokenEdit.setText (tok, juce::dontSendNotification);
+                proc.log ("Token leído de " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName());
+            }
+            else if (tokenEdit.getText().trim().isEmpty())
+            {
+                proc.log ("No hay token en " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName()
+                          + ". Cópialo de la ventana de scripts de FL (VIEW > Script output) al campo Token.");
+            }
+            return juce::String ("ping");
+        },
         [] (const juce::StringArray&) { return juce::String ("dump state"); },
         [] (const juce::StringArray&) { return juce::String ("call channels.getChannelName 0"); }
     }, [this] (const juce::StringArray& r)

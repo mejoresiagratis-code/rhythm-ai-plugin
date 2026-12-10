@@ -27,7 +27,7 @@
 import device
 import midi
 
-VERSION = "2.0-fase0"
+VERSION = "2.0-fase0.2"
 
 # El protocolo v1 deja ejecutar cualquier cosa (eval/call). Se mantiene porque la skill y
 # flbridge.ps1 lo usan hoy; se apagará cuando usen v2 (fase 4).
@@ -228,19 +228,36 @@ def _nuevo_token():
 _ESTADO = {"token": None, "token_archivo": "sin probar"}
 
 
-def _preparar_token():
-    _ESTADO["token"] = _nuevo_token()
+def _escribir(path, texto):
+    # El Python de FL puede no dejar crear carpetas (os.makedirs falla en FL 26.1.3), así que
+    # primero se escribe directamente; la carpeta la crea el plugin Rhythm AI (o el instalador).
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(texto)
+        return None
+    except Exception as e:
+        primero = "%s: %s" % (type(e).__name__, e)
+    try:
+        _crear_carpeta(path.rsplit("/", 1)[0])
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(texto)
+        return None
+    except Exception as e:
+        return "%s; al crear la carpeta: %s: %s" % (primero, type(e).__name__, e)
+
+
+def _guardar_token():
     carpeta = _carpeta_datos()
     if carpeta is None:
         _ESTADO["token_archivo"] = "no: sin os/APPDATA"
         return
-    try:
-        _crear_carpeta(carpeta)
-        with open(carpeta + "/token.txt", "w") as f:
-            f.write(_ESTADO["token"])
-        _ESTADO["token_archivo"] = "si"
-    except Exception as e:
-        _ESTADO["token_archivo"] = "no: %s: %s" % (type(e).__name__, e)
+    err = _escribir(carpeta + "/token.txt", _ESTADO["token"])
+    _ESTADO["token_archivo"] = "si" if err is None else "no: " + err
+
+
+def _preparar_token():
+    _ESTADO["token"] = _nuevo_token()
+    _guardar_token()
 
 
 def _prueba_archivo():
@@ -248,11 +265,11 @@ def _prueba_archivo():
     carpeta = _carpeta_datos()
     if carpeta is None:
         raise RuntimeError("sin os/APPDATA en el Python de FL")
-    _crear_carpeta(carpeta)
     path = carpeta + "/prueba-p02.txt"
     texto = "Rhythm AI P-02 ñ á"
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(texto)
+    err = _escribir(path, texto)
+    if err is not None:
+        raise IOError(err)
     with open(path, "r", encoding="utf-8") as f:
         leido = f.read()
     return "ok %s (%s)" % (path, "igual" if leido == texto else "distinto: " + leido)
@@ -328,6 +345,10 @@ def _run(cmd, v2):
     if verb == "ping":
         return "pong"
     if verb == "version":
+        # Si al arrancar no se pudo guardar el token (carpeta sin crear), se reintenta: el
+        # plugin crea la carpeta antes de pedir "version".
+        if _ESTADO["token_archivo"] != "si":
+            _guardar_token()
         gen = _MODULES.get("general")
         fl = gen.getVersion() if gen else "?"
         return "bridge=%s|api=%s|token_archivo=%s|v1=%s|experto=%s" % (

@@ -356,7 +356,9 @@ void PocEditor::openPorts()
     }, [this] (const juce::StringArray& r)
     {
         if (r[0].isEmpty())
-            proc.log (juce::String::fromUTF8 ("P-01: sin respuesta a 'version'. ¿Está elegido 'Claude Bridge v2' en el puerto FLStudioMCP RX y la salida en el mismo número de puerto?"));
+            proc.log (juce::String::fromUTF8 ("P-01: sin respuesta a 'version'. Revisa en Options > MIDI settings: 1) en Input, FLStudioMCP RX con 'Claude Bridge v2'; "
+                                              "2) en Output, FLStudioMCP TX con el MISMO número de puerto que RX; 3) en Output, FLStudioMCP RX DESACTIVADO "
+                                              "y sin número de puerto (FL lo vuelve a activar al reiniciar: si tiene el mismo número, las respuestas se van a RX en vez de a TX)."));
         else if (r[2].isEmpty())
             proc.log ("P-01: FL responde, pero el token no vale. Si 'version' dice token_archivo=no, copia el token de View > Script output al campo Token.");
         else

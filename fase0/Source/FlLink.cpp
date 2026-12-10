@@ -296,7 +296,7 @@ void FlLink::checkTimeouts()
     {
         Reply r;
         r.timeout = true;
-        r.text = juce::String::fromUTF8 ("sin respuesta de FL (¿script 'Claude Bridge v2' elegido en el puerto y salida en el mismo número?)");
+        r.text = juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX desactivado en Output?)");
         if (e.second) e.second (r);
     }
 }

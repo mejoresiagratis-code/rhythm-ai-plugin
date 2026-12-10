@@ -25,7 +25,10 @@ Estas pruebas dicen qué caminos funcionan de verdad en tu FL antes de construir
    - Si tienes las 3 copias de Settings, usa la que lee tu FL: la misma en la que está el `ClaudeBridge` que funciona.
 2. **Plugins.** Copia `RAI Fase 0.vst3` y `RAI Fase 0 Oido.vst3` a `C:\Program Files\Common Files\VST3\`. En FL: Options > Manage plugins > Find installed plugins.
 3. **Elegir el bridge v2.** Options > MIDI settings > Input. Selecciona `FLStudioMCP RX`, y en "Controller type" elige **Claude Bridge v2**. La salida `FLStudioMCP TX` se queda como está, con el mismo número de puerto.
-4. **Puerto RX solo como entrada.** En Options > MIDI settings > **Output**, `FLStudioMCP RX` tiene que estar **desactivado**. Si FL lo tiene abierto como salida, el plugin no puede abrirlo (Windows solo deja abrirlo a uno). Como salida de FL solo hace falta `FLStudioMCP TX`.
+4. **Puerto RX solo como entrada.** En Options > MIDI settings > **Output**, `FLStudioMCP RX` tiene que estar **desactivado y sin número de puerto** (pon "-" en Port). Si FL lo tiene como salida:
+   - el plugin no puede abrirlo (Windows solo deja abrirlo a uno), o
+   - si tiene el mismo número que TX, las respuestas del bridge se van a RX en vez de a TX y parece que FL no contesta.
+   - **Ojo:** FL puede volver a activarlo al reiniciar. Revísalo cada vez que abras FL. Como salida de FL solo hace falta `FLStudioMCP TX`, con el mismo número que la entrada RX.
 5. **El token.** Lo crea el plugin la primera vez que pulsas P-01, en `%APPDATA%\RhythmAI\fl\token.txt`, y el bridge solo lo lee. Así no cambia aunque FL reinicie el script al tocar MIDI settings.
    - La primera vez, View > Script output dirá "Sin token.txt ... token de esta sesion abcd1234". Es normal: al pulsar P-01 el bridge lee el archivo nuevo.
    - En FL 26.1.3 los scripts no pueden **escribir** archivos (sale "FileIO returned NULL"), pero sí leerlos. Por eso el archivo lo escribe el plugin.

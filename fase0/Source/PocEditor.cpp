@@ -343,8 +343,7 @@ void PocEditor::openPorts()
     if (! proc.link.isOpen())
     {
         status.setText ("No se pudieron abrir los puertos (mira el registro)", juce::dontSendNotification);
-        proc.log ("Si 'FLStudioMCP RX' no se abre: en FL, Options > MIDI settings > Output, desactiva FLStudioMCP RX "
-                  + juce::String::fromUTF8 ("(FL no debe usarlo como salida; solo FLStudioMCP TX). Mira la guía, apartado 2."));
+        proc.log (juce::String::fromUTF8 ("Mira la guía, apartado 2 (puertos de FL)."));
         return;
     }
     status.setText (juce::String::fromUTF8 ("Puertos abiertos · cliente ") + juce::String (proc.link.getClient()), juce::dontSendNotification);
@@ -359,8 +358,8 @@ void PocEditor::openPorts()
     {
         if (r[0].isEmpty())
             proc.log (juce::String::fromUTF8 ("P-01: sin respuesta a 'version'. Revisa en Options > MIDI settings: 1) en Input, FLStudioMCP RX con 'Claude Bridge v2'; "
-                                              "2) en Output, FLStudioMCP TX con el MISMO número de puerto que RX; 3) en Output, FLStudioMCP RX DESACTIVADO "
-                                              "y sin número de puerto (FL lo vuelve a activar al reiniciar: si tiene el mismo número, las respuestas se van a RX en vez de a TX)."));
+                                              "2) en Output, FLStudioMCP TX con el MISMO número de puerto que RX; 3) en Output, FLStudioMCP RX en OTRO número (p. ej. 11): "
+                                              "si tiene el mismo, las respuestas vuelven a entrar en FL. Cámbialo con FL cerrado (guía, apartado 2)."));
         else if (r[3].isEmpty())
             proc.log ("P-01: FL responde, pero el token no vale. Si 'hola' dio error, mira el motivo; si no, copia el token de View > Script output al campo Token.");
         else

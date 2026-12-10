@@ -424,7 +424,7 @@ void FlLink::checkTimeouts()
             const juce::ScopedLock sl (winmm.qlock);
             werr = winmm.lastError;
         }
-        r.text = (werr.isNotEmpty() ? "winmm: " + werr + ". " : juce::String()) + juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX desactivado en Output?)");
+        r.text = (werr.isNotEmpty() ? "winmm: " + werr + ". " : juce::String()) + juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX de salida en otro número?)");
         if (e.second) e.second (r);
     }
 }

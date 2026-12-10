@@ -1,0 +1,65 @@
+# Plugin de prueba de la fase 0 y bridge v2. Solo compila cuando cambian fase0/ o bridge/.
+name: Fase 0 (plugin de prueba y bridge v2)
+
+on:
+  push:
+    paths:
+      - 'fase0/**'
+      - 'bridge/**'
+      - '.github/workflows/fase0.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: fase0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pruebas A8 del bridge v2 con un FL falso (segundos; si fallan no se compila nada).
+      - name: Probar el bridge v2 sin FL
+        run: python -I bridge/tests/test_bridge.py
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Configurar
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: >-
+          cmake -S fase0 -B build-fase0 -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DRAI_FASE0_TESTS=ON "-DRAI_FASE0_VERSION=0.1.${{ github.run_number }}"
+
+      - name: Compilar
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          cmake --build build-fase0 --target RAIFase0_VST3 RAIFase0Oido_VST3 RAIFase0Protocolo
+          sccache --show-stats
+
+      # El cliente C++ del plugin contra el bridge en Python, y los .pyscript generados.
+      - name: Probar el protocolo y los scripts del piano roll
+        run: python -I fase0/tests/protocolo.py build-fase0/RAIFase0Protocolo_artefacts/Release/RAIFase0Protocolo.exe
+
+      - name: Preparar el zip
+        shell: pwsh
+        run: |
+          $out = "RAI-Fase0"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -Recurse "build-fase0\RAIFase0_artefacts\Release\VST3\RAI Fase 0.vst3" $out
+          Copy-Item -Recurse "build-fase0\RAIFase0Oido_artefacts\Release\VST3\RAI Fase 0 Oido.vst3" $out
+          Copy-Item "bridge\device_ClaudeBridge2.py" $out
+          Copy-Item "fase0\GUIA.md" $out
+          Get-ChildItem -Recurse $out | Select-Object FullName, Length
+
+      - name: Subir
+        uses: actions/upload-artifact@v4
+        with:
+          name: RAI-Fase0-0.1.${{ github.run_number }}
+          path: RAI-Fase0/

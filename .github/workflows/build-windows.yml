@@ -12,6 +12,10 @@ on:
       - 'tools/planificacion/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/pull_request_template.md'
+      # El plugin de prueba de la fase 0 y el bridge v2 tienen su propia compilación (fase0.yml).
+      - 'fase0/**'
+      - 'bridge/**'
+      - '.github/workflows/fase0.yml'
   workflow_dispatch:
 
 # Si llega otro push a la misma rama mientras compila, se cancela la compilación vieja

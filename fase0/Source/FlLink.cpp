@@ -1,0 +1,286 @@
+#include "FlLink.h"
+
+namespace
+{
+    const juce::uint8 hdr2[] = { 0x7D, 0x43, 0x32 }; // tras F0
+    constexpr juce::uint8 kindAsk = 'Q', kindMore = 'M';
+}
+
+FlLink::FlLink()
+{
+    client = 1 + juce::Random::getSystemRandom().nextInt (126);
+    nextId = juce::Random::getSystemRandom().nextInt (127);
+}
+
+FlLink::~FlLink()
+{
+    timeoutTimer.stopTimer();
+    close();
+}
+
+juce::File FlLink::dataDir()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+        .getChildFile ("RhythmAI").getChildFile ("fl");
+}
+
+juce::String FlLink::readTokenFile()
+{
+    auto f = dataDir().getChildFile ("token.txt");
+    return f.existsAsFile() ? f.loadFileAsString().trim() : juce::String();
+}
+
+static juce::String findDevice (const juce::Array<juce::MidiDeviceInfo>& list, const juce::String& name, juce::String& found)
+{
+    for (auto& d : list)
+        if (d.name.equalsIgnoreCase (name)) { found = d.name; return d.identifier; }
+    for (auto& d : list)
+        if (d.name.containsIgnoreCase (name)) { found = d.name; return d.identifier; }
+    return {};
+}
+
+juce::String FlLink::open (const juce::String& toFl, const juce::String& fromFl)
+{
+    close();
+    juce::String outName, inName;
+    auto outs = juce::MidiOutput::getAvailableDevices();
+    auto ins = juce::MidiInput::getAvailableDevices();
+    auto outId = findDevice (outs, toFl, outName);
+    auto inId = findDevice (ins, fromFl, inName);
+
+    juce::StringArray lines;
+    juce::StringArray outNames, inNames;
+    for (auto& d : outs) outNames.add (d.name);
+    for (auto& d : ins) inNames.add (d.name);
+    lines.add ("Salidas MIDI: " + outNames.joinIntoString (", "));
+    lines.add ("Entradas MIDI: " + inNames.joinIntoString (", "));
+
+    if (outId.isEmpty()) { lines.add ("NO: no hay salida '" + toFl + "'"); return lines.joinIntoString ("\n"); }
+    if (inId.isEmpty()) { lines.add ("NO: no hay entrada '" + fromFl + "'"); return lines.joinIntoString ("\n"); }
+
+    output = juce::MidiOutput::openDevice (outId);
+    if (output == nullptr)
+        lines.add ("NO: no se pudo abrir la salida '" + outName + "' (¿ocupada por otro programa?)");
+    input = juce::MidiInput::openDevice (inId, this);
+    if (input == nullptr)
+        lines.add ("NO: no se pudo abrir la entrada '" + inName + "' (¿ocupada por otro programa?)");
+    else
+        input->start();
+
+    if (isOpen())
+    {
+        lines.add ("Abiertos: salida '" + outName + "' y entrada '" + inName + "'. Cliente " + juce::String (client));
+        timeoutTimer.startTimer (250);
+    }
+    else
+    {
+        close();
+    }
+    return lines.joinIntoString ("\n");
+}
+
+void FlLink::close()
+{
+    if (input != nullptr)
+        input->stop();
+    std::map<int, Pending> old;
+    {
+        const juce::ScopedLock sl (lock);
+        input.reset();
+        output.reset();
+        old.swap (pending);
+    }
+    for (auto& p : old)
+    {
+        Reply r;
+        r.text = "puertos cerrados";
+        if (p.second.cb) p.second.cb (r);
+    }
+}
+
+juce::String FlLink::escape (const juce::String& s)
+{
+    juce::String out;
+    for (auto c : s)
+    {
+        if (c == '\\') out << "\\\\";
+        else if (c < 0x80) out << juce::String::charToString (c);
+        else if (c <= 0xFFFF) out << "\\u" << juce::String::toHexString ((int) c).paddedLeft ('0', 4);
+        else out << "\\U" << juce::String::toHexString ((int) c).paddedLeft ('0', 8);
+    }
+    return out;
+}
+
+juce::String FlLink::unescape (const juce::String& s)
+{
+    juce::String out;
+    const int n = s.length();
+    for (int i = 0; i < n; ++i)
+    {
+        auto c = s[i];
+        if (c == '\\' && i + 1 < n)
+        {
+            auto d = s[i + 1];
+            if (d == '\\') { out << "\\"; ++i; continue; }
+            if (d == 'u' && i + 6 <= n && s.substring (i + 2, i + 6).containsOnly ("0123456789abcdefABCDEF"))
+            {
+                out << juce::String::charToString ((juce::juce_wchar) s.substring (i + 2, i + 6).getHexValue32());
+                i += 5; continue;
+            }
+            if (d == 'U' && i + 10 <= n && s.substring (i + 2, i + 10).containsOnly ("0123456789abcdefABCDEF"))
+            {
+                out << juce::String::charToString ((juce::juce_wchar) s.substring (i + 2, i + 10).getHexValue32());
+                i += 9; continue;
+            }
+        }
+        out << juce::String::charToString (c);
+    }
+    return out;
+}
+
+juce::MemoryBlock FlLink::encodeRequest (int clientByte, int id, char kind, const juce::String& tok, const juce::String& text)
+{
+    juce::MemoryBlock mb;
+    mb.append (hdr2, sizeof (hdr2));
+    juce::uint8 head[] = { (juce::uint8) (clientByte & 0x7F), (juce::uint8) (id & 0x7F), (juce::uint8) kind };
+    mb.append (head, sizeof (head));
+    auto payload = tok.substring (0, 8).paddedRight ('-', 8);
+    if (kind == kindAsk)
+        payload << " " << escape (text);
+    auto utf8 = payload.toStdString();
+    for (auto ch : utf8)
+    {
+        auto b = (juce::uint8) (ch & 0x7F);
+        mb.append (&b, 1);
+    }
+    return mb;
+}
+
+void FlLink::sendRaw (const juce::MemoryBlock& body)
+{
+    const juce::ScopedLock sl (lock);
+    if (output != nullptr)
+        output->sendMessageNow (juce::MidiMessage::createSysExMessage (body.getData(), (int) body.getSize()));
+}
+
+void FlLink::send (const juce::String& command, Callback cb, int timeoutMs)
+{
+    if (! isOpen())
+    {
+        Reply r;
+        r.text = "puertos sin abrir";
+        if (cb) cb (r);
+        return;
+    }
+    int id;
+    {
+        const juce::ScopedLock sl (lock);
+        id = nextId;
+        nextId = (nextId + 1) & 0x7F;
+        if (pending.count (id) != 0)
+        {
+            // Más de 128 órdenes sin respuesta: se da la vieja por perdida.
+            auto old = std::move (pending[id]);
+            pending.erase (id);
+            Reply r;
+            r.text = "sustituida por una orden nueva";
+            if (old.cb) juce::MessageManager::callAsync ([cb2 = old.cb, r] { cb2 (r); });
+        }
+        Pending p;
+        p.cb = std::move (cb);
+        p.start = juce::Time::getMillisecondCounterHiRes();
+        p.timeoutMs = timeoutMs;
+        pending[id] = std::move (p);
+    }
+    sendRaw (encodeRequest (client, id, kindAsk, token, command));
+}
+
+void FlLink::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m)
+{
+    // Hilo de MIDI: solo se copia, se pide el siguiente trozo y se pasa al hilo de mensajes.
+    if (! m.isSysEx())
+        return;
+    auto* d = m.getSysExData();
+    const int n = m.getSysExDataSize();
+    if (n < 6 || d[0] != hdr2[0] || d[1] != hdr2[1] || d[2] != hdr2[2])
+        return;
+    const int cl = d[3], id = d[4];
+    const char kind = (char) d[5];
+    if (cl != client || (kind != 'O' && kind != 'E' && kind != 'P'))
+        return; // otro cliente, o nuestra propia petición que vuelve
+    juce::String text (juce::CharPointer_ASCII ((const char*) d + 6), (size_t) (n - 6));
+
+    bool done = false;
+    Reply r;
+    {
+        const juce::ScopedLock sl (lock);
+        auto it = pending.find (id);
+        if (it == pending.end())
+            return; // respuesta tardía de algo ya caducado
+        it->second.acc << text;
+        it->second.chunks++;
+        if (kind == 'P')
+        {
+            it->second.start = juce::Time::getMillisecondCounterHiRes();
+        }
+        else
+        {
+            done = true;
+            r.ok = kind == 'O';
+            r.text = unescape (it->second.acc);
+            r.chunks = it->second.chunks;
+            r.ms = juce::Time::getMillisecondCounterHiRes() - it->second.start;
+        }
+    }
+    if (! done)
+    {
+        sendRaw (encodeRequest (client, id, kindMore, token, {}));
+        return;
+    }
+    juce::WeakReference<FlLink> weak (this);
+    juce::MessageManager::callAsync ([weak, id, r]
+    {
+        if (auto* self = weak.get())
+            self->finish (id, r);
+    });
+}
+
+void FlLink::finish (int id, Reply r)
+{
+    Callback cb;
+    {
+        const juce::ScopedLock sl (lock);
+        auto it = pending.find (id);
+        if (it == pending.end())
+            return;
+        cb = std::move (it->second.cb);
+        pending.erase (it);
+    }
+    if (cb) cb (r);
+}
+
+void FlLink::checkTimeouts()
+{
+    std::vector<std::pair<int, Callback>> expired;
+    {
+        const juce::ScopedLock sl (lock);
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        for (auto it = pending.begin(); it != pending.end();)
+        {
+            if (now - it->second.start > it->second.timeoutMs)
+            {
+                expired.emplace_back (it->first, std::move (it->second.cb));
+                it = pending.erase (it);
+            }
+            else
+                ++it;
+        }
+    }
+    for (auto& e : expired)
+    {
+        Reply r;
+        r.timeout = true;
+        r.text = "sin respuesta de FL (¿script 'Claude Bridge v2' elegido en el puerto y salida en el mismo número?)";
+        if (e.second) e.second (r);
+    }
+}

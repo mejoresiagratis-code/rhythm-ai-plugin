@@ -19,6 +19,16 @@ else()
     FetchContent_MakeAvailable(juce)
 endif()
 
+# Con Ninja (la CI usa Ninja + sccache), /MP sobra (Ninja ya compila en paralelo) y sccache
+# no puede guardar en caché lo que se compila con /MP: se quita de los ajustes de JUCE.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    get_target_property(_juceOpts juce_recommended_config_flags INTERFACE_COMPILE_OPTIONS)
+    if(_juceOpts)
+        string(REPLACE "/MP" "" _juceOpts "${_juceOpts}")
+        set_target_properties(juce_recommended_config_flags PROPERTIES INTERFACE_COMPILE_OPTIONS "${_juceOpts}")
+    endif()
+endif()
+
 # ONNX Runtime (Microsoft, licencia MIT) para Basic Pitch: solo se usan sus cabeceras al compilar;
 # la biblioteca se copia junto al plugin y se carga al convertir audio a MIDI.
 set(ORT_VERSION 1.22.0)

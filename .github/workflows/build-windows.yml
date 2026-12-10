@@ -31,15 +31,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configurar
-        # Entre comillas: PowerShell parte -DX=1.0.53 en "-DX=1" y ".0.53", y el plugin salía como versión "1".
-        # LTO (optimizar al enlazar) solo en main: tarda ~7 de los ~9 minutos de compilación y en
-        # las ramas de prueba no aporta nada que se note al probar.
-        run: cmake -B build -A x64 "-DRHYTHMAI_VERSION=${{ env.VERSION }}" -DRHYTHMAI_BUILD_TESTS=ON "-DRHYTHMAI_LTO=${{ github.ref == 'refs/heads/main' && 'ON' || 'OFF' }}"
+      # Compilador de Visual Studio en la línea de comandos (lo necesita Ninja).
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
-      # Plugin y pruebas en una sola pasada, con los proyectos en paralelo.
+      # sccache guarda en la caché de GitHub lo ya compilado (sobre todo JUCE, que no cambia):
+      # la siguiente compilación solo recompila los archivos que han cambiado.
+      - uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Configurar
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        # Entre comillas: PowerShell parte -DX=1.0.53 en "-DX=1" y ".0.53", y el plugin salía como versión "1".
+        # LTO (optimizar al enlazar) solo en main: en las ramas de prueba no aporta nada que se note.
+        run: >-
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          "-DRHYTHMAI_VERSION=${{ env.VERSION }}" -DRHYTHMAI_BUILD_TESTS=ON
+          "-DRHYTHMAI_LTO=${{ github.ref == 'refs/heads/main' && 'ON' || 'OFF' }}"
+
+      # Plugin y pruebas en una sola pasada (Ninja compila en paralelo con todos los núcleos).
       - name: Compilar
-        run: cmake --build build --config Release --parallel --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          cmake --build build --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests
+          sccache --show-stats
 
       # Las pruebas del generador (todas las opciones, géneros, presets, MCP...). Si falla alguna,
       # no se crea el instalador ni se publica nada en Releases.

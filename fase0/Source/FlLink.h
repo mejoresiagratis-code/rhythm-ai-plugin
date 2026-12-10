@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <atomic>
+#include <deque>
 
 // Cliente del bridge v2 de FL (bridge/device_ClaudeBridge2.py) por loopMIDI.
 // Todo es asíncrono: send() vuelve al momento y la respuesta llega por callback en el hilo
@@ -65,7 +66,9 @@ public:
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
     void sendRaw (const juce::MemoryBlock& sysexBody);
-    void sendInternal (const juce::String& command, Callback cb, int timeoutMs, bool retried);
+    void sendInternal (const juce::String& command, Callback cb, int timeoutMs, bool retried, bool front = false);
+    // Manda la siguiente orden de la cola si no hay ninguna esperando respuesta.
+    void pump();
     void finish (int id, Reply r);
     void checkTimeouts();
 
@@ -97,6 +100,17 @@ private:
     std::unique_ptr<juce::MidiOutput> output;
     std::unique_ptr<juce::MidiInput> input;
     std::map<int, Pending> pending;
+    // Una sola orden a la vez: en FL 26.1.3, varias órdenes seguidas sin esperar la respuesta
+    // (20 pings de P-12) colgaron FL. Las demás esperan aquí (protegido por lock).
+    struct Queued
+    {
+        juce::String command;
+        Callback cb;
+        int timeoutMs = 4000;
+        bool retried = false;
+    };
+    std::deque<Queued> queue;
+    bool busy = false;
     juce::String token { "--------" };
     int client = 1;
     int nextId = 1;

@@ -143,17 +143,26 @@ void FlLink::close()
         input->stop();
     stopHelper();
     std::map<int, Pending> old;
+    std::deque<Queued> oldQueue;
     {
         const juce::ScopedLock sl (lock);
         input.reset();
         output.reset();
         old.swap (pending);
+        oldQueue.swap (queue);
+        busy = false;
     }
     for (auto& p : old)
     {
         Reply r;
         r.text = "puertos cerrados";
         if (p.second.cb) p.second.cb (r);
+    }
+    for (auto& q : oldQueue)
+    {
+        Reply r;
+        r.text = "puertos cerrados";
+        if (q.cb) q.cb (r);
     }
 }
 
@@ -427,7 +436,7 @@ void FlLink::send (const juce::String& command, Callback cb, int timeoutMs)
     sendInternal (command, std::move (cb), timeoutMs, false);
 }
 
-void FlLink::sendInternal (const juce::String& command, Callback cb, int timeoutMs, bool retried)
+void FlLink::sendInternal (const juce::String& command, Callback cb, int timeoutMs, bool retried, bool front)
 {
     if (! isOpen())
     {
@@ -436,27 +445,37 @@ void FlLink::sendInternal (const juce::String& command, Callback cb, int timeout
         if (cb) cb (r);
         return;
     }
-    int id;
     {
         const juce::ScopedLock sl (lock);
+        Queued q { command, std::move (cb), timeoutMs, retried };
+        if (front) queue.push_front (std::move (q));
+        else queue.push_back (std::move (q));
+    }
+    pump();
+}
+
+void FlLink::pump()
+{
+    int id;
+    juce::String command;
+    {
+        const juce::ScopedLock sl (lock);
+        if (busy || queue.empty() || ! isOpen())
+            return;
+        auto q = std::move (queue.front());
+        queue.pop_front();
+        busy = true;
         id = nextId;
         nextId = (nextId + 1) & 0x7F;
-        if (pending.count (id) != 0)
-        {
-            // Más de 128 órdenes sin respuesta: se da la vieja por perdida.
-            auto old = std::move (pending[id]);
-            pending.erase (id);
-            Reply r;
-            r.text = "sustituida por una orden nueva";
-            if (old.cb) juce::MessageManager::callAsync ([cb2 = old.cb, r] { cb2 (r); });
-        }
+        pending.erase (id);
         Pending p;
-        p.cb = std::move (cb);
-        p.start = juce::Time::getMillisecondCounterHiRes();
-        p.timeoutMs = timeoutMs;
-        p.command = command;
-        p.retried = retried;
+        p.cb = std::move (q.cb);
+        p.start = juce::Time::getMillisecondCounterHiRes(); // el plazo cuenta desde que se manda
+        p.timeoutMs = q.timeoutMs;
+        p.command = q.command;
+        p.retried = q.retried;
         pending[id] = std::move (p);
+        command = q.command;
     }
     sendRaw (encodeRequest (client, id, kindAsk, token, command));
 }
@@ -527,6 +546,7 @@ void FlLink::finish (int id, Reply r)
         retried = it->second.retried;
         timeoutMs = it->second.timeoutMs;
         pending.erase (it);
+        busy = false;
     }
     // FL reinició el script y olvidó el token: "hola" y repetir la orden una vez.
     if (! r.ok && autoHello && ! retried && command != "hola" && r.text.contains ("token incorrecto"))
@@ -541,11 +561,12 @@ void FlLink::finish (int id, Reply r)
                 if (cb) cb (first);
                 return;
             }
-            self->sendInternal (command, cb, timeoutMs, true);
-        }, timeoutMs, true);
+            self->sendInternal (command, cb, timeoutMs, true, true);
+        }, timeoutMs, true, true);
         return;
     }
     if (cb) cb (r);
+    pump();
 }
 
 void FlLink::checkTimeouts()
@@ -560,6 +581,7 @@ void FlLink::checkTimeouts()
             {
                 expired.emplace_back (it->first, std::move (it->second.cb));
                 it = pending.erase (it);
+                busy = false;
             }
             else
                 ++it;
@@ -577,4 +599,5 @@ void FlLink::checkTimeouts()
         r.text = (werr.isNotEmpty() ? "puente MIDI: " + werr + ". " : juce::String()) + juce::String::fromUTF8 ("sin respuesta de FL (¿'Claude Bridge v2' en Input RX, TX en Output con el mismo número, y RX de salida en otro número?)");
         if (e.second) e.second (r);
     }
+    pump();
 }

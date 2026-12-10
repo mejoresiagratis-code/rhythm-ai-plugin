@@ -46,6 +46,37 @@ juce::String FlLink::ensureTokenFile()
     return tok;
 }
 
+juce::File FlLink::defaultBridgeScript()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+        .getChildFile ("Image-Line").getChildFile ("FL Studio").getChildFile ("Settings")
+        .getChildFile ("Hardware").getChildFile ("ClaudeBridge2").getChildFile ("device_ClaudeBridge2.py");
+}
+
+juce::String FlLink::writeTokenIntoScript (const juce::File& script, const juce::String& token)
+{
+    if (! script.existsAsFile())
+        return "no existe " + script.getFullPathName();
+    if (token.length() != 8)
+        return "token sin 8 caracteres";
+    juce::StringArray lines;
+    lines.addLines (script.loadFileAsString());
+    int found = 0;
+    for (auto& l : lines)
+        if (l.startsWith ("TOKEN_FIJO ="))
+        {
+            l = "TOKEN_FIJO = \"" + token + "\"";
+            ++found;
+        }
+    if (found != 1)
+        return juce::String::fromUTF8 ("el script no tiene una línea TOKEN_FIJO (¿es el bridge 2.0-fase0.5 o más nuevo?)");
+    auto backup = script.withFileExtension (".py.bak");
+    script.copyFileTo (backup);
+    if (! script.replaceWithText (lines.joinIntoString ("\n") + "\n", false, false, "\n"))
+        return "no se pudo escribir " + script.getFullPathName();
+    return {};
+}
+
 static juce::String findDevice (const juce::Array<juce::MidiDeviceInfo>& list, const juce::String& name, juce::String& found)
 {
     for (auto& d : list)

@@ -16,11 +16,12 @@
 #     Respuesta: F0 7D 43 32 <cliente> <id> <'O' | 'E' | 'P'> <texto> F7
 #     - El byte de cliente separa las respuestas de cada programa (plugin, otra instancia, ps1).
 #     - Solo se aceptan órdenes de la lista blanca. "eval" solo con MODO_EXPERTO.
-#     - El token lo crea el plugin Rhythm AI en %APPDATA%\RhythmAI\fl\token.txt y el bridge
-#       solo lo LEE (en FL 26.1.3 un script no puede escribir archivos: "FileIO returned NULL").
-#       Así no cambia al reiniciar el script. Si no hay archivo, el bridge usa uno propio que
-#       sale en View > Script output (para pegarlo a mano). Sin token correcto solo
-#       responden "ping" y "version".
+#     - Token: en FL 26.1.3 un script de dispositivo no puede leer ni escribir archivos
+#       ("FileIO returned NULL"), así que el token va escrito AQUÍ, en TOKEN_FIJO. Lo escribe el
+#       plugin Rhythm AI (botón "Fijar token") junto con %APPDATA%\RhythmAI\fl\token.txt, que
+#       lee el plugin. Si TOKEN_FIJO está vacío, el bridge usa un token de sesión que sale en
+#       View > Script output (para pegarlo a mano). Sin token correcto solo responden "ping"
+#       y "version".
 #     - Texto: ASCII; lo demás va como \uXXXX en los dos sentidos y la barra como \\.
 #     - Solo se procesan los tipos 'Q' y 'M': nuestras propias respuestas nunca se contestan.
 #
@@ -30,7 +31,13 @@
 import device
 import midi
 
-VERSION = "2.0-fase0.4"
+VERSION = "2.0-fase0.5"
+
+# Lo escribe el plugin (8 letras o cifras). Vacío = token de sesión.
+TOKEN_FIJO = ""
+
+# P-02 (leer/escribir archivos desde el script). Apagado: en FL 26.1.3 falla y deja FL tocado.
+PROBAR_ARCHIVOS = False
 
 # El protocolo v1 deja ejecutar cualquier cosa (eval/call). Se mantiene porque la skill y
 # flbridge.ps1 lo usan hoy; se apagará cuando usen v2 (fase 4). OJO: con v1 activo, un eval
@@ -237,34 +244,14 @@ def _escribir(path, texto):
         return "%s: %s" % (type(e).__name__, e)
 
 
-def _leer_token():
-    # El plugin escribe token.txt; aquí solo se lee (leer sí funciona en el Python de FL).
-    carpeta = _carpeta_datos()
-    if carpeta is None:
-        return "no: sin os/APPDATA"
-    path = carpeta + "/token.txt"
-    try:
-        import os
-        if not os.path.isfile(path):
-            return "no: no existe " + path
-    except Exception:
-        pass
-    try:
-        with open(path, "r") as f:
-            tok = f.read().strip()
-        if len(tok) != 8 or not all(c.isalnum() for c in tok):
-            return "no: token.txt no tiene 8 letras o cifras"
-        _ESTADO["token"] = tok
-        return "leido"
-    except Exception as e:
-        return "no: %s: %s" % (type(e).__name__, e)
-
-
 def _preparar_token():
-    _ESTADO["token_archivo"] = _leer_token()
-    if _ESTADO["token_archivo"] != "leido":
-        # Sin archivo: token propio solo para esta sesión del script (pegarlo a mano).
+    tok = str(TOKEN_FIJO)
+    if len(tok) == 8 and all(c.isalnum() and ord(c) < 128 for c in tok):
+        _ESTADO["token"] = tok
+        _ESTADO["token_archivo"] = "fijo"
+    else:
         _ESTADO["token"] = _nuevo_token()
+        _ESTADO["token_archivo"] = "sesion"
 
 
 def _prueba_archivo():
@@ -352,12 +339,9 @@ def _run(cmd, v2):
     if verb == "ping":
         return "pong"
     if verb == "version":
-        # El plugin crea token.txt antes de pedir "version". NUNCA se lee aquí: nada de archivos
-        # dentro de OnSysEx (en FL 26.1.3 colgó FL). Se relee en OnIdle, en el siguiente ciclo.
-        _IDLE.append(("token", None))
         gen = _MODULES.get("general")
         fl = gen.getVersion() if gen else "?"
-        return "bridge=%s|api=%s|token_archivo=%s|v1=%s|experto=%s" % (
+        return "bridge=%s|api=%s|token=%s|v1=%s|experto=%s" % (
             VERSION, fl, _ESTADO["token_archivo"], V1_ACTIVO, MODO_EXPERTO)
     if verb == "modules":
         return " ".join(sorted(_MODULES))
@@ -382,6 +366,11 @@ def _run(cmd, v2):
             raise PermissionError("get solo lee constantes")
         return repr(getattr(_MODULES[modname], attr))
     if verb == "archivo":
+        # P-02 ya tiene respuesta (10 dic, FL 26.1.3): el script no puede leer ni escribir
+        # archivos, y cada intento fallido ("FileIO returned NULL") parece dejar FL tocado: tras
+        # él se colgó FL. Por eso el bridge ya no toca archivos en ningún sitio.
+        if not PROBAR_ARCHIVOS:
+            return "desactivada: en FL 26.1.3 el script no puede usar archivos (P-02 = NO, 10 dic)"
         raise _Diferida("archivo")
     if verb == "eval":
         if v2 and not MODO_EXPERTO:
@@ -408,18 +397,10 @@ class _Diferida(Exception):
     pass
 
 
-def _token_idle():
-    estado = _leer_token()
-    if estado == "leido" or _ESTADO["token_archivo"] != "leido":
-        _ESTADO["token_archivo"] = estado
-
-
 def OnIdle():
     while _IDLE:
         trabajo, dest = _IDLE.pop(0)
-        if trabajo == "token":
-            _token_idle()
-        elif trabajo == "archivo":
+        if trabajo == "archivo":
             hdr, pre = dest
             try:
                 _send(hdr, pre, OK, _escape(_prueba_archivo()))
@@ -482,7 +463,7 @@ def _on_v2(data):
             cmd = _unescape(rest)
             verb = cmd.strip().split(None, 1)[0].lower() if cmd.strip() else ""
             if verb not in SIN_TOKEN and token != _ESTADO["token"]:
-                raise PermissionError("token incorrecto (mira %APPDATA%\\RhythmAI\\fl\\token.txt)")
+                raise PermissionError("token incorrecto (pulsa Fijar token en el plugin o copia el de View > Script output)")
             try:
                 text = _escape(_run(cmd, v2=True))
             except _Diferida as d:
@@ -501,11 +482,11 @@ def _on_v2(data):
 
 def OnInit():
     _preparar_token()
-    if _ESTADO["token_archivo"] == "leido":
-        print("Claude Bridge v2 listo (salida asignada: %s). Token leido de token.txt" % device.isAssigned())
+    if _ESTADO["token_archivo"] == "fijo":
+        print("Claude Bridge v2 %s listo (salida asignada: %s). Token fijo del plugin." % (VERSION, device.isAssigned()))
     else:
-        print("Claude Bridge v2 listo (salida asignada: %s). Sin token.txt (%s): token de esta sesion %s" % (
-            device.isAssigned(), _ESTADO["token_archivo"], _ESTADO["token"]))
+        print("Claude Bridge v2 %s listo (salida asignada: %s). Token de esta sesion: %s "
+              "(pulsa 'Fijar token' en el plugin para no tener que copiarlo)" % (VERSION, device.isAssigned(), _ESTADO["token"]))
 
 
 def OnSysEx(event):

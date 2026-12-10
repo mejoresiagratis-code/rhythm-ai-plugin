@@ -61,6 +61,7 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
     addAndMakeVisible (logView);
 
     addButton ("P-01", juce::String::fromUTF8 ("P-01  Abrir puertos, versión y ping"), [this] { openPorts(); });
+    addButton ("token", juce::String::fromUTF8 ("Fijar token en el bridge (una vez)"), [this] { fixToken(); });
     addButton ("P-02", "P-02  El script de FL escribe en %APPDATA%", [this]
     {
         runSteps ("P-02", { [] (const juce::StringArray&) { return juce::String ("archivo"); } });
@@ -324,8 +325,8 @@ void PocEditor::runNext (std::shared_ptr<std::vector<Step>> steps, size_t index,
 void PocEditor::openPorts()
 {
     proc.log (juce::String::fromUTF8 ("── P-01 ──"));
-    // El token lo crea el plugin (el Python de FL 26.1.3 no puede escribir archivos) y el bridge
-    // lo lee. Así no cambia cuando FL reinicia el script.
+    // El token lo guarda el plugin en token.txt (para él) y, con "Fijar token", dentro del bridge:
+    // el Python de FL 26.1.3 no puede leer ni escribir archivos.
     auto tok = FlLink::ensureTokenFile();
     if (tok.isNotEmpty())
     {
@@ -348,7 +349,6 @@ void PocEditor::openPorts()
     }
     status.setText (juce::String::fromUTF8 ("Puertos abiertos · cliente ") + juce::String (proc.link.getClient()), juce::dontSendNotification);
     runSteps ("P-01", {
-        // "version" hace que el bridge vuelva a leer token.txt (por si acaba de crearse).
         [] (const juce::StringArray&) { return juce::String ("version"); },
         [] (const juce::StringArray&) { return juce::String ("ping"); },
         [] (const juce::StringArray&) { return juce::String ("dump state"); },
@@ -360,9 +360,50 @@ void PocEditor::openPorts()
                                               "2) en Output, FLStudioMCP TX con el MISMO número de puerto que RX; 3) en Output, FLStudioMCP RX DESACTIVADO "
                                               "y sin número de puerto (FL lo vuelve a activar al reiniciar: si tiene el mismo número, las respuestas se van a RX en vez de a TX)."));
         else if (r[2].isEmpty())
-            proc.log ("P-01: FL responde, pero el token no vale. Si 'version' dice token_archivo=no, copia el token de View > Script output al campo Token.");
+            proc.log ("P-01: FL responde, pero el token no vale. Si 'version' dice token=sesion, pulsa 'Fijar token en el bridge' (o copia el token de View > Script output al campo Token).");
         else
             proc.log ("P-01: BIEN. Ahora prueba lo mismo con flbridge.ps1 abierto a la vez ('.\\flbridge.ps1 ping').");
+    });
+}
+
+void PocEditor::fixToken()
+{
+    proc.log (juce::String::fromUTF8 ("── Fijar token ──"));
+    auto tok = FlLink::ensureTokenFile();
+    if (tok.isEmpty())
+    {
+        proc.log ("No se pudo escribir " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName());
+        return;
+    }
+    auto apply = [this, tok] (const juce::File& script)
+    {
+        auto err = FlLink::writeTokenIntoScript (script, tok);
+        if (err.isNotEmpty())
+        {
+            proc.log ("No se pudo fijar el token: " + err);
+            return;
+        }
+        proc.link.setToken (tok);
+        tokenEdit.setText (tok, juce::dontSendNotification);
+        proc.log ("Token fijado en " + script.getFullPathName() + " (copia en .py.bak).");
+        proc.log (juce::String::fromUTF8 ("Ahora FL tiene que recargar el script: cierra y abre FL (o en Options > MIDI settings elige otro tipo en "
+                  "FLStudioMCP RX y vuelve a 'Claude Bridge v2'). Después, ANTES de pulsar nada, comprueba que FLStudioMCP RX "
+                  "sigue desactivado en Output. Luego P-01: 'version' tiene que decir token=fijo."));
+    };
+    auto script = FlLink::defaultBridgeScript();
+    if (script.existsAsFile())
+    {
+        apply (script);
+        return;
+    }
+    proc.log ("No encuentro " + script.getFullPathName() + ". Elige el device_ClaudeBridge2.py que usa tu FL.");
+    chooser = std::make_unique<juce::FileChooser> ("device_ClaudeBridge2.py", script.getParentDirectory(), "*.py");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [apply] (const juce::FileChooser& fc)
+    {
+        auto r = fc.getResult();
+        if (r.existsAsFile())
+            apply (r);
     });
 }
 

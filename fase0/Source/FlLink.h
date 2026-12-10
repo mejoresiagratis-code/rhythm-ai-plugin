@@ -37,6 +37,11 @@ public:
     // Crea token.txt si no existe (8 letras o cifras). El bridge solo lo lee: en FL 26.1.3
     // los scripts no pueden escribir archivos. Devuelve el token, o "" si no se pudo escribir.
     static juce::String ensureTokenFile();
+    // Escribe el token en la línea TOKEN_FIJO = "..." del bridge (device_ClaudeBridge2.py):
+    // en FL 26.1.3 el script no puede leer archivos, así que el token tiene que ir dentro.
+    // Devuelve "" si fue bien, o el error.
+    static juce::String writeTokenIntoScript (const juce::File& script, const juce::String& token);
+    static juce::File defaultBridgeScript();
     static juce::File dataDir();
 
     void send (const juce::String& command, Callback cb, int timeoutMs = 4000);

@@ -17,14 +17,18 @@ import fl_falso  # noqa: E402
 def main(exe):
     tmp = tempfile.mkdtemp(prefix="rai-proto-")
     canales = fl_falso.instalar(tmp)
-    os.makedirs(os.path.join(tmp, "RhythmAI", "fl"))
-    with open(os.path.join(tmp, "RhythmAI", "fl", "token.txt"), "w") as f:
-        f.write("t0k3n123")  # lo escribe el plugin
-    spec = importlib.util.spec_from_file_location("bridge2", os.path.join(RAIZ, "bridge", "device_ClaudeBridge2.py"))
+    # El cliente C++ fija el token dentro de una copia del bridge (botón "Fijar token").
+    import shutil
+    copia = os.path.join(tmp, "device_ClaudeBridge2.py")
+    shutil.copy(os.path.join(RAIZ, "bridge", "device_ClaudeBridge2.py"), copia)
+    token = "t0k3n123"
+    subprocess.check_call([exe, "fijar", copia, token])
+    spec = importlib.util.spec_from_file_location("bridge2", copia)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.OnInit()
-    token = open(os.path.join(tmp, "RhythmAI", "fl", "token.txt")).read()
+    assert mod._ESTADO["token_archivo"] == "fijo" and mod._ESTADO["token"] == token, mod._ESTADO
+    assert os.path.exists(copia[:-3] + ".py.bak")
     lines = subprocess.check_output([exe, token], text=True).split()
     fallos = []
 

@@ -29,9 +29,10 @@ Estas pruebas dicen qué caminos funcionan de verdad en tu FL antes de construir
    - el plugin no puede abrirlo (Windows solo deja abrirlo a uno), o
    - si tiene el mismo número que TX, las respuestas del bridge se van a RX en vez de a TX y parece que FL no contesta.
    - **Ojo:** FL puede volver a activarlo al reiniciar. Revísalo cada vez que abras FL. Como salida de FL solo hace falta `FLStudioMCP TX`, con el mismo número que la entrada RX.
-5. **El token.** Lo crea el plugin la primera vez que pulsas P-01, en `%APPDATA%\RhythmAI\fl\token.txt`, y el bridge solo lo lee. Así no cambia aunque FL reinicie el script al tocar MIDI settings.
-   - La primera vez, View > Script output dirá "Sin token.txt ... token de esta sesion abcd1234". Es normal: al pulsar P-01 el bridge lee el archivo nuevo.
-   - En FL 26.1.3 los scripts no pueden **escribir** archivos (sale "FileIO returned NULL"), pero sí leerlos. Por eso el archivo lo escribe el plugin.
+5. **El token (una vez).** En FL 26.1.3 los scripts de dispositivo no pueden leer ni escribir archivos (sale "FileIO returned NULL"), así que el token va escrito dentro del propio bridge:
+   - Carga RAI Fase 0 y pulsa **Fijar token en el bridge**. El plugin escribe el token en la línea `TOKEN_FIJO` de `device_ClaudeBridge2.py` (deja una copia `.py.bak`).
+   - Cierra y abre FL. **Antes de pulsar nada**, comprueba que `FLStudioMCP RX` sigue desactivado en Output.
+   - Desde entonces el token no cambia aunque FL reinicie el script. Si no lo fijas, sigue valiendo copiarlo de View > Script output al campo Token.
 6. Carga **RAI Fase 0** en el Channel Rack (como cualquier instrumento).
 
 **Para volver atrás** en cualquier momento, elige otra vez "Claude Bridge" en el puerto. Todo sigue como antes.
@@ -45,7 +46,7 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 | # | Qué haces | Qué miras | Resultado |
 | --- | --- | --- | --- |
 | **P-01** | Pulsa **P-01**. | El registro acaba en "P-01: BIEN". Después, con el plugin abierto, ejecuta `.\flbridge.ps1 ping` en PowerShell: ¿responde "pong"? Vuelve a pulsar P-01: ¿sigue bien? | |
-| **P-02** | Pulsa **P-02**. | ¿Responde "ok ... igual"? En FL 26.1.3 lo normal es un error "no se puede escribir desde el script de FL": apúntalo, también es un resultado. | |
+| **P-02** | Ya está respondida en FL 26.1.3: **NO** (ni leer ni escribir archivos). El bridge ya no lo intenta, porque tras esos intentos FL se colgaba. El botón solo lo recuerda. | — | NO (10 dic) |
 | **P-03** | 1) Pulsa **P-03 1)**. 2) En FL, abre el piano roll de un canal con algunas notas. 3) En el menú del piano roll: Scripts > **RAI P03 archivos**. Si sale una ventana, acepta. 4) Pulsa **P-03 2)**. | Sale un mensaje de FL con líneas "leer relativo: si/NO", "escribir relativo: si/NO"... Haz una foto o copia el mensaje. El registro muestra lo que se escribió. | |
 | **P-04** | 1) Pulsa **P-04 1)**. 2) Abre el piano roll de un canal **vacío** y ejecuta una vez Scripts > **RAI P04 notas** (salen 2 notas y el marcador "RAI vuelta 1"). 3) Pulsa **P-04 2)** varias veces. 4) Pulsa **P-04 3)** y, en los 5 segundos de espera, haz clic en otra ventana (el Explorador, por ejemplo). | En cada clic deberían cambiar las notas (una más cada vez) y el marcador ("RAI vuelta 2", "3"...). ¿Cambian con FL delante? ¿Y cuando estabas en otra ventana? | |
 | **P-05** | Pon un canal y un pattern que existan. Pulsa **P-05**. | ¿Se abre el piano roll de **ese** canal en **ese** pattern? El registro muestra el título de la ventana. | |
@@ -58,7 +59,7 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 
 - **Versión de FL.** Antes de la 26.1.7, FL tiene cuelgues conocidos con SysEx y con scripts que llaman a funciones de FL (los arreglos están en las notas de 26.1.3, 26.1.4 y 26.1.7). Con la 26.1.3 se han visto cuelgues con un `ping` mientras el proyecto cargaba y después de P-06. Lo primero es actualizar FL (Help > Check for updates).
 - **Espera a que el proyecto termine de cargar** antes de pulsar cualquier prueba.
-- El bridge 2.0-fase0.4 ya no lee ni escribe archivos mientras responde a una orden: lo hace después, en el siguiente ciclo de FL. Si con esta versión FL se cuelga en P-01, vuelve al bridge del kit 0.1.1 y dímelo.
+- El bridge 2.0-fase0.5 no toca archivos en ningún momento: hace en `version` exactamente lo mismo que el del kit 0.1.1, que aguantó 30 minutos. Si aun así FL se cuelga en P-01, vuelve al bridge del kit 0.1.1 y dímelo.
 - Si un cuelgue pasa justo después de una prueba que respondió "OK", apunta cuál fue: también es un resultado.
 
 ## Seguridad: lo que todavía no protege el token

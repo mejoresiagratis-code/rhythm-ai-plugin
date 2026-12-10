@@ -24,6 +24,7 @@ private:
                   juce::String title, std::function<void (const juce::StringArray&)> done);
 
     void openPorts();
+    void fixToken();
     void p03Install();
     void p03Read();
     void p04Install();

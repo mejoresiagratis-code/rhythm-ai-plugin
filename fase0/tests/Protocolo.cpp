@@ -16,6 +16,13 @@ int main (int argc, char** argv)
         std::cout << FlLink::unescape (raw).toStdString() << std::endl;
         return 0;
     }
+    if (argc >= 4 && juce::String (argv[1]) == "fijar")
+    {
+        // Lo mismo que el botón "Fijar token": escribe TOKEN_FIJO dentro del bridge.
+        auto err = FlLink::writeTokenIntoScript (juce::File (juce::String::fromUTF8 (argv[2])), juce::String (argv[3]));
+        std::cout << (err.isEmpty() ? "ok" : err.toStdString()) << std::endl;
+        return err.isEmpty() ? 0 : 1;
+    }
     if (argc >= 3 && juce::String (argv[1]) == "pyscripts")
     {
         // Escribe los scripts de P-03 y P-04 para comprobar con Python que son válidos.

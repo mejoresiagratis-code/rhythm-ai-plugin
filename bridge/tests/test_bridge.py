@@ -20,25 +20,32 @@ FALLOS = []
 TOKEN_PLUGIN = "k3vq8m2z"
 
 
-def escribir_token_plugin(appdata, tok=TOKEN_PLUGIN):
-    # Lo que hace el plugin: crear la carpeta y token.txt (el script de FL no puede escribir).
-    d = os.path.join(appdata, "RhythmAI", "fl")
-    os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "token.txt"), "w") as f:
-        f.write(tok)
+def copia_con_token(destdir, tok):
+    # Lo que hace el botón "Fijar token" del plugin: escribir TOKEN_FIJO dentro del script.
+    src = open(SCRIPT, encoding="utf-8").read()
+    lineas = ['TOKEN_FIJO = "%s"' % tok if l.startswith("TOKEN_FIJO =") else l for l in src.split("\n")]
+    lineas = ["PROBAR_ARCHIVOS = True" if l.startswith("PROBAR_ARCHIVOS =") else l for l in lineas]
+    path = os.path.join(destdir, "device_ClaudeBridge2.py")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lineas))
+    return path
+
+
+def cargar_script(path, nombre="bridge2"):
+    spec = importlib.util.spec_from_file_location(nombre, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def cargar():
     tmp = tempfile.mkdtemp(prefix="rai-bridge-")
+    # PROBAR_ARCHIVOS = True solo en la prueba para seguir probando el camino de OnIdle.
     canales = fl_falso.instalar(tmp)
-    escribir_token_plugin(tmp)
-    spec = importlib.util.spec_from_file_location("bridge2", SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    os.makedirs(os.path.join(tmp, "RhythmAI", "fl"))  # la crea el plugin
+    mod = cargar_script(copia_con_token(tmp, TOKEN_PLUGIN))
     mod.OnInit()
-    with open(os.path.join(tmp, "RhythmAI", "fl", "token.txt")) as f:
-        token = f.read()
-    return mod, token, canales, tmp
+    return mod, TOKEN_PLUGIN, canales, tmp
 
 
 def esc(s):
@@ -98,7 +105,7 @@ def check(nombre, cond, detalle=""):
 
 def main():
     mod, token, canales, tmp = cargar()
-    check("el bridge usa el token que escribió el plugin", len(token) == 8 and mod._ESTADO["token"] == token and mod._ESTADO["token_archivo"] == "leido", mod._ESTADO)
+    check("el bridge usa el token fijado por el plugin", mod._ESTADO["token"] == token and mod._ESTADO["token_archivo"] == "fijo", mod._ESTADO)
 
     k, t, _ = pedir_todo(mod, 1, 5, "????????", "ping")
     check("ping sin token", k == "O" and t == "pong", (k, t))
@@ -213,37 +220,36 @@ def main():
     mod.OnSysEx = real_onsysex
     mod.open = real_open0
 
-    # FL 26.1.3: un script no puede escribir archivos ("FileIO returned NULL"). Sin token.txt el
-    # bridge usa un token de sesión; cuando el plugin escribe token.txt, "version" lo lee.
+    # FL 26.1.3: el script no puede leer ni escribir archivos. Sin TOKEN_FIJO, token de sesión;
+    # con TOKEN_FIJO, el mismo token tras reiniciar el script.
     import builtins
-    import shutil
-    tmp2 = tempfile.mkdtemp(prefix="rai-bridge-sinescribir-")
-    fl_falso.instalar(tmp2)
     real_open = builtins.open
 
-    def open_sin_escribir(path, mode="r", *a, **k):
-        if any(c in mode for c in "wax+"):
-            raise SystemError("<class '_io.FileIO'> returned NULL without setting an exception")
-        return real_open(path, mode, *a, **k)
-    try:
-        spec = importlib.util.spec_from_file_location("bridge2b", SCRIPT)
-        mod2 = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod2)
-        mod2.open = open_sin_escribir  # el open del Python de FL
-        mod2.OnInit()
-        propio = mod2._ESTADO["token"]
-        check("sin token.txt: arranca con token de sesión", mod2._ESTADO["token_archivo"].startswith("no:") and len(propio) == 8, mod2._ESTADO)
-        k, t, _ = pedir_todo(mod2, 5, 1, propio, "dump state")
-        check("sin token.txt: el token de sesión (pegado a mano) vale", k == "O", (k, t))
-        escribir_token_plugin(tmp2, "pl4g1n00")
-        k, t, _ = pedir_todo(mod2, 5, 2, "????????", "version")
-        check("tras 'version', OnIdle lee el token.txt que acaba de crear el plugin", k == "O" and mod2._ESTADO["token_archivo"] == "leido" and mod2._ESTADO["token"] == "pl4g1n00", (k, t, mod2._ESTADO))
-        k, t, _ = pedir_todo(mod2, 5, 3, "pl4g1n00", "archivo")
-        check("P-02 sin escritura: error claro, sin colgarse", k == "E" and "no se puede escribir" in t, (k, t))
-        mod2.OnInit()  # reiniciar el script (tocar MIDI settings)
-        check("al reiniciar el script el token no cambia", mod2._ESTADO["token"] == "pl4g1n00", mod2._ESTADO)
-    finally:
-        shutil.rmtree(tmp2, ignore_errors=True)
+    def open_bloqueado(*a, **k):
+        raise SystemError("<class '_io.FileIO'> returned NULL without setting an exception")
+    tmp2 = tempfile.mkdtemp(prefix="rai-bridge-sinarchivos-")
+    fl_falso.instalar(tmp2)
+    mod2 = cargar_script(SCRIPT, "bridge2b")
+    mod2.open = open_bloqueado
+    mod2.OnInit()
+    propio = mod2._ESTADO["token"]
+    check("sin TOKEN_FIJO: token de sesión", mod2._ESTADO["token_archivo"] == "sesion" and len(propio) == 8, mod2._ESTADO)
+    k, t, _ = pedir_todo(mod2, 5, 1, propio, "dump state")
+    check("sin TOKEN_FIJO: el token de sesión (pegado a mano) vale", k == "O", (k, t))
+    k, t, _ = pedir_todo(mod2, 5, 2, propio, "version")
+    check("'version' dice token=sesion", k == "O" and "token=sesion" in t, (k, t))
+    mod3 = cargar_script(copia_con_token(tmp2, "pl4g1n00"), "bridge2c")
+    mod3.open = open_bloqueado
+    mod3.OnInit()
+    mod3.OnInit()  # reiniciar el script (tocar MIDI settings)
+    check("con TOKEN_FIJO: el token no cambia al reiniciar y no hace falta ningún archivo", mod3._ESTADO["token"] == "pl4g1n00", mod3._ESTADO)
+    k, t, _ = pedir_todo(mod3, 5, 4, "pl4g1n00", "version")
+    check("'version' dice token=fijo", k == "O" and "token=fijo" in t, (k, t))
+    mod4 = cargar_script(SCRIPT, "bridge2d")
+    mod4.open = open_bloqueado
+    mod4.OnInit()
+    k, t, _ = pedir_todo(mod4, 5, 5, mod4._ESTADO["token"], "archivo")
+    check("bridge tal cual: P-02 desactivada, sin tocar archivos", k == "O" and t.startswith("desactivada"), (k, t))
 
     # Todos los bytes de datos que salen son de 7 bits
     malos = [b for b in fl_falso.ENVIADOS if any(x > 0x7F for x in b[1:-1])]

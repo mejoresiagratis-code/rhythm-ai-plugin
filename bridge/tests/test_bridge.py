@@ -17,9 +17,21 @@ HDR2 = bytes([0xF0, 0x7D, 0x43, 0x32])
 FALLOS = []
 
 
+TOKEN_PLUGIN = "k3vq8m2z"
+
+
+def escribir_token_plugin(appdata, tok=TOKEN_PLUGIN):
+    # Lo que hace el plugin: crear la carpeta y token.txt (el script de FL no puede escribir).
+    d = os.path.join(appdata, "RhythmAI", "fl")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "token.txt"), "w") as f:
+        f.write(tok)
+
+
 def cargar():
     tmp = tempfile.mkdtemp(prefix="rai-bridge-")
     canales = fl_falso.instalar(tmp)
+    escribir_token_plugin(tmp)
     spec = importlib.util.spec_from_file_location("bridge2", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -81,7 +93,7 @@ def check(nombre, cond, detalle=""):
 
 def main():
     mod, token, canales, tmp = cargar()
-    check("token de 8 caracteres escrito en APPDATA", len(token) == 8, token)
+    check("el bridge usa el token que escribió el plugin", len(token) == 8 and mod._ESTADO["token"] == token and mod._ESTADO["token_archivo"] == "leido", mod._ESTADO)
 
     k, t, _ = pedir_todo(mod, 1, 5, "????????", "ping")
     check("ping sin token", k == "O" and t == "pong", (k, t))
@@ -170,34 +182,37 @@ def main():
     r = fl_falso.ENVIADOS[before:]
     check("v1 dump state", r and r[0][5] == 0x4F and b"tempo=150.0" in r[0], r)
 
-    # FL 26.1.3 no deja crear carpetas: el token no se guarda al arrancar; cuando el plugin
-    # crea la carpeta y pide "version", el bridge lo guarda.
+    # FL 26.1.3: un script no puede escribir archivos ("FileIO returned NULL"). Sin token.txt el
+    # bridge usa un token de sesión; cuando el plugin escribe token.txt, "version" lo lee.
+    import builtins
     import shutil
-    tmp2 = tempfile.mkdtemp(prefix="rai-bridge-nomkdir-")
+    tmp2 = tempfile.mkdtemp(prefix="rai-bridge-sinescribir-")
     fl_falso.instalar(tmp2)
-    real_makedirs = os.makedirs
+    real_open = builtins.open
 
-    def sin_mkdir(*a, **k):
-        raise PermissionError("mkdir bloqueado (como en FL 26.1.3)")
-    os.makedirs = sin_mkdir
+    def open_sin_escribir(path, mode="r", *a, **k):
+        if any(c in mode for c in "wax+"):
+            raise SystemError("<class '_io.FileIO'> returned NULL without setting an exception")
+        return real_open(path, mode, *a, **k)
     try:
         spec = importlib.util.spec_from_file_location("bridge2b", SCRIPT)
         mod2 = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod2)
+        mod2.open = open_sin_escribir  # el open del Python de FL
         mod2.OnInit()
-        tokfile = os.path.join(tmp2, "RhythmAI", "fl", "token.txt")
-        check("sin mkdir: el arranque no rompe y avisa", mod2._ESTADO["token_archivo"].startswith("no:") and not os.path.exists(tokfile), mod2._ESTADO)
-        import pathlib
-        pathlib.Path(os.path.dirname(tokfile)).mkdir(parents=True)  # lo que hace el plugin
-        k, t, _ = pedir_todo(mod2, 5, 1, "????????", "version")
-        check("sin mkdir: 'version' guarda el token cuando la carpeta ya existe",
-              k == "O" and "token_archivo=si" in t and open(tokfile).read() == mod2._ESTADO["token"], (k, t))
-        k, t, _ = pedir_todo(mod2, 5, 2, mod2._ESTADO["token"], "archivo")
-        check("sin mkdir: P-02 escribe en la carpeta ya creada", k == "O" and "igual" in t, (k, t))
+        propio = mod2._ESTADO["token"]
+        check("sin token.txt: arranca con token de sesión", mod2._ESTADO["token_archivo"].startswith("no:") and len(propio) == 8, mod2._ESTADO)
+        k, t, _ = pedir_todo(mod2, 5, 1, propio, "dump state")
+        check("sin token.txt: el token de sesión (pegado a mano) vale", k == "O", (k, t))
+        escribir_token_plugin(tmp2, "pl4g1n00")
+        k, t, _ = pedir_todo(mod2, 5, 2, "????????", "version")
+        check("'version' lee el token.txt que acaba de crear el plugin", k == "O" and "token_archivo=leido" in t and mod2._ESTADO["token"] == "pl4g1n00", (k, t))
+        k, t, _ = pedir_todo(mod2, 5, 3, "pl4g1n00", "archivo")
+        check("P-02 sin escritura: error claro, sin colgarse", k == "E" and "no se puede escribir" in t, (k, t))
+        mod2.OnInit()  # reiniciar el script (tocar MIDI settings)
+        check("al reiniciar el script el token no cambia", mod2._ESTADO["token"] == "pl4g1n00", mod2._ESTADO)
     finally:
-        os.makedirs = real_makedirs
         shutil.rmtree(tmp2, ignore_errors=True)
-    sys.modules["device"].midiOutSysex = lambda b: fl_falso.ENVIADOS.append(bytes(b))
 
     # Todos los bytes de datos que salen son de 7 bits
     malos = [b for b in fl_falso.ENVIADOS if any(x > 0x7F for x in b[1:-1])]

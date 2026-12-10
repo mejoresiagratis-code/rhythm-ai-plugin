@@ -16,8 +16,11 @@
 #     Respuesta: F0 7D 43 32 <cliente> <id> <'O' | 'E' | 'P'> <texto> F7
 #     - El byte de cliente separa las respuestas de cada programa (plugin, otra instancia, ps1).
 #     - Solo se aceptan órdenes de la lista blanca. "eval" solo con MODO_EXPERTO.
-#     - El token se escribe al arrancar en %APPDATA%\RhythmAI\fl\token.txt (y sale en la
-#       ventana de scripts de FL). Sin token correcto solo responden "ping" y "version".
+#     - El token lo crea el plugin Rhythm AI en %APPDATA%\RhythmAI\fl\token.txt y el bridge
+#       solo lo LEE (en FL 26.1.3 un script no puede escribir archivos: "FileIO returned NULL").
+#       Así no cambia al reiniciar el script. Si no hay archivo, el bridge usa uno propio que
+#       sale en View > Script output (para pegarlo a mano). Sin token correcto solo
+#       responden "ping" y "version".
 #     - Texto: ASCII; lo demás va como \uXXXX en los dos sentidos y la barra como \\.
 #     - Solo se procesan los tipos 'Q' y 'M': nuestras propias respuestas nunca se contestan.
 #
@@ -27,10 +30,12 @@
 import device
 import midi
 
-VERSION = "2.0-fase0.2"
+VERSION = "2.0-fase0.3"
 
 # El protocolo v1 deja ejecutar cualquier cosa (eval/call). Se mantiene porque la skill y
-# flbridge.ps1 lo usan hoy; se apagará cuando usen v2 (fase 4).
+# flbridge.ps1 lo usan hoy; se apagará cuando usen v2 (fase 4). OJO: con v1 activo, un eval
+# puede leer el token del v2 (_ESTADO o token.txt), así que el token solo protege de verdad
+# cuando V1_ACTIVO = False.
 V1_ACTIVO = True
 # eval en v2: solo si Pablo lo activa a mano (cambiar a True).
 MODO_EXPERTO = False
@@ -197,12 +202,6 @@ def _carpeta_datos():
         return None
 
 
-def _crear_carpeta(path):
-    import os
-    if not os.path.isdir(path):
-        os.makedirs(path)
-
-
 def _nuevo_token():
     chars = "abcdefghijkmnpqrstuvwxyz23456789"
     try:
@@ -229,35 +228,36 @@ _ESTADO = {"token": None, "token_archivo": "sin probar"}
 
 
 def _escribir(path, texto):
-    # El Python de FL puede no dejar crear carpetas (os.makedirs falla en FL 26.1.3), así que
-    # primero se escribe directamente; la carpeta la crea el plugin Rhythm AI (o el instalador).
+    # Solo para la prueba P-02: en FL 26.1.3 open(..., "w") falla ("FileIO returned NULL").
     try:
         with open(path, "w", encoding="utf-8") as f:
             f.write(texto)
         return None
     except Exception as e:
-        primero = "%s: %s" % (type(e).__name__, e)
-    try:
-        _crear_carpeta(path.rsplit("/", 1)[0])
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(texto)
-        return None
-    except Exception as e:
-        return "%s; al crear la carpeta: %s: %s" % (primero, type(e).__name__, e)
+        return "%s: %s" % (type(e).__name__, e)
 
 
-def _guardar_token():
+def _leer_token():
+    # El plugin escribe token.txt; aquí solo se lee (leer sí funciona en el Python de FL).
     carpeta = _carpeta_datos()
     if carpeta is None:
-        _ESTADO["token_archivo"] = "no: sin os/APPDATA"
-        return
-    err = _escribir(carpeta + "/token.txt", _ESTADO["token"])
-    _ESTADO["token_archivo"] = "si" if err is None else "no: " + err
+        return "no: sin os/APPDATA"
+    try:
+        with open(carpeta + "/token.txt", "r") as f:
+            tok = f.read().strip()
+        if len(tok) != 8 or not all(c.isalnum() for c in tok):
+            return "no: token.txt no tiene 8 letras o cifras"
+        _ESTADO["token"] = tok
+        return "leido"
+    except Exception as e:
+        return "no: %s: %s" % (type(e).__name__, e)
 
 
 def _preparar_token():
-    _ESTADO["token"] = _nuevo_token()
-    _guardar_token()
+    _ESTADO["token_archivo"] = _leer_token()
+    if _ESTADO["token_archivo"] != "leido":
+        # Sin archivo: token propio solo para esta sesión del script (pegarlo a mano).
+        _ESTADO["token"] = _nuevo_token()
 
 
 def _prueba_archivo():
@@ -269,7 +269,7 @@ def _prueba_archivo():
     texto = "Rhythm AI P-02 ñ á"
     err = _escribir(path, texto)
     if err is not None:
-        raise IOError(err)
+        raise IOError("no se puede escribir desde el script de FL: " + err)
     with open(path, "r", encoding="utf-8") as f:
         leido = f.read()
     return "ok %s (%s)" % (path, "igual" if leido == texto else "distinto: " + leido)
@@ -345,10 +345,10 @@ def _run(cmd, v2):
     if verb == "ping":
         return "pong"
     if verb == "version":
-        # Si al arrancar no se pudo guardar el token (carpeta sin crear), se reintenta: el
-        # plugin crea la carpeta antes de pedir "version".
-        if _ESTADO["token_archivo"] != "si":
-            _guardar_token()
+        # El plugin crea token.txt antes de pedir "version": se vuelve a leer por si cambió.
+        estado = _leer_token()
+        if estado == "leido" or _ESTADO["token_archivo"] != "leido":
+            _ESTADO["token_archivo"] = estado
         gen = _MODULES.get("general")
         fl = gen.getVersion() if gen else "?"
         return "bridge=%s|api=%s|token_archivo=%s|v1=%s|experto=%s" % (
@@ -459,8 +459,11 @@ def _on_v2(data):
 
 def OnInit():
     _preparar_token()
-    print("Claude Bridge v2 listo (salida asignada: %s). Token: %s (archivo: %s)" % (
-        device.isAssigned(), _ESTADO["token"], _ESTADO["token_archivo"]))
+    if _ESTADO["token_archivo"] == "leido":
+        print("Claude Bridge v2 listo (salida asignada: %s). Token leido de token.txt" % device.isAssigned())
+    else:
+        print("Claude Bridge v2 listo (salida asignada: %s). Sin token.txt (%s): token de esta sesion %s" % (
+            device.isAssigned(), _ESTADO["token_archivo"], _ESTADO["token"]))
 
 
 def OnSysEx(event):

@@ -16,11 +16,8 @@ namespace
 
 PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p)
 {
-    setSize (1100, 760);
-    setResizable (true, true);
-    setResizeLimits (900, 640, 2000, 1400);
 
-    title.setText (juce::String (JucePlugin_Name) + "  ·  pruebas de la fase 0 (usar solo con una COPIA del proyecto)", juce::dontSendNotification);
+    title.setText (juce::String (JucePlugin_Name) + juce::String::fromUTF8 ("  ·  pruebas de la fase 0 (usar solo con una COPIA del proyecto)"), juce::dontSendNotification);
     title.setFont (juce::FontOptions (20.0f, juce::Font::bold));
     title.setColour (juce::Label::textColourId, text);
     addAndMakeVisible (title);
@@ -63,13 +60,13 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
     logView.setColour (juce::TextEditor::textColourId, text);
     addAndMakeVisible (logView);
 
-    addButton ("P-01", "P-01  Abrir puertos, versión y ping", [this] { openPorts(); });
+    addButton ("P-01", juce::String::fromUTF8 ("P-01  Abrir puertos, versión y ping"), [this] { openPorts(); });
     addButton ("P-02", "P-02  El script de FL escribe en %APPDATA%", [this]
     {
         runSteps ("P-02", { [] (const juce::StringArray&) { return juce::String ("archivo"); } });
     });
     addButton ("P-03a", "P-03  1) Instalar script de prueba de archivos", [this] { p03Install(); });
-    addButton ("P-03b", "P-03  2) Leer lo que escribió el script", [this] { p03Read(); });
+    addButton ("P-03b", juce::String::fromUTF8 ("P-03  2) Leer lo que escribió el script"), [this] { p03Read(); });
     addButton ("P-04a", "P-04  1) Instalar script de notas (vuelta 1)", [this] { p04Install(); });
     addButton ("P-04b", "P-04  2) Nueva vuelta + Ctrl+Alt+Y", [this] { p04Fire (0); });
     addButton ("P-04c", "P-04  3) Igual con 5 s de espera (cambia de ventana)", [this] { p04Fire (5000); });
@@ -95,11 +92,11 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
             [] (const juce::StringArray&) { return juce::String ("call channels.selectedChannel"); }
         }, [this, ch, pat] (const juce::StringArray&)
         {
-            proc.log ("P-05: mira si se abrió el piano roll del canal " + juce::String (ch) + " en el pattern " + juce::String (pat)
-                      + " y si el título de arriba lo dice. Apunta sí/no en la guía.");
+            proc.log (juce::String::fromUTF8 ("P-05: mira si se abrió el piano roll del canal ") + juce::String (ch) + " en el pattern " + juce::String (pat)
+                      + juce::String::fromUTF8 (" y si el título de arriba lo dice. Apunta sí/no en la guía."));
         });
     });
-    addButton ("P-06a", "P-06  1) Pasos en el pattern SIN cambiar a él (velocity/pitch)", [this]
+    addButton ("P-06a", juce::String::fromUTF8 ("P-06  1) Pasos en el pattern SIN cambiar a él (velocity/pitch)"), [this]
     {
         const int ch = channel(), pat = pattern();
         runSteps ("P-06a", {
@@ -122,7 +119,7 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
             [] (const juce::StringArray&) { return juce::String ("call patterns.patternNumber"); }
         }, [this, pat] (const juce::StringArray&)
         {
-            proc.log ("P-06a: ve al pattern " + juce::String (pat) + " y mira si aparecen pasos en 1, 5, 9 y 13 (y sus velocity/pitch en el editor de gráficos). Luego pulsa P-06b.");
+            proc.log ("P-06a: ve al pattern " + juce::String (pat) + juce::String::fromUTF8 (" y mira si aparecen pasos en 1, 5, 9 y 13 (y sus velocity/pitch en el editor de gráficos). Luego pulsa P-06b."));
         });
     });
     addButton ("P-06b", "P-06  2) Ir al pattern, poner pasos con setGridBit y leer", [this]
@@ -159,7 +156,7 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
             proc.log ("P-06b: ahora pulsa Ctrl+Z en FL y mira si se deshacen los pasos. Apunta el resultado.");
         });
     });
-    addButton ("P-11", "P-11  ¿FL ocupado? (abre antes un diálogo de FL)", [this]
+    addButton ("P-11", juce::String::fromUTF8 ("P-11  ¿FL ocupado? (abre antes un diálogo de FL)"), [this]
     {
         runSteps ("P-11", { [] (const juce::StringArray&) { return juce::String ("call general.safeToEdit"); },
                             [] (const juce::StringArray&) { return juce::String ("ping"); } });
@@ -185,10 +182,14 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
     logView.setText (proc.getLogText());
     proc.addChangeListener (this);
     if (proc.link.isOpen())
-        status.setText ("Puertos abiertos · cliente " + juce::String (proc.link.getClient()), juce::dontSendNotification);
+        status.setText (juce::String::fromUTF8 ("Puertos abiertos · cliente ") + juce::String (proc.link.getClient()), juce::dontSendNotification);
     else
         status.setText ("Puertos cerrados. Empieza por P-01.", juce::dontSendNotification);
     tokenEdit.setText (proc.link.getToken().trimCharactersAtEnd ("-"), juce::dontSendNotification);
+    // Al final, con todos los botones ya creados: si no, el primer resized() los deja sin sitio.
+    setResizable (true, true);
+    setResizeLimits (900, 640, 2000, 1400);
+    setSize (1100, 760);
     startTimerHz (20);
 }
 
@@ -234,7 +235,7 @@ void PocEditor::paint (juce::Graphics& g)
         g.fillRoundedRectangle (r.withWidth ((int) (r.getWidth() * frac)).toFloat(), 4.0f);
         g.setColour (text);
         g.setFont (juce::FontOptions (14.0f));
-        g.drawText (name + "  " + (v > 0.0f ? juce::String (db, 1) + " dB" : juce::String ("sin señal")), r.reduced (8, 0), juce::Justification::centredLeft);
+        g.drawText (name + "  " + (v > 0.0f ? juce::String (db, 1) + " dB" : juce::String (juce::String::fromUTF8 ("sin señal"))), r.reduced (8, 0), juce::Justification::centredLeft);
     };
     auto top = m.removeFromTop (m.getHeight() / 2).reduced (0, 3);
     drawMeter (top, proc.peakMain.load(), "Entrada principal (" + juce::String (proc.mainChannels.load()) + " canales)");
@@ -284,10 +285,10 @@ void PocEditor::runSteps (const juce::String& name, std::vector<Step> steps, std
 {
     if (! proc.link.isOpen())
     {
-        proc.log (name + ": los puertos no están abiertos. Pulsa P-01 primero.");
+        proc.log (name + juce::String::fromUTF8 (": los puertos no están abiertos. Pulsa P-01 primero."));
         return;
     }
-    proc.log ("── " + name + " ──");
+    proc.log (juce::String::fromUTF8 ("── ") + name + juce::String::fromUTF8 (" ──"));
     runNext (std::make_shared<std::vector<Step>> (std::move (steps)), 0, std::make_shared<juce::StringArray>(), name, std::move (done));
 }
 
@@ -322,45 +323,42 @@ void PocEditor::runNext (std::shared_ptr<std::vector<Step>> steps, size_t index,
 
 void PocEditor::openPorts()
 {
-    proc.log ("── P-01 ──");
-    // El Python de FL puede no dejar crear carpetas: la crea el plugin para que el bridge
-    // guarde ahí el token (lo reintenta al recibir "version").
-    const bool dirOk = FlLink::dataDir().createDirectory().wasOk();
-    proc.log ("Carpeta del token " + FlLink::dataDir().getFullPathName() + (dirOk ? " lista" : " NO se pudo crear"));
+    proc.log (juce::String::fromUTF8 ("── P-01 ──"));
+    // El token lo crea el plugin (el Python de FL 26.1.3 no puede escribir archivos) y el bridge
+    // lo lee. Así no cambia cuando FL reinicia el script.
+    auto tok = FlLink::ensureTokenFile();
+    if (tok.isNotEmpty())
+    {
+        proc.link.setToken (tok);
+        tokenEdit.setText (tok, juce::dontSendNotification);
+        proc.log ("Token " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName() + " listo");
+    }
+    else
+    {
+        proc.log ("No se pudo escribir " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName()
+                  + ". Copia el token de View > Script output al campo Token.");
+    }
     proc.log (proc.link.open());
     if (! proc.link.isOpen())
     {
         status.setText ("No se pudieron abrir los puertos (mira el registro)", juce::dontSendNotification);
+        proc.log ("Si 'FLStudioMCP RX' no se abre: en FL, Options > MIDI settings > Output, desactiva FLStudioMCP RX "
+                  + juce::String::fromUTF8 ("(FL no debe usarlo como salida; solo FLStudioMCP TX). Mira la guía, apartado 2."));
         return;
     }
-    status.setText ("Puertos abiertos · cliente " + juce::String (proc.link.getClient()), juce::dontSendNotification);
+    status.setText (juce::String::fromUTF8 ("Puertos abiertos · cliente ") + juce::String (proc.link.getClient()), juce::dontSendNotification);
     runSteps ("P-01", {
+        // "version" hace que el bridge vuelva a leer token.txt (por si acaba de crearse).
         [] (const juce::StringArray&) { return juce::String ("version"); },
-        [this] (const juce::StringArray&)
-        {
-            // Tras "version" el token ya debería estar en el archivo.
-            auto tok = FlLink::readTokenFile();
-            if (tok.isNotEmpty())
-            {
-                proc.link.setToken (tok);
-                tokenEdit.setText (tok, juce::dontSendNotification);
-                proc.log ("Token leído de " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName());
-            }
-            else if (tokenEdit.getText().trim().isEmpty())
-            {
-                proc.log ("No hay token en " + FlLink::dataDir().getChildFile ("token.txt").getFullPathName()
-                          + ". Cópialo de la ventana de scripts de FL (VIEW > Script output) al campo Token.");
-            }
-            return juce::String ("ping");
-        },
+        [] (const juce::StringArray&) { return juce::String ("ping"); },
         [] (const juce::StringArray&) { return juce::String ("dump state"); },
         [] (const juce::StringArray&) { return juce::String ("call channels.getChannelName 0"); }
     }, [this] (const juce::StringArray& r)
     {
         if (r[0].isEmpty())
-            proc.log ("P-01: sin respuesta a 'version'. ¿Está elegido 'Claude Bridge v2' en el puerto FLStudioMCP RX y la salida en el mismo número de puerto?");
+            proc.log (juce::String::fromUTF8 ("P-01: sin respuesta a 'version'. ¿Está elegido 'Claude Bridge v2' en el puerto FLStudioMCP RX y la salida en el mismo número de puerto?"));
         else if (r[2].isEmpty())
-            proc.log ("P-01: FL responde, pero el token no vale. Revisa el campo Token.");
+            proc.log ("P-01: FL responde, pero el token no vale. Si 'version' dice token_archivo=no, copia el token de View > Script output al campo Token.");
         else
             proc.log ("P-01: BIEN. Ahora prueba lo mismo con flbridge.ps1 abierto a la vez ('.\\flbridge.ps1 ping').");
     });
@@ -371,7 +369,7 @@ void PocEditor::p03Install()
     auto folder = proc.scriptsFolder;
     if (! folder.isDirectory())
     {
-        proc.log ("P-03: no existe la carpeta " + folder.getFullPathName() + ". Elígela con 'Carpeta de scripts del piano roll...'.");
+        proc.log ("P-03: no existe la carpeta " + folder.getFullPathName() + juce::String::fromUTF8 (". Elígela con 'Carpeta de scripts del piano roll...'."));
         return;
     }
     folder.getChildFile ("rai_salida.json").deleteFile();
@@ -379,17 +377,17 @@ void PocEditor::p03Install()
     const bool a = folder.getChildFile ("RAI P03 archivos.pyscript").replaceWithText (Pyscripts::p03Script (folder));
     const bool b = folder.getChildFile ("rai_entrada.json").replaceWithText (Pyscripts::p03Input());
     proc.log ("P-03: script " + juce::String (a ? "instalado" : "NO instalado") + ", entrada " + (b ? "escrita" : "NO escrita") + " en " + folder.getFullPathName());
-    proc.log ("P-03: en FL abre el piano roll de un canal con algunas notas y elige en su menú Scripts > 'RAI P03 archivos'. Sale un mensaje con lo que pudo hacer. Luego pulsa P-03 2).");
+    proc.log (juce::String::fromUTF8 ("P-03: en FL abre el piano roll de un canal con algunas notas y elige en su menú Scripts > 'RAI P03 archivos'. Sale un mensaje con lo que pudo hacer. Luego pulsa P-03 2)."));
 }
 
 void PocEditor::p03Read()
 {
     auto folder = proc.scriptsFolder;
-    proc.log ("── P-03 resultado ──");
+    proc.log (juce::String::fromUTF8 ("── P-03 resultado ──"));
     for (auto name : { "rai_salida.json", "rai_salida_abs.json" })
     {
         auto f = folder.getChildFile (name);
-        proc.log (juce::String (name) + ": " + (f.existsAsFile() ? f.loadFileAsString().substring (0, 1500) : juce::String ("no está")));
+        proc.log (juce::String (name) + ": " + (f.existsAsFile() ? f.loadFileAsString().substring (0, 1500) : juce::String (juce::String::fromUTF8 ("no está"))));
     }
     // Si la ruta relativa cayó en otra carpeta, se busca en las más probables.
     for (auto dir : { juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory(),
@@ -398,7 +396,7 @@ void PocEditor::p03Read()
     {
         auto f = dir.getChildFile ("rai_salida.json");
         if (f.existsAsFile())
-            proc.log ("rai_salida.json encontrado también en " + f.getFullPathName());
+            proc.log (juce::String::fromUTF8 ("rai_salida.json encontrado también en ") + f.getFullPathName());
     }
 }
 
@@ -413,7 +411,7 @@ void PocEditor::p04Install()
     proc.p04Round = 1;
     const bool ok = folder.getChildFile ("RAI P04 notas.pyscript").replaceWithText (Pyscripts::p04Script (proc.p04Round));
     proc.log ("P-04: script " + juce::String (ok ? "instalado" : "NO instalado") + " (vuelta 1: 2 notas).");
-    proc.log ("P-04: en la COPIA, abre el piano roll de un canal vacío y ejecuta una vez Scripts > 'RAI P04 notas' (eso lo 'arma'). Luego pulsa P-04 2).");
+    proc.log (juce::String::fromUTF8 ("P-04: en la COPIA, abre el piano roll de un canal vacío y ejecuta una vez Scripts > 'RAI P04 notas' (eso lo 'arma'). Luego pulsa P-04 2)."));
 }
 
 void PocEditor::p04Fire (int delayMs)
@@ -422,7 +420,7 @@ void PocEditor::p04Fire (int delayMs)
     proc.p04Round++;
     const int round = proc.p04Round;
     const bool ok = folder.getChildFile ("RAI P04 notas.pyscript").replaceWithText (Pyscripts::p04Script (round));
-    proc.log ("── P-04 vuelta " + juce::String (round) + " ── script reescrito: " + (ok ? "sí" : "NO") + ". Deberían salir "
+    proc.log (juce::String::fromUTF8 ("── P-04 vuelta ") + juce::String (round) + juce::String::fromUTF8 (" ── script reescrito: ") + (ok ? juce::String::fromUTF8 ("sí") : "NO") + juce::String::fromUTF8 (". Deberían salir ")
               + juce::String ((round % 8) + 1) + " notas y el marcador 'RAI vuelta " + juce::String (round) + "'.");
 
     auto fire = [this, round]
@@ -435,8 +433,8 @@ void PocEditor::p04Fire (int delayMs)
         {
             std::string info;
             const bool sent = raiSendCtrlAltY (true, info);
-            proc.log ("P-04 vuelta " + juce::String (round) + ": Ctrl+Alt+Y " + (sent ? "enviado" : "NO enviado") + " · " + juce::String (info));
-            proc.log ("P-04: ¿cambiaron las notas y el marcador? Apunta sí/no en la guía.");
+            proc.log ("P-04 vuelta " + juce::String (round) + ": Ctrl+Alt+Y " + (sent ? "enviado" : "NO enviado") + juce::String::fromUTF8 (" · ") + juce::String::fromUTF8 (info.c_str()));
+            proc.log (juce::String::fromUTF8 ("P-04: ¿cambiaron las notas y el marcador? Apunta sí/no en la guía."));
         });
     };
     if (delayMs <= 0)
@@ -460,7 +458,7 @@ void PocEditor::p12Burst()
         proc.log ("P-12: abre los puertos con P-01 primero.");
         return;
     }
-    proc.log ("── P-12: 20 pings seguidos ──");
+    proc.log (juce::String::fromUTF8 ("── P-12: 20 pings seguidos ──"));
     auto stats = std::make_shared<juce::Array<double>>();
     auto fails = std::make_shared<int> (0);
     PocProcessor* procPtr = &proc;
@@ -475,7 +473,7 @@ void PocEditor::p12Burst()
                 double sum = 0, mx = 0;
                 for (auto v : *stats) { sum += v; mx = juce::jmax (mx, v); }
                 procPtr->log ("P-12: " + juce::String (stats->size()) + " bien, " + juce::String (*fails) + " mal. Media "
-                              + juce::String (stats->isEmpty() ? 0.0 : sum / stats->size(), 1) + " ms, máximo " + juce::String (mx, 1) + " ms.");
+                              + juce::String (stats->isEmpty() ? 0.0 : sum / stats->size(), 1) + juce::String::fromUTF8 (" ms, máximo ") + juce::String (mx, 1) + " ms.");
             }
         });
     }

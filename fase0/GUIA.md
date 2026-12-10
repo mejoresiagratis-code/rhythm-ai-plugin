@@ -25,8 +25,11 @@ Estas pruebas dicen qué caminos funcionan de verdad en tu FL antes de construir
    - Si tienes las 3 copias de Settings, usa la que lee tu FL: la misma en la que está el `ClaudeBridge` que funciona.
 2. **Plugins.** Copia `RAI Fase 0.vst3` y `RAI Fase 0 Oido.vst3` a `C:\Program Files\Common Files\VST3\`. En FL: Options > Manage plugins > Find installed plugins.
 3. **Elegir el bridge v2.** Options > MIDI settings > Input. Selecciona `FLStudioMCP RX`, y en "Controller type" elige **Claude Bridge v2**. La salida `FLStudioMCP TX` se queda como está, con el mismo número de puerto.
-   - En View > Script output sale "Claude Bridge v2 listo ... Token: abcd1234 (archivo: ...)". Si pone "archivo: no", es normal la primera vez: el Python de FL no deja crear carpetas. Al pulsar P-01, el plugin crea la carpeta y el bridge guarda el token solo. Si aun así no lo lee, cópialo a mano en el campo Token.
-4. Carga **RAI Fase 0** en el Channel Rack (como cualquier instrumento).
+4. **Puerto RX solo como entrada.** En Options > MIDI settings > **Output**, `FLStudioMCP RX` tiene que estar **desactivado**. Si FL lo tiene abierto como salida, el plugin no puede abrirlo (Windows solo deja abrirlo a uno). Como salida de FL solo hace falta `FLStudioMCP TX`.
+5. **El token.** Lo crea el plugin la primera vez que pulsas P-01, en `%APPDATA%\RhythmAI\fl\token.txt`, y el bridge solo lo lee. Así no cambia aunque FL reinicie el script al tocar MIDI settings.
+   - La primera vez, View > Script output dirá "Sin token.txt ... token de esta sesion abcd1234". Es normal: al pulsar P-01 el bridge lee el archivo nuevo.
+   - En FL 26.1.3 los scripts no pueden **escribir** archivos (sale "FileIO returned NULL"), pero sí leerlos. Por eso el archivo lo escribe el plugin.
+6. Carga **RAI Fase 0** en el Channel Rack (como cualquier instrumento).
 
 **Para volver atrás** en cualquier momento, elige otra vez "Claude Bridge" en el puerto. Todo sigue como antes.
 
@@ -39,7 +42,7 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 | # | Qué haces | Qué miras | Resultado |
 | --- | --- | --- | --- |
 | **P-01** | Pulsa **P-01**. | El registro acaba en "P-01: BIEN". Después, con el plugin abierto, ejecuta `.\flbridge.ps1 ping` en PowerShell: ¿responde "pong"? Vuelve a pulsar P-01: ¿sigue bien? | |
-| **P-02** | Pulsa **P-02**. | ¿Responde "ok ... igual"? | |
+| **P-02** | Pulsa **P-02**. | ¿Responde "ok ... igual"? En FL 26.1.3 lo normal es un error "no se puede escribir desde el script de FL": apúntalo, también es un resultado. | |
 | **P-03** | 1) Pulsa **P-03 1)**. 2) En FL, abre el piano roll de un canal con algunas notas. 3) En el menú del piano roll: Scripts > **RAI P03 archivos**. Si sale una ventana, acepta. 4) Pulsa **P-03 2)**. | Sale un mensaje de FL con líneas "leer relativo: si/NO", "escribir relativo: si/NO"... Haz una foto o copia el mensaje. El registro muestra lo que se escribió. | |
 | **P-04** | 1) Pulsa **P-04 1)**. 2) Abre el piano roll de un canal **vacío** y ejecuta una vez Scripts > **RAI P04 notas** (salen 2 notas y el marcador "RAI vuelta 1"). 3) Pulsa **P-04 2)** varias veces. 4) Pulsa **P-04 3)** y, en los 5 segundos de espera, haz clic en otra ventana (el Explorador, por ejemplo). | En cada clic deberían cambiar las notas (una más cada vez) y el marcador ("RAI vuelta 2", "3"...). ¿Cambian con FL delante? ¿Y cuando estabas en otra ventana? | |
 | **P-05** | Pon un canal y un pattern que existan. Pulsa **P-05**. | ¿Se abre el piano roll de **ese** canal en **ese** pattern? El registro muestra el título de la ventana. | |
@@ -47,6 +50,10 @@ Rellena la columna "Resultado" con sí, no o lo que veas.
 | **P-08** | 1) En el Channel Rack, abre los ajustes del wrapper de **RAI Fase 0** (la rueda dentada) > pestaña de procesado, y busca las entradas de audio. Manda ahí una pista del mixer que esté sonando. 2) Pon **RAI Fase 0 Oido** en un slot de una pista del mixer que suene. Dale al play. | 1) ¿Se mueve el medidor "Sidechain" del instrumento? 2) ¿Se mueve "Entrada principal" del efecto? Si desde otra pista haces "Sidechain to this track" hacia esa pista, ¿se mueve su "Sidechain"? | |
 | **P-11** | Abre un diálogo de FL (por ejemplo File > Save as... y no lo cierres). Pulsa **P-11** y luego cierra el diálogo. | ¿FL se queda colgado? ¿Qué pone el registro (safeToEdit)? | |
 | **P-12** | Pulsa **P-12**. Si quieres, abre FL dos veces el plugin (dos instancias) y pulsa P-12 en las dos a la vez. | El registro da cuántos pings salen bien y el tiempo medio. ¿Alguno mal? | |
+
+## Seguridad: lo que todavía no protege el token
+
+Mientras el bridge v1 siga activo (lo usan `flbridge.ps1` y la skill), su orden `eval` puede ejecutar cualquier cosa en FL, incluido leer el token del v2 o el archivo `token.txt`. El token solo cierra el protocolo v2. En la fase 4, cuando la skill use v2, se pondrá `V1_ACTIVO = False` al principio de `device_ClaudeBridge2.py` y el hueco se cierra. Mientras tanto, el riesgo es el mismo que con tu bridge de ahora.
 
 ## 4. Enviarme los resultados
 

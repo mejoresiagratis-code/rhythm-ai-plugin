@@ -17,6 +17,9 @@ import fl_falso  # noqa: E402
 def main(exe):
     tmp = tempfile.mkdtemp(prefix="rai-proto-")
     canales = fl_falso.instalar(tmp)
+    os.makedirs(os.path.join(tmp, "RhythmAI", "fl"))
+    with open(os.path.join(tmp, "RhythmAI", "fl", "token.txt"), "w") as f:
+        f.write("t0k3n123")  # lo escribe el plugin
     spec = importlib.util.spec_from_file_location("bridge2", os.path.join(RAIZ, "bridge", "device_ClaudeBridge2.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

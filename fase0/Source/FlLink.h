@@ -34,6 +34,9 @@ public:
 
     // Lee el token de %APPDATA%\RhythmAI\fl\token.txt. Devuelve "" si no existe.
     static juce::String readTokenFile();
+    // Crea token.txt si no existe (8 letras o cifras). El bridge solo lo lee: en FL 26.1.3
+    // los scripts no pueden escribir archivos. Devuelve el token, o "" si no se pudo escribir.
+    static juce::String ensureTokenFile();
     static juce::File dataDir();
 
     void send (const juce::String& command, Callback cb, int timeoutMs = 4000);

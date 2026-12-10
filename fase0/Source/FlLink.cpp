@@ -30,6 +30,22 @@ juce::String FlLink::readTokenFile()
     return f.existsAsFile() ? f.loadFileAsString().trim() : juce::String();
 }
 
+juce::String FlLink::ensureTokenFile()
+{
+    auto existing = readTokenFile();
+    if (existing.length() == 8 && existing.containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+        return existing;
+    const char* chars = "abcdefghijkmnpqrstuvwxyz23456789";
+    juce::String tok;
+    auto& rnd = juce::Random::getSystemRandom();
+    for (int i = 0; i < 8; ++i)
+        tok += juce::String::charToString ((juce::juce_wchar) (juce::uint8) chars[rnd.nextInt (32)]);
+    auto dir = dataDir();
+    if (! dir.createDirectory().wasOk() || ! dir.getChildFile ("token.txt").replaceWithText (tok))
+        return {};
+    return tok;
+}
+
 static juce::String findDevice (const juce::Array<juce::MidiDeviceInfo>& list, const juce::String& name, juce::String& found)
 {
     for (auto& d : list)
@@ -60,10 +76,10 @@ juce::String FlLink::open (const juce::String& toFl, const juce::String& fromFl)
 
     output = juce::MidiOutput::openDevice (outId);
     if (output == nullptr)
-        lines.add ("NO: no se pudo abrir la salida '" + outName + "' (¿ocupada por otro programa?)");
+        lines.add ("NO: no se pudo abrir la salida '" + outName + juce::String::fromUTF8 ("' (¿ocupada por otro programa?)"));
     input = juce::MidiInput::openDevice (inId, this);
     if (input == nullptr)
-        lines.add ("NO: no se pudo abrir la entrada '" + inName + "' (¿ocupada por otro programa?)");
+        lines.add ("NO: no se pudo abrir la entrada '" + inName + juce::String::fromUTF8 ("' (¿ocupada por otro programa?)"));
     else
         input->start();
 
@@ -280,7 +296,7 @@ void FlLink::checkTimeouts()
     {
         Reply r;
         r.timeout = true;
-        r.text = "sin respuesta de FL (¿script 'Claude Bridge v2' elegido en el puerto y salida en el mismo número?)";
+        r.text = juce::String::fromUTF8 ("sin respuesta de FL (¿script 'Claude Bridge v2' elegido en el puerto y salida en el mismo número?)");
         if (e.second) e.second (r);
     }
 }

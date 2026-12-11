@@ -185,11 +185,28 @@ namespace
                     const int raw = a ? cfgI (s).optionA : cfgI (s).optionB;
                     const int g = genreOption (style.profile, t, a);
                     const bool byGenre = g >= 0 && raw == 0;
+                    juce::String value = byGenre ? label (names, g + 1) : label (names, raw);
+                    // Rol del synth y voicing de los acordes: su extra (Hoover, Quinta...) manda si está puesto,
+                    // como en el panel. Una sola fila con el valor que suena (#24).
+                    const bool merged = a && (t == Instrument::Synth || t == Instrument::Chords);
+                    const int extraNow = merged ? RhythmOptions::effectiveExtra (s, t, -1, 0) : 0;
+                    if (merged && extraNow >= 2) value = label (RhythmOptions::extrasForInstrument (t)[0].values, extraNow);
                     addGet (a ? info.optionAName : info.optionBName,
-                            [&cfgI, a] (const SongSettings& x) { return a ? cfgI (x).optionA : cfgI (x).optionB; },
-                            byGenre ? label (names, g + 1) : label (names, raw), g >= 0, style.file);
+                            [&cfgI, a, merged] (const SongSettings& x) { return (a ? cfgI (x).optionA : cfgI (x).optionB) + (merged ? 100 * cfgI (x).extra[0] : 0); },
+                            value, g >= 0 || merged, style.file);
                 }
-                addGet (info.toggleName, [&cfgI] (const SongSettings& x) { return cfgI (x).toggle ? 1 : 0; }, cfgI (s).toggle ? U ("Sí") : "No", false);
+                if (t == Instrument::Bass)
+                {
+                    // Seguir kick + Evitar el kick = Relación con el kick (Evitar manda, como en el panel).
+                    const bool avoid = RhythmOptions::effectiveExtra (s, t, -1, 2) == 2;
+                    juce::String detail;
+                    auto get = [&cfgI] (const SongSettings& x) { return cfgI (x).extra[2] * 2 + (cfgI (x).toggle ? 1 : 0); };
+                    auto origin = originOf (st, get, false, detail);
+                    if (cfgI (s).extra[2] == 0 && avoid) { origin = Origin::style; detail = style.file; }
+                    add (U ("Relación con el kick"), avoid ? U ("Evita el kick") : cfgI (s).toggle ? U ("Sigue al kick") : U ("Libre"), origin, detail);
+                }
+                else
+                    addGet (info.toggleName, [&cfgI] (const SongSettings& x) { return cfgI (x).toggle ? 1 : 0; }, cfgI (s).toggle ? U ("Sí") : "No", false);
             }
         }
 
@@ -207,6 +224,8 @@ namespace
         const auto& extras = piece >= 0 ? RhythmOptions::extrasForPiece (piece) : RhythmOptions::extrasForInstrument (t);
         for (int o = 0; o < (int) extras.size() && o < kNumExtras; ++o)
         {
+            if (piece < 0 && ((o == 0 && (t == Instrument::Synth || t == Instrument::Chords)) || (o == 2 && t == Instrument::Bass)))
+                continue;   // ya están en Rol / Voicing / Relación con el kick
             const int eff = RhythmOptions::effectiveExtra (s, t, piece, o);
             addGet (U ("Más/") + extras[(size_t) o].name,
                     [t, piece, o] (const SongSettings& x) { return (piece >= 0 ? x.pieces[(size_t) piece].extra : x.instruments[(size_t) t].extra)[(size_t) o]; },

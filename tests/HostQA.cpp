@@ -80,6 +80,31 @@ int main()
         if (! same) { ++fails; std::cout << "FALLO: la misma semilla no repite las variaciones\n"; }
         if (rows.size() < 20 || ! p->explainSelectedCsv().contains ("familia,genero")) { ++fails; std::cout << "FALLO: sin traza de la variación\n"; }
     }
+    // Nombres unificados del MCP (#25): los nuevos cambian lo mismo que el panel; los viejos avisan "obsoleto".
+    {
+        auto run = [&p] (const char* json) { return p->handleMcpCommand (cmd (json)); };
+        auto& bass = p->settings.instruments[(size_t) Instrument::Bass];
+        auto& synth = p->settings.instruments[(size_t) Instrument::Synth];
+        const int kick = DrumMap::indexForNote (DrumMap::noteFor ("kick")), snare = DrumMap::indexForNote (DrumMap::noteFor ("snare"));
+        run (R"({"accion":"ajustes_de_pista","pista":"bajo","relacion_kick":"Evita el kick"})");
+        const bool rel = bass.extra[2] == 2 && ! bass.toggle;
+        const auto old = run (R"({"accion":"ajustes_de_pista","pista":"bajo","interruptor":true})");
+        const bool warned = old["obsoleto"].toString().contains ("relacion_kick");
+        run (R"({"accion":"ajustes_de_pista","pista":"synth","rol":"Hoover"})");
+        const bool rol = synth.extra[0] == 2 && synth.optionA == 0;
+        run (R"({"accion":"ajustes_de_pista","pista":"bateria","relleno":"Build-up"})");
+        const bool fill = p->settings.pieces[(size_t) snare].extra[2] == 3 && p->settings.pieces[(size_t) kick].extra[2] == 2;
+        run (R"({"accion":"ajustes_de_pista","pista":"kick","patron":"Galope"})");
+        const bool kickStyle = p->settings.pieces[(size_t) kick].extra[0] == 6;   // 0 Según género, 1 Como se genera ... 6 Galope
+        const auto pos = run (R"({"accion":"ajustes_de_pista","pista":"lead","ritmo":{"Desplazamiento":"A contratiempo"}})");
+        const bool shift = p->settings.instruments[(size_t) Instrument::Lead].rhythm[RPosition] == 2 && ! pos.hasProperty ("obsoleto");
+        const auto desc = run (R"({"accion":"describir_opciones","pista":"bajo"})");
+        const bool described = desc["pista"]["unificado"]["relacion_kick"]["valor"].toString().isNotEmpty();
+        const bool all = rel && warned && rol && fill && kickStyle && shift && described;
+        std::cout << "nombres unificados del MCP: " << (all ? "bien" : "MAL") << " (relacion " << rel << ", obsoleto " << warned << ", rol " << rol
+                  << ", relleno " << fill << ", patron " << kickStyle << ", desplazamiento " << shift << ", describir " << described << ")" << std::endl;
+        if (! all) { ++fails; std::cout << "FALLO: nombres unificados del MCP\n"; }
+    }
     // Un estado de Rhythm AI 1 (sin "formato") se carga: mismo género y variaciones.
     {
         juce::MemoryBlock st; p->getStateInformation (st);

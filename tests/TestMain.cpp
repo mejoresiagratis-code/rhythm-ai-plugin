@@ -194,7 +194,13 @@ int main (int argc, char** argv)
             const auto ctx = "estilo " + g.file + ": ";
             CHECK (g.profile.name.isNotEmpty() && g.profile.bpm >= 50 && g.profile.bpm <= 300, ctx << "nombre o tempo");
             CHECK (&Style::find (g.profile.name) == &g, ctx << "no se encuentra por su nombre");
-            for (auto& l : g.drums.lanes) CHECK (DrumMap::noteFor (l.piece) >= 0, ctx << "pieza " << l.piece);
+            for (auto& l : g.drums.lanes)
+            {
+                CHECK (DrumMap::noteFor (l.piece) >= 0, ctx << "pieza " << l.piece);
+                // El cymbal y el riser tienen su propio código: una línea suya en la plantilla no sonaría (#24).
+                CHECK (DrumMap::noteFor (l.piece) != DrumMap::noteFor ("cymbal") && DrumMap::noteFor (l.piece) != DrumMap::kRiserNote,
+                       ctx << "línea de batería que no suena: " << l.piece);
+            }
             for (auto& m : g.moods) CHECK (Mood::find (m) != nullptr, ctx << "emoción " << m);
             for (auto* rs : { &g.rhythm, &g.extras })
                 for (auto& r : *rs) CHECK (tracks.contains (r.track), ctx << "pista " << r.track);
@@ -266,6 +272,18 @@ int main (int argc, char** argv)
             CHECK (csv.startsWith (juce::String::fromUTF8 ("\xef\xbb\xbf") + "familia,genero"), "CSV sin cabecera");
             CHECK (juce::StringArray::fromLines (csv.trim()).size() == (int) t.size() + 1, "CSV: filas");
         }
+
+        // #24: lo que manda es lo que sale en la traza (sin valores pisados).
+        auto rowOf = [] (const std::vector<Engine::TraceRow>& t, const juce::String& track, const juce::String& setting)
+        {
+            for (auto& r : t) if (r.track == track && r.setting == setting) return r.value;
+            return juce::String();
+        };
+        const auto gabber = Engine::styleTable ("Gabber 90s"), techno = Engine::styleTable ("Techno");
+        CHECK (rowOf (gabber, "Synth", "Rol") == "Hoover", "traza: el rol del synth de Gabber no es el Hoover que suena");
+        CHECK (rowOf (gabber, "Synth", U ("Más/Rol extra")).isEmpty(), "traza: Rol extra repetido");
+        CHECK (rowOf (techno, "Bajo", U ("Relación con el kick")) == U ("Evita el kick"), "traza: relación con el kick del techno");
+        CHECK (rowOf (techno, "Bajo", "Seguir kick").isEmpty(), "traza: Seguir kick y Evitar el kick a la vez");
 
         // Clips a 96 ticks por negra: una nota en el paso 24 (un tiempo) cae en el tick 96.
         Variation one;

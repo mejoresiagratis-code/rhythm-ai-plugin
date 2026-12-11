@@ -13,3 +13,9 @@ Un archivo JSON por género, embebido en el plugin al compilar. Salieron de las 
 - `emociones.json`: las 20 emociones.
 
 Si cambias un valor que cambia el sonido, regenera los golden files en un commit aparte ("regenerar golden").
+
+## Notas del #24 (11 dic 2026)
+
+- Fuera las líneas `ride` (Techno, Progressive techno, Drum & Bass) y `crash` (Rock): el cymbal tiene su propio código y nunca sonaban. Una prueba impide volver a poner líneas de cymbal o riser.
+- En Hardcore, Gabber 90s y Uptempo hardcore, `segun_genero.synth_rol` queda tapado por `mas_extras` (Rol extra = Hoover): lo que suena es el Hoover y así sale en la traza. Se limpia en la Fase 2, cuando Rol sea una sola lista también en los datos.
+- La parte Groove quita los redobles de la familia hardcore a propósito (loop sin redobles); la traza lo marca con origen "parte".

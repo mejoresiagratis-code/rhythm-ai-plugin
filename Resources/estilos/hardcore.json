@@ -24,7 +24,10 @@
     "acordes_ritmo": 1,
     "lead_estilo": 0,
     "pluck_patron": 1,
-    "synth_rol": 1
+    "synth_rol": {
+      "suena": "Hoover",
+      "si_quitas_el_hoover": "Stab"
+    }
   },
   "bateria": {
     "swing": 0.0,
@@ -171,11 +174,6 @@
     },
     {
       "pista": "acordes",
-      "extra": 0,
-      "valor": 2
-    },
-    {
-      "pista": "synth",
       "extra": 0,
       "valor": 2
     },

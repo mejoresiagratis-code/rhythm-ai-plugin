@@ -60,7 +60,7 @@ namespace
         return r;
     }
 
-    Genre readGenre (const juce::var& v, const juce::String& file)
+    Genre readGenre (const juce::var& v, const juce::String& file, juce::StringArray& errors)
     {
         Genre g;
         g.file = file;
@@ -77,7 +77,17 @@ namespace
         p.chordRhythm = (int) sg["acordes_ritmo"];
         p.leadStyle = (int) sg["lead_estilo"];
         p.pluckPattern = (int) sg["pluck_patron"];
-        p.synthRole = (int) sg["synth_rol"];
+        // Rol del synth: un número (0 Riff, 1 Stab, 2 Contramelodía, 3 Pito) o, si el género usa un rol
+        // del "Rol extra" (Hoover...), {"suena": "Hoover", "si_quitas_el_hoover": "Stab"}: un solo sitio.
+        juce::String extraRole;
+        if (const auto role = sg["synth_rol"]; role.isObject())
+        {
+            static const juce::StringArray baseRoles { "Riff", "Stab", juce::String::fromUTF8 ("Contramelodía"), "Pito (newstyle)" };
+            extraRole = role["suena"].toString();
+            p.synthRole = juce::jmax (0, baseRoles.indexOf (role["si_quitas_el_hoover"].toString(), true));
+        }
+        else
+            p.synthRole = (int) role;
 
         const auto drums = v["bateria"];
         if (drums.isObject())
@@ -97,6 +107,14 @@ namespace
         }
         g.rhythm = rules (v["mas_ritmo"], "opcion", true);
         g.extras = rules (v["mas_extras"], "extra", false);
+        if (extraRole.isNotEmpty())
+        {
+            static const juce::StringArray extraRoles { "Hoover", "Riff de una nota", "Acid", "Stab de rave" };
+            if (const int k = extraRoles.indexOf (extraRole, true); k >= 0)
+                g.extras.push_back ({ "synth", 0, k + 2 });
+            else
+                errors.add (file + ": synth_rol.suena desconocido: " + extraRole);
+        }
         g.moods = strings (v["emociones"]);
         const auto va = v["variar"];
         g.variety = { ints (va["bajo"]), ints (va["lead"]), ints (va["acordes"]), ints (va["pluck"]), ints (va["synth"]), strings (va["agrupaciones"]) };
@@ -132,7 +150,7 @@ namespace
             {
                 const auto v = readResource (file, r.errors);
                 if (! v.isObject()) continue;
-                r.genres.push_back (readGenre (v, file));
+                r.genres.push_back (readGenre (v, file, r.errors));
             }
             if (auto* a = index["alias"].getArray())
                 for (auto& x : *a) r.aliases.push_back ({ x[0].toString(), x[1].toString() });

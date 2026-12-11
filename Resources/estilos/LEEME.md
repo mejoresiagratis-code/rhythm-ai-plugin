@@ -17,5 +17,5 @@ Si cambias un valor que cambia el sonido, regenera los golden files en un commit
 ## Notas del #24 (11 dic 2026)
 
 - Fuera las líneas `ride` (Techno, Progressive techno, Drum & Bass) y `crash` (Rock): el cymbal tiene su propio código y nunca sonaban. Una prueba impide volver a poner líneas de cymbal o riser.
-- En Hardcore, Gabber 90s y Uptempo hardcore, `segun_genero.synth_rol` queda tapado por `mas_extras` (Rol extra = Hoover): lo que suena es el Hoover y así sale en la traza. Se limpia en la Fase 2, cuando Rol sea una sola lista también en los datos.
+- `segun_genero.synth_rol` es un número (0 Riff, 1 Stab, 2 Contramelodía, 3 Pito) o, cuando el género usa un rol del "Rol extra" (Hardcore, Gabber 90s y Uptempo hardcore usan el Hoover), `{"suena": "Hoover", "si_quitas_el_hoover": "Stab"}`. Así el rol del synth está en un solo sitio y no hay que repetirlo en `mas_extras`.
 - La parte Groove quita los redobles de la familia hardcore a propósito (loop sin redobles); la traza lo marca con origen "parte".

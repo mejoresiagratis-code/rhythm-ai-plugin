@@ -18,6 +18,7 @@
 #include "../Source/Description.h"
 #include "../Source/Arrange.h"
 #include "../Source/AudioToMidi.h"
+#include "../Source/Style.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -171,6 +172,27 @@ int main (int argc, char** argv)
     juce::Random rng (42);
     auto outDir = juce::File (argc > 1 ? argv[1] : "/tmp/rhythmai-test");
     outDir.createDirectory();
+
+    // 0. Archivos de estilo (#22): se leen todos, 22 géneros y 20 emociones, y lo que nombran existe.
+    {
+        CHECK (Style::loadErrors().isEmpty(), "estilos con errores: " << Style::loadErrors().joinIntoString ("; "));
+        CHECK (Style::genres().size() == 22, "estilos: " << (int) Style::genres().size() << " géneros");
+        CHECK (Mood::all().size() == 20, "emociones: " << (int) Mood::all().size());
+        juce::StringArray tracks { "kit", "melodicas", "*" };
+        for (auto& p : DrumMap::all()) tracks.add (p.id);
+        for (auto& info : allInstruments()) tracks.add (info.id);
+        for (auto& g : Style::genres())
+        {
+            const auto ctx = "estilo " + g.file + ": ";
+            CHECK (g.profile.name.isNotEmpty() && g.profile.bpm >= 50 && g.profile.bpm <= 300, ctx << "nombre o tempo");
+            CHECK (&Style::find (g.profile.name) == &g, ctx << "no se encuentra por su nombre");
+            for (auto& l : g.drums.lanes) CHECK (DrumMap::noteFor (l.piece) >= 0, ctx << "pieza " << l.piece);
+            for (auto& m : g.moods) CHECK (Mood::find (m) != nullptr, ctx << "emoción " << m);
+            for (auto* rs : { &g.rhythm, &g.extras })
+                for (auto& r : *rs) CHECK (tracks.contains (r.track), ctx << "pista " << r.track);
+            for (auto& u : juce::StringArray::fromTokens (g.profile.uses, " ", {})) CHECK (tracks.contains (u), ctx << "pista usada " << u);
+        }
+    }
 
     // 1. Progresiones.
     CHECK (Theory::parse ("Am F C G", 2).size() == 4, "parse Am F C G");

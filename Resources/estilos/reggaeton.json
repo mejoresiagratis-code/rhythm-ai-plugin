@@ -1,0 +1,189 @@
+{
+  "formato": 1,
+  "nombre": "Reggaeton",
+  "familia": "Hip-hop y urbano",
+  "tempo": 95.0,
+  "menor": true,
+  "descripcion_ia": "Reggaetón: ritmo dembow (kick en negras, snare en 3+ y 4), bajo con el kick, acordes y stabs cortos, melodía pegadiza.",
+  "pistas": [
+    "kick",
+    "snare",
+    "hat",
+    "hit",
+    "shaker",
+    "bajo",
+    "acordes",
+    "pad",
+    "lead",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 0,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 1,
+    "pluck_patron": 1,
+    "synth_rol": 1
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 115,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 105,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 80,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.3,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 75,
+        "prob": [
+          0.8,
+          0.0,
+          0.8,
+          0.0,
+          0.8,
+          0.0,
+          0.8,
+          0.0,
+          0.8,
+          0.0,
+          0.8,
+          0.0,
+          0.8,
+          0.0,
+          0.8,
+          0.2
+        ]
+      },
+      {
+        "pieza": "shaker",
+        "vel": 60,
+        "prob": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [],
+  "emociones": [
+    "Sensual",
+    "Festivo",
+    "Romántico",
+    "Oscuro",
+    "Alegre"
+  ],
+  "variar": {
+    "bajo": [
+      0,
+      3
+    ],
+    "lead": [
+      1,
+      0
+    ],
+    "acordes": [
+      1,
+      2
+    ],
+    "pluck": [
+      1,
+      0
+    ],
+    "synth": [
+      1
+    ],
+    "agrupaciones": [
+      "Dembow",
+      "3+3+2"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

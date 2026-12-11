@@ -1,0 +1,198 @@
+{
+  "formato": 1,
+  "nombre": "Acid techno",
+  "familia": "House y techno",
+  "tempo": 135.0,
+  "menor": true,
+  "descripcion_ia": "Acid techno (subgénero de techno): 130-140 BPM, línea de 303 en semicorcheas con acentos, slides y saltos de octava, kick a negras, hats rápidos, riffs de una nota, escala menor o frigia.",
+  "pistas": [
+    "kick",
+    "clap",
+    "hat",
+    "open_hat",
+    "hit",
+    "cymbal",
+    "riser",
+    "bajo",
+    "synth",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 4,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 1,
+    "pluck_patron": 1,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.05,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 122,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 80,
+        "prob": [
+          0.5,
+          0.5,
+          1.0,
+          0.5,
+          0.5,
+          0.5,
+          1.0,
+          0.5,
+          0.5,
+          0.5,
+          1.0,
+          0.5,
+          0.5,
+          0.5,
+          1.0,
+          0.5
+        ]
+      },
+      {
+        "pieza": "open_hat",
+        "vel": 85,
+        "prob": [
+          0.0,
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.0
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 100,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.8,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 75,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [
+    {
+      "pista": "bajo",
+      "extra": 1,
+      "valor": 2
+    },
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    }
+  ],
+  "emociones": [
+    "Psicodélico",
+    "Hipnótico",
+    "Agresivo",
+    "Oscuro",
+    "Rave 90s"
+  ],
+  "variar": {
+    "bajo": [
+      4
+    ],
+    "lead": [
+      1
+    ],
+    "acordes": [
+      1
+    ],
+    "pluck": [
+      1,
+      0
+    ],
+    "synth": [
+      0
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Síncopa",
+      "3+3+3+3+2+2"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

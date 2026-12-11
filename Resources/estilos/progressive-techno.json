@@ -1,0 +1,224 @@
+{
+  "formato": 1,
+  "nombre": "Progressive techno",
+  "familia": "House y techno",
+  "tempo": 127.0,
+  "menor": true,
+  "descripcion_ia": "Progressive techno (subgénero de techno): 124-130 BPM, groove hipnótico que evoluciona despacio, bajo a contratiempo en pedal sobre la raíz con respuesta de octava al final de la frase, pocos cambios de acorde, lead espaciado, arpegios largos que se repiten.",
+  "pistas": [
+    "kick",
+    "clap",
+    "hat",
+    "shaker",
+    "hit",
+    "cymbal",
+    "riser",
+    "bajo",
+    "pad",
+    "lead",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 8,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 0,
+    "lead_estilo": 2,
+    "pluck_patron": 0,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.03,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 118,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 78,
+        "prob": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "ride",
+        "vel": 65,
+        "prob": [
+          0.0,
+          0.0,
+          0.6,
+          0.0,
+          0.0,
+          0.0,
+          0.6,
+          0.0,
+          0.0,
+          0.0,
+          0.6,
+          0.0,
+          0.0,
+          0.0,
+          0.6,
+          0.0
+        ]
+      },
+      {
+        "pieza": "shaker",
+        "vel": 55,
+        "prob": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 90,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.6,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.6,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 70,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.25,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [
+    {
+      "pista": "bajo",
+      "extra": 0,
+      "valor": 2
+    },
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    }
+  ],
+  "emociones": [
+    "Hipnótico",
+    "Profundo",
+    "Soñador",
+    "Eufórico",
+    "Melancólico"
+  ],
+  "variar": {
+    "bajo": [
+      8,
+      3,
+      7
+    ],
+    "lead": [
+      2,
+      0
+    ],
+    "acordes": [
+      0,
+      2
+    ],
+    "pluck": [
+      0
+    ],
+    "synth": [
+      0,
+      2
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Contratiempo"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

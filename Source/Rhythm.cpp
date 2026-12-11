@@ -1,4 +1,5 @@
 #include "Rhythm.h"
+#include "Style.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -207,72 +208,23 @@ const std::vector<Option>& extrasForPiece (int pieceIndex)
 
 namespace
 {
-    // Lo que hace "Según género" en cada opción común. 0 en las de ritmo = conservar lo generado.
+    // Lo que hace "Según género" en cada opción de "Más": las reglas del archivo del género (Resources/estilos).
+    juce::String trackId (Instrument type, int piece)
+    {
+        if (piece >= 0) return DrumMap::all()[(size_t) piece].id;
+        return type == Instrument::Drums ? juce::String ("kit") : juce::String (infoFor (type).id);
+    }
+
     int genreRhythm (const juce::String& style, Instrument type, int piece, int option)
     {
-        const bool gabber = isGabber (style) || style.containsIgnoreCase ("hardstyle") || style.containsIgnoreCase ("newstyle");   // toda la familia hardcore
-        const juce::String id = piece >= 0 ? juce::String (DrumMap::all()[(size_t) piece].id) : juce::String();
-        switch (option)
-        {
-            case RFigure: case RDotted: case RTriplet: case RGrouping: case RPosition: return 0;
-            case RDynamics:
-                if (gabber) return 5;                                                   // fuerte
-                return 1;
-            case RAccent:
-                if (gabber && (id == "kick" || type != Instrument::Drums)) return 2;     // sobre el tiempo
-                return 1;
-            case RHumanize:
-                if (style.containsIgnoreCase ("lo-fi") || style.containsIgnoreCase ("lofi") || style.containsIgnoreCase ("boom")
-                    || style.containsIgnoreCase ("funk"))
-                    return 2;
-                return 1;
-            case RGhosts:
-                if (style.containsIgnoreCase ("funk") && id == "snare") return 2;
-                return 1;
-            default: return 1;
-        }
+        // Sin regla: 0 en las de ritmo (conservar lo generado), 1 en el resto.
+        const int fallback = (option == RFigure || option == RDotted || option == RTriplet || option == RGrouping || option == RPosition) ? 0 : 1;
+        return Style::ruleValue (Style::find (style).rhythm, trackId (type, piece), type != Instrument::Drums, option, fallback);
     }
 
     int genreExtra (const juce::String& style, Instrument type, int piece, int option)
     {
-        const bool gabber = isGabber (style);
-        const bool hardstyle = style.containsIgnoreCase ("hardstyle") || style.containsIgnoreCase ("newstyle");   // batería de la familia
-        if (type == Instrument::Drums && piece >= 0)
-        {
-            const juce::String id (DrumMap::all()[(size_t) piece].id);
-            if (gabber || hardstyle)     // la batería de toda la familia hardcore
-            {
-                if (id == "kick" && option == 1) return 2;          // afinado a la raíz
-                if (id == "kick" && option == 2) return 2;          // redoble antes del cambio
-                if ((id == "snare" || id == "clap") && option == 2) return 2;   // build-up en el último compás
-                if (id == "open_hat" && option == 0) return 2;      // a contratiempo
-                if (id == "cymbal" && option == 0) return 4;        // crash cada 4 compases
-            }
-            return 1;
-        }
-        if (gabber)
-        {
-            if (type == Instrument::Bass && option == 2) return 2;      // evitar el kick
-            if (type == Instrument::Chords && option == 0) return 2;    // quinta
-            if (type == Instrument::Lead && option == 2) return 2;      // AAAB
-            if (type == Instrument::Pluck && option == 1) return 3;     // gate corto
-            if (type == Instrument::Synth && option == 0) return 2;     // hoover
-        }
-        if (hardstyle)
-        {
-            if (type == Instrument::Bass && option == 2) return 2;      // el reverse bass no pisa el kick
-            if (type == Instrument::Lead && option == 2) return 4;      // pregunta y respuesta (euphoric)
-            if (type == Instrument::Pad && option == 2) return 2;       // capa de octava arriba (supersaw ancho)
-        }
-        if (style.containsIgnoreCase ("techno") || style.containsIgnoreCase ("house"))
-            if (type == Instrument::Bass && option == 2) return 2;      // el bajo deja sitio al kick
-        if (type == Instrument::Bass)
-        {
-            if (style.containsIgnoreCase ("acid") && option == 1) return 2;            // acid techno: 303
-            if (style.containsIgnoreCase ("hard techno") && option == 3) return 2;     // rumble: sin saltos de octava
-            if (style.containsIgnoreCase ("progressive") && option == 0) return 2;     // glide a veces
-        }
-        return 1;
+        return Style::ruleValue (Style::find (style).extras, trackId (type, piece), type != Instrument::Drums, option, 1);
     }
 }
 

@@ -1,0 +1,167 @@
+{
+  "formato": 1,
+  "nombre": "Pop",
+  "familia": "Otros",
+  "tempo": 120.0,
+  "menor": false,
+  "descripcion_ia": "Pop: estructura clara, acordes sostenidos, bajo en raíces, melodía cantable y repetitiva.",
+  "pistas": [
+    "kick",
+    "snare",
+    "clap",
+    "hat",
+    "cymbal",
+    "riser",
+    "bajo",
+    "acordes",
+    "pad",
+    "lead",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 0,
+    "bajo_notas_largas": true,
+    "acordes_ritmo": 0,
+    "lead_estilo": 0,
+    "pluck_patron": 0,
+    "synth_rol": 2
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 112,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          1.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 105,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 90,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 75,
+        "prob": [
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.3
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [],
+  "emociones": [
+    "Alegre",
+    "Melancólico",
+    "Romántico",
+    "Épico",
+    "Eufórico"
+  ],
+  "variar": {
+    "bajo": [
+      0,
+      1
+    ],
+    "lead": [
+      0
+    ],
+    "acordes": [
+      0,
+      2
+    ],
+    "pluck": [
+      0,
+      1
+    ],
+    "synth": [
+      2
+    ],
+    "agrupaciones": [
+      "Anticipación",
+      "3+3+2"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

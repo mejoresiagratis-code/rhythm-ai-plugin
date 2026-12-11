@@ -56,8 +56,9 @@ else()
     set(ORT_TARGET_NAME libonnxruntime.so)
 endif()
 
-# Modelo de Basic Pitch (Spotify, Apache 2.0) dentro del plugin.
-juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx)
+# Modelo de Basic Pitch (Spotify, Apache 2.0) y archivos de estilo (un JSON por género, #22) dentro del plugin.
+file(GLOB RHYTHMAI_ESTILOS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/estilos/*.json)
+juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx ${RHYTHMAI_ESTILOS})
 if(UNIX)
     set_target_properties(RhythmAIData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
@@ -85,6 +86,7 @@ target_sources(RhythmAI PRIVATE
     Source/Rhythm.cpp
     Source/Melody.cpp
     Source/Mood.cpp
+    Source/Style.cpp
     Source/Description.cpp
     Source/McpFormat.cpp
     Source/McpServer.cpp
@@ -145,7 +147,7 @@ endforeach()
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Style.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
     target_include_directories(RhythmAITests PRIVATE ${ORT_INCLUDE})
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)

@@ -1,0 +1,202 @@
+{
+  "formato": 1,
+  "nombre": "Techno",
+  "familia": "House y techno",
+  "tempo": 132.0,
+  "menor": true,
+  "descripcion_ia": "Techno: kick a negras constante, bajo rodante en semicorcheas entre kicks, plucks cortos repetitivos, riffs hipnóticos de una o dos notas.",
+  "pistas": [
+    "kick",
+    "clap",
+    "hat",
+    "open_hat",
+    "hit",
+    "cymbal",
+    "riser",
+    "bajo",
+    "pad",
+    "pluck",
+    "synth"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 4,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 1,
+    "pluck_patron": 1,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 120,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 80,
+        "prob": [
+          0.4,
+          0.4,
+          1.0,
+          0.4,
+          0.4,
+          0.4,
+          1.0,
+          0.4,
+          0.4,
+          0.4,
+          1.0,
+          0.4,
+          0.4,
+          0.4,
+          1.0,
+          0.4
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 75,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 95,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.7,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.7,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "ride",
+        "vel": 70,
+        "prob": [
+          0.0,
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.0,
+          0.0,
+          0.0,
+          0.5,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    }
+  ],
+  "emociones": [
+    "Hipnótico",
+    "Oscuro",
+    "Industrial",
+    "Eufórico",
+    "Melancólico",
+    "Psicodélico"
+  ],
+  "variar": {
+    "bajo": [
+      4,
+      3,
+      6,
+      8
+    ],
+    "lead": [
+      1,
+      2
+    ],
+    "acordes": [
+      1,
+      0
+    ],
+    "pluck": [
+      1,
+      0
+    ],
+    "synth": [
+      0,
+      1
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "3+3+3+3+2+2",
+      "Contratiempo",
+      "Síncopa"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

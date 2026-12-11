@@ -1,6 +1,7 @@
 #include "Mood.h"
 #include "Rhythm.h"
 #include "Description.h"
+#include "Style.h"
 
 namespace Mood
 {
@@ -10,57 +11,7 @@ const juce::String& randomName()
     return n;
 }
 
-const std::vector<Profile>& all()
-{
-    // Grados en menor natural: 0 i, 1 ii°, 2 III, 3 iv, 4 v, 5 VI, 6 VII. En mayor: 0 I ... 5 vi, 6 vii°.
-    // Dinámica: 2 plana, 3 suave, 4 media, 5 fuerte, 6 creciente, 7 decreciente, 8 ola.
-    // Contorno del lead: 1 libre, 2 ascendente, 3 descendente, 4 ola, 5 saltos. Intervalos: 1 libres, 2 grados, 3 3.ª y 5.ª, 4 octavas.
-    // Humanizar: 1 nada, 2 poco, 3 mucho. Bajo: 0 raíces, 1 raíz y octava, 2 caminante, 3 contratiempo, 4 rodante,
-    // 5 808, 6 rumble, 7 arpegio, 8 hipnótico, 9 reverse. Lead: 0 melódico, 1 rítmico, 2 espaciado. Acordes: 0 sostenido, 1 staccato, 2 arpegiado.
-    static const std::vector<Profile> p {
-        { U ("Agresivo"), U ("agresivo y duro: golpes fuertes, saltos bruscos, riffs cortos, poca armonía"), 2,
-          { { 0, 0, 6, 5 }, { 0, 0, 0, 6 }, { 0, 5, 0, 6 } }, { { 0, 0, 3, 4 } }, 5, 5, 0, 1, { 4, 3, 6, 1 }, { 1 }, { 1 } },
-        { U ("Oscuro"), U ("oscuro y sombrío: grave, melodías que bajan, acordes menores que apenas cambian"), 0,
-          { { 0, 0, 5, 4 }, { 0, 3, 0, 4 }, { 0, 0, 0, 5 }, { 0, 5, 3, 4 } }, { { 5, 3, 0, 4 } }, 0, 3, 2, 0, { 8, 4, 6, 0 }, { 2, 0 }, { 0 } },
-        { U ("Eufórico"), U ("eufórico, de manos arriba: melodía que sube, saltos de tercera y quinta, i-VI-III-VII"), 1,
-          { { 0, 5, 2, 6 }, { 5, 6, 0, 0 }, { 0, 6, 5, 6 } }, { { 0, 4, 5, 3 }, { 3, 4, 0, 0 } }, 6, 2, 3, 0, { 1, 3, 7 }, { 0 }, { 0, 2 } },
-        { U ("Épico"), U ("épico y cinematográfico: frases largas, crescendo, VI-VII-i"), 1,
-          { { 0, 5, 6, 0 }, { 5, 6, 0, 0 }, { 0, 5, 2, 6 } }, { { 0, 3, 4, 5 }, { 3, 4, 0, 5 } }, 6, 4, 3, 0, { 1, 0 }, { 0 }, { 0 } },
-        { U ("Melancólico"), U ("melancólico y triste: melodía que baja por grados, iv y VI, más suave"), -1,
-          { { 0, 3, 5, 4 }, { 0, 5, 3, 4 }, { 5, 3, 0, 4 }, { 0, 3, 6, 2 } }, { { 5, 3, 0, 4 }, { 0, 5, 3, 4 } }, 4, 3, 2, 2, { 0, 7, 1 }, { 0, 2 }, { 0, 2 } },
-        { U ("Alegre"), U ("alegre y luminoso: tonos del relativo mayor, melodía en ola, ritmo saltarín"), 1,
-          { { 2, 6, 0, 5 }, { 2, 6, 5, 6 }, { 5, 6, 2, 2 } }, { { 0, 4, 5, 3 }, { 0, 3, 4, 0 }, { 0, 5, 3, 4 } }, 0, 4, 3, 0, { 1, 3, 2 }, { 0, 1 }, { 1, 2 } },
-        { U ("Hipnótico"), U ("hipnótico: repetición, un solo acorde o dos, bajo en pedal, dinámica plana"), 0,
-          { { 0, 0, 0, 0 }, { 0, 6, 0, 6 }, { 0, 0, 6, 6 } }, { { 0, 0, 0, 0 }, { 0, 3, 0, 3 } }, 2, 1, 2, 1, { 8, 4, 6 }, { 1, 2 }, { 1 } },
-        { U ("Industrial"), U ("industrial y frío: metálico, disonante, octavas, golpes secos"), 1,
-          { { 0, 0, 0, 1 }, { 0, 0, 0, 0 }, { 0, 1, 0, 1 } }, { { 0, 0, 0, 0 } }, 5, 5, 4, 1, { 4, 6, 1 }, { 1 }, { 1 } },
-        { U ("Nostálgico"), U ("nostálgico, de remember: acordes que recuerdan, melodía que baja, algo humano"), -1,
-          { { 0, 3, 6, 2 }, { 5, 3, 0, 6 }, { 0, 6, 5, 6 } }, { { 0, 5, 3, 4 }, { 3, 0, 4, 5 } }, 4, 3, 2, 2, { 0, 2 }, { 0, 2 }, { 0, 2 } },
-        { U ("Chill"), U ("relajado: menos notas, suave, muy humano, melodía espaciada"), -2,
-          { { 0, 3, 6, 2 }, { 0, 6, 5, 3 } }, { { 0, 3, 0, 3 }, { 3, 4, 2, 5 } }, 3, 4, 2, 3, { 0, 2 }, { 2 }, { 0, 2 } },
-        { U ("Sensual"), U ("sensual: groove lento, síncopas suaves, acordes que se mecen"), -1,
-          { { 0, 3, 0, 3 }, { 0, 6, 5, 6 } }, { { 1, 4, 0, 0 }, { 0, 3, 1, 4 } }, 4, 4, 2, 2, { 3, 2, 0 }, { 2, 0 }, { 1, 0 } },
-        { U ("Festivo"), U ("de fiesta: mucha energía, melodía que sube, stabs, pegadizo"), 2,
-          { { 0, 5, 2, 6 }, { 2, 6, 0, 5 } }, { { 0, 4, 5, 3 }, { 0, 3, 4, 4 } }, 5, 2, 3, 0, { 1, 3 }, { 1, 0 }, { 1 } },
-        { U ("Tenso"), U ("tenso, de suspense: notas repetidas, crescendo, cambios que no resuelven"), 0,
-          { { 0, 0, 1, 0 }, { 0, 6, 0, 4 }, { 0, 0, 5, 4 } }, { { 0, 0, 4, 4 } }, 6, 2, 2, 0, { 8, 3 }, { 1, 2 }, { 1, 0 } },
-        { U ("Soñador"), U ("soñador y etéreo: arpegios, pads amplios, melodía en ola"), -1,
-          { { 0, 5, 2, 6 }, { 5, 2, 6, 0 } }, { { 0, 3, 5, 4 }, { 3, 0, 3, 4 } }, 3, 4, 3, 2, { 7, 0 }, { 2, 0 }, { 2, 0 } },
-        { U ("Groovy"), U ("con groove: bajo caminante o sincopado, acordes cortos, humano"), 1,
-          { { 0, 3, 0, 3 }, { 0, 0, 3, 4 } }, { { 0, 3, 0, 3 }, { 1, 4, 0, 0 } }, 0, 4, 2, 2, { 2, 3, 4 }, { 1 }, { 1 } },
-        { U ("Profundo"), U ("profundo (deep): pocas notas, graves, acordes largos que respiran"), -1,
-          { { 0, 0, 5, 5 }, { 0, 6, 0, 6 }, { 0, 3, 0, 3 } }, { { 0, 0, 3, 3 } }, 4, 1, 2, 1, { 3, 8, 4 }, { 2 }, { 0 } },
-        { U ("Romántico"), U ("romántico: melodía cantable en ola, acordes sostenidos, cálido"), -1,
-          { { 0, 5, 2, 6 }, { 5, 3, 0, 4 } }, { { 0, 5, 3, 4 }, { 0, 4, 5, 3 } }, 4, 4, 3, 2, { 0, 1 }, { 0 }, { 0, 2 } },
-        { U ("Psicodélico"), U ("psicodélico: líneas acid, saltos, dinámica en ola, poca armonía"), 1,
-          { { 0, 0, 0, 0 }, { 0, 1, 0, 1 } }, { { 0, 0, 1, 1 } }, 8, 5, 1, 1, { 4 }, { 1 }, { 1, 2 } },
-        { U ("Crudo"), U ("crudo (raw): agresivo, disonante, screeches, kick y bajo por delante"), 2,
-          { { 0, 0, 1, 0 }, { 0, 0, 5, 6 }, { 0, 1, 0, 6 } }, { { 0, 0, 0, 4 } }, 5, 5, 4, 1, { 9, 6, 3, 4 }, { 1 }, { 1 } },
-        { U ("Rave 90s"), U ("rave de los 90: stabs, hoovers, VI-VII-i, todo a tope"), 2,
-          { { 0, 5, 6, 0 }, { 0, 6, 5, 6 }, { 0, 0, 5, 6 } }, { { 0, 4, 5, 3 } }, 5, 4, 3, 1, { 3, 4, 1 }, { 1, 0 }, { 1 } },
-    };
-    return p;
-}
+const std::vector<Profile>& all() { return Style::moods(); }   // Resources/estilos/emociones.json
 
 const Profile* find (const juce::String& name)
 {
@@ -71,33 +22,8 @@ const Profile* find (const juce::String& name)
 
 juce::StringArray namesFor (const juce::String& style)
 {
-    struct G { const char* genre; const char* moods; };
-    static const G table[] = {
-        { "Boom Bap", "Nostálgico,Oscuro,Chill,Agresivo,Groovy" },
-        { "Lo-fi", "Nostálgico,Chill,Melancólico,Soñador,Romántico" },
-        { "Trap", "Oscuro,Agresivo,Melancólico,Épico,Festivo,Tenso" },
-        { "Drill", "Oscuro,Agresivo,Tenso,Melancólico" },
-        { "Reggaeton", "Sensual,Festivo,Romántico,Oscuro,Alegre" },
-        { "Afrobeat", "Alegre,Sensual,Festivo,Groovy,Soñador" },
-        { "House", "Alegre,Groovy,Profundo,Eufórico,Nostálgico,Sensual" },
-        { "Techno", "Hipnótico,Oscuro,Industrial,Eufórico,Melancólico,Psicodélico" },
-        { "Hard techno", "Agresivo,Oscuro,Industrial,Rave 90s,Hipnótico,Eufórico" },
-        { "Melodic techno", "Melancólico,Épico,Soñador,Oscuro,Eufórico,Hipnótico" },
-        { "Progressive techno", "Hipnótico,Profundo,Soñador,Eufórico,Melancólico" },
-        { "Acid techno", "Psicodélico,Hipnótico,Agresivo,Oscuro,Rave 90s" },
-        { "Hardcore", "Agresivo,Oscuro,Eufórico,Épico,Melancólico,Rave 90s,Industrial" },
-        { "Gabber 90s", "Agresivo,Oscuro,Rave 90s,Eufórico,Industrial,Festivo,Épico" },
-        { "Hardstyle", "Eufórico,Épico,Crudo,Melancólico,Oscuro,Festivo" },
-        { "Uptempo hardcore", "Agresivo,Crudo,Oscuro,Industrial,Tenso,Festivo" },
-        { "Newstyle", "Alegre,Eufórico,Nostálgico,Festivo,Épico,Melancólico" },
-        { "Drum & Bass", "Oscuro,Eufórico,Melancólico,Agresivo,Soñador,Tenso" },
-        { "Funk", "Groovy,Alegre,Sensual,Festivo" },
-        { "Pop", "Alegre,Melancólico,Romántico,Épico,Eufórico" },
-        { "Rock", "Agresivo,Épico,Melancólico,Festivo,Oscuro" },
-    };
-    const auto& g = genreFor (style);
-    for (auto& t : table)
-        if (g.name == t.genre) return juce::StringArray::fromTokens (U (t.moods), ",", "");
+    const auto& own = Style::find (style).moods;
+    if (! own.isEmpty()) return own;
     juce::StringArray every;
     for (auto& p : all()) every.add (p.name);
     return every;
@@ -116,45 +42,8 @@ juce::String Resolved::label() const
 
 namespace
 {
-    // Valores que encajan en cada género (para "Variar estilo"). Vacío = sin variar esa parte.
-    struct Variety
-    {
-        const char* genre;
-        std::vector<int> bass, lead, chords, pluck, synth;
-        std::vector<const char*> groupings;     // agrupaciones para las melodías (prefijo del nombre)
-    };
-
-    const Variety& varietyFor (const juce::String& style)
-    {
-        static const std::vector<Variety> v {
-            { "Boom Bap", { 0, 1, 2 }, { 0, 2 }, { 0, 2 }, { 0, 1 }, { 0, 2 }, { "Largo-corto", "Síncopa", "Anticipación" } },
-            { "Lo-fi", { 0, 2 }, { 2, 0 }, { 0, 2 }, { 0 }, { 2 }, { "Largo-corto", "Anticipación" } },
-            { "Trap", { 5 }, { 0, 2, 1 }, { 0, 2 }, { 0, 1 }, { 0, 2 }, { "3+3+2", "Síncopa", "Shuffle" } },
-            { "Drill", { 5 }, { 2, 0 }, { 0, 2 }, { 0, 1 }, { 0, 2 }, { "3+3+2", "Síncopa" } },
-            { "Reggaeton", { 0, 3 }, { 1, 0 }, { 1, 2 }, { 1, 0 }, { 1 }, { "Dembow", "3+3+2" } },
-            { "Afrobeat", { 2, 3, 0 }, { 0, 1 }, { 1, 2 }, { 1, 0 }, { 0 }, { "3+3+2", "Clave son 3-2", "Cinquillo", "Síncopa" } },
-            { "House", { 3, 1, 4, 2 }, { 1, 0 }, { 1, 0 }, { 1, 0 }, { 1, 2 }, { "Contratiempo", "Síncopa", "3+3+2", "Anticipación" } },
-            { "Techno", { 4, 3, 6, 8 }, { 1, 2 }, { 1, 0 }, { 1, 0 }, { 0, 1 }, { "3+3+2", "3+3+3+3+2+2", "Contratiempo", "Síncopa" } },
-            { "Hard techno", { 6, 4, 3 }, { 1, 2 }, { 1 }, { 1, 0 }, { 0, 1 }, { "3+3+2", "Galope (", "Contratiempo" } },
-            { "Melodic techno", { 7, 4, 8 }, { 0, 2 }, { 0, 2 }, { 0, 1 }, { 2, 0 }, { "3+3+2", "3+3+3+3+4" } },
-            { "Progressive techno", { 8, 3, 7 }, { 2, 0 }, { 0, 2 }, { 0 }, { 0, 2 }, { "3+3+2", "Contratiempo" } },
-            { "Acid techno", { 4 }, { 1 }, { 1 }, { 1, 0 }, { 0 }, { "3+3+2", "Síncopa", "3+3+3+3+2+2" } },
-            { "Hardcore", { 3, 4 }, { 0, 1 }, { 1, 0 }, { 1, 0 }, { 0, 1 }, { "Galope (", "3+3+2", "Síncopa" } },
-            { "Gabber 90s", { 3, 4 }, { 1, 0 }, { 1, 0 }, { 1 }, { 1, 0 }, { "Galope (", "3+3+2", "Contratiempo" } },
-            { "Hardstyle", { 9 }, { 0, 1 }, { 0, 2 }, { 0, 1 }, { 0, 1 }, { "3+3+2", "Galope (" } },
-            { "Uptempo hardcore", { 3, 4 }, { 1 }, { 1 }, { 1 }, { 0, 1 }, { "Galope (", "3+3+2" } },
-            { "Newstyle", { 3 }, { 1, 0 }, { 1 }, { 1 }, { 3 }, { "Galope (" } },
-            { "Drum & Bass", { 1, 0, 5 }, { 2, 0 }, { 0, 2 }, { 0, 1 }, { 0, 2 }, { "Breakbeat", "Síncopa" } },
-            { "Funk", { 2, 3 }, { 1, 0 }, { 1 }, { 1 }, { 1, 0 }, { "Síncopa", "Anticipación" } },
-            { "Pop", { 0, 1 }, { 0 }, { 0, 2 }, { 0, 1 }, { 2 }, { "Anticipación", "3+3+2" } },
-            { "Rock", { 1, 0 }, { 0, 1 }, { 1, 0 }, { 1 }, { 0 }, { "Galope (", "Shuffle" } },
-            { "Libre", { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, { 0, 1, 2 }, { 0, 1, 2 }, { 0, 1 }, { 0, 1, 2 },
-              { "3+3+2", "Galope (", "Síncopa", "Contratiempo", "Anticipación", "Dembow" } },
-        };
-        const auto& g = genreFor (style);
-        for (auto& x : v) if (g.name == x.genre) return x;
-        return v.back();
-    }
+    // Valores que encajan en cada género (para "Variar estilo"), del archivo del género. Vacío = sin variar esa parte.
+    const Style::Variety& varietyFor (const juce::String& style) { return Style::find (style).variety; }
 
     // Generador propio de cada decisión (por semilla y número de casilla): así cada sorteo no depende
     // de los demás y rehacer una pista da lo mismo.
@@ -172,11 +61,11 @@ namespace
         return r;
     }
 
-    int groupingValue (const char* prefix)
+    int groupingValue (const juce::String& prefix)
     {
         const auto& values = RhythmOptions::common()[(size_t) RGrouping].values;
         for (int i = 1; i < values.size(); ++i)
-            if (values[i].startsWith (U (prefix))) return i;
+            if (values[i].startsWith (prefix)) return i;
         return 0;
     }
 
@@ -294,9 +183,9 @@ Resolved resolve (const SongSettings& in, juce::int64 seed, const juce::String& 
             auto& c = s.instruments[(size_t) t];
             if (! c.enabled) continue;
             auto rr = slotRandom (seed, 40);
-            if (c.rhythm[RGrouping] == 0 && ! variety.groupings.empty() && rr.nextInt (3) == 0)
+            if (c.rhythm[RGrouping] == 0 && ! variety.groupings.isEmpty() && rr.nextInt (3) == 0)
             {
-                const int g = groupingValue (variety.groupings[(size_t) rr.nextInt ((int) variety.groupings.size())]);
+                const int g = groupingValue (variety.groupings[rr.nextInt (variety.groupings.size())]);
                 if (g > 0)
                 {
                     c.rhythm[RGrouping] = g;

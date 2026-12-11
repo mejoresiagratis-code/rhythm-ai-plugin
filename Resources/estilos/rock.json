@@ -1,0 +1,165 @@
+{
+  "formato": 1,
+  "nombre": "Rock",
+  "familia": "Otros",
+  "tempo": 120.0,
+  "menor": false,
+  "descripcion_ia": "Rock: batería directa, bajo en raíz y octava, acordes rítmicos tipo power chord, riffs.",
+  "pistas": [
+    "kick",
+    "snare",
+    "hat",
+    "open_hat",
+    "tom",
+    "cymbal",
+    "bajo",
+    "acordes",
+    "lead"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 1,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 0,
+    "pluck_patron": 0,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 118,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          1.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 115,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.15
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 85,
+        "prob": [
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "crash",
+        "vel": 100,
+        "prob": [
+          0.25,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [],
+  "emociones": [
+    "Agresivo",
+    "Épico",
+    "Melancólico",
+    "Festivo",
+    "Oscuro"
+  ],
+  "variar": {
+    "bajo": [
+      1,
+      0
+    ],
+    "lead": [
+      0,
+      1
+    ],
+    "acordes": [
+      1,
+      0
+    ],
+    "pluck": [
+      1
+    ],
+    "synth": [
+      0
+    ],
+    "agrupaciones": [
+      "Galope (",
+      "Shuffle"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

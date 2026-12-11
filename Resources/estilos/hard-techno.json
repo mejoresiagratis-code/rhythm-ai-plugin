@@ -1,0 +1,204 @@
+{
+  "formato": 1,
+  "nombre": "Hard techno",
+  "familia": "House y techno",
+  "tempo": 150.0,
+  "menor": true,
+  "descripcion_ia": "Hard techno (subgénero de techno): 145-160 BPM, kick a negras muy fuerte y distorsionado, bajo rumble (tres golpes cortos de la tónica tras cada kick que caen de volumen, como la cola del kick), open hat a contratiempo, clap en 2 y 4, stabs y riffs cortos y agresivos, escala menor o frigia, sin swing.",
+  "pistas": [
+    "kick",
+    "clap",
+    "hat",
+    "open_hat",
+    "hit",
+    "cymbal",
+    "riser",
+    "bajo",
+    "pad",
+    "pluck",
+    "synth"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 6,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 1,
+    "pluck_patron": 1,
+    "synth_rol": 1
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 127,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "open_hat",
+        "vel": 95,
+        "prob": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 70,
+        "prob": [
+          0.5,
+          0.7,
+          0.0,
+          0.7,
+          0.5,
+          0.7,
+          0.0,
+          0.7,
+          0.5,
+          0.7,
+          0.0,
+          0.7,
+          0.5,
+          0.7,
+          0.0,
+          0.7
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 105,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 85,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "bajo",
+      "extra": 3,
+      "valor": 2
+    }
+  ],
+  "emociones": [
+    "Agresivo",
+    "Oscuro",
+    "Industrial",
+    "Rave 90s",
+    "Hipnótico",
+    "Eufórico"
+  ],
+  "variar": {
+    "bajo": [
+      6,
+      4,
+      3
+    ],
+    "lead": [
+      1,
+      2
+    ],
+    "acordes": [
+      1
+    ],
+    "pluck": [
+      1,
+      0
+    ],
+    "synth": [
+      0,
+      1
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Galope (",
+      "Contratiempo"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

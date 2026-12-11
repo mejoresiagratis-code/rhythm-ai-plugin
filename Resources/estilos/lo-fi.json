@@ -1,0 +1,194 @@
+{
+  "formato": 1,
+  "nombre": "Lo-fi",
+  "familia": "Hip-hop y urbano",
+  "tempo": 80.0,
+  "menor": true,
+  "descripcion_ia": "Lo-fi hip-hop: tempo lento, mucho swing, acordes de séptima y novena suaves, melodía espaciada y nostálgica.",
+  "pistas": [
+    "kick",
+    "snare",
+    "hat",
+    "hit",
+    "shaker",
+    "bajo",
+    "acordes",
+    "pad",
+    "lead",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 0,
+    "bajo_notas_largas": true,
+    "acordes_ritmo": 0,
+    "lead_estilo": 2,
+    "pluck_patron": 0,
+    "synth_rol": 2
+  },
+  "bateria": {
+    "swing": 0.2,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 105,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.5,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 95,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 70,
+        "prob": [
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 60,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0
+        ]
+      },
+      {
+        "pieza": "shaker",
+        "vel": 50,
+        "prob": [
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0,
+          0.3,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [
+    {
+      "pista": "*",
+      "opcion": "humanizar",
+      "valor": 2
+    }
+  ],
+  "mas_extras": [],
+  "emociones": [
+    "Nostálgico",
+    "Chill",
+    "Melancólico",
+    "Soñador",
+    "Romántico"
+  ],
+  "variar": {
+    "bajo": [
+      0,
+      2
+    ],
+    "lead": [
+      2,
+      0
+    ],
+    "acordes": [
+      0,
+      2
+    ],
+    "pluck": [
+      0
+    ],
+    "synth": [
+      2
+    ],
+    "agrupaciones": [
+      "Largo-corto",
+      "Anticipación"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

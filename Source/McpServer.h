@@ -15,7 +15,7 @@ class McpServer : private juce::Thread
 public:
     // Cada Rhythm AI abierto escucha en el primer puerto libre de este rango. Claude habla con el
     // primero que responde y este reenvía la llamada a la instancia que se pida por su nombre.
-    static constexpr int kFirstPort = 37645, kLastPort = 37652;
+    static constexpr int kFirstPort = 37661, kLastPort = 37668; // Rhythm AI 1 usa 37645-37652
     static constexpr int kPort = kFirstPort;
 
     // El manejador recibe un mensaje JSON-RPC y devuelve la respuesta (void = notificación).
@@ -61,7 +61,7 @@ public:
     static juce::var toolList();                 // resultado de tools/list
     static juce::String serverInstructions();
 
-    // Instala el puente y la entrada "rhythm-ai" en la configuración de Claude Desktop.
+    // Instala el puente y la entrada "rhythm-ai-2" en la configuración de Claude Desktop.
     static bool installForClaudeDesktop (juce::String& report);
     static juce::String claudeCodeCommand();
     static juce::File bridgeFolder();

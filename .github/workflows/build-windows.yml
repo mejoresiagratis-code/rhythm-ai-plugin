@@ -30,10 +30,15 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    env:
-      VERSION: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+
+      # Rhythm AI 2: 2.0.N, con N contado desde el run 58 (la v1.0.58 fue la última 1.x).
+      - name: Versión
+        shell: pwsh
+        run: |
+          $n = ${{ github.run_number }} - 58
+          "VERSION=2.0.$n" >> $env:GITHUB_ENV
 
       # Compilador de Visual Studio en la línea de comandos (lo necesita Ninja).
       - uses: ilammy/msvc-dev-cmd@v1
@@ -84,21 +89,21 @@ jobs:
           $pv = Start-Process -FilePath "$env:RUNNER_TEMP\pluginval\pluginval.exe" -NoNewWindow -Wait -PassThru -ArgumentList @(
             "--strictness-level", "10", "--skip-gui-tests", "--validate-in-process",
             "--output-dir", "`"$env:RUNNER_TEMP\pluginval-log`"",
-            "--validate", "`"build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3`"")
+            "--validate", "`"build\RhythmAI_artefacts\Release\VST3\Rhythm AI 2.vst3`"")
           if ($pv.ExitCode -ne 0) { Write-Error "pluginval ha encontrado fallos: no se publica esta versión"; exit $pv.ExitCode }
 
       - name: Crear el instalador
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\RhythmAI.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\RhythmAI2.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Empaquetar el VST3 con su versión
         shell: pwsh
         run: |
           # Solo la carpeta del plugin (sin los .exp y .lib que deja el enlazador).
-          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3" -DestinationPath "installer\Output\RhythmAI-$env:VERSION-VST3.zip" -Force
+          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\Rhythm AI 2.vst3" -DestinationPath "installer\Output\RhythmAI2-$env:VERSION-VST3.zip" -Force
 
       - name: Publicar en Releases
         if: github.ref == 'refs/heads/main'
@@ -108,18 +113,18 @@ jobs:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           $change = ("$env:COMMIT_MSG" -split "`n")[0]
-          gh release create "v$env:VERSION" "installer\Output\RhythmAI-Setup-$env:VERSION.exe" "installer\Output\RhythmAI-$env:VERSION-VST3.zip" `
+          gh release create "v$env:VERSION" "installer\Output\RhythmAI2-Setup-$env:VERSION.exe" "installer\Output\RhythmAI2-$env:VERSION-VST3.zip" `
             --repo "${{ github.repository }}" --target "${{ github.sha }}" `
-            --title "Rhythm AI $env:VERSION" `
-            --notes "Instalador de Windows. Se instala encima de la versión anterior. Cambio: $change"
+            --title "Rhythm AI 2 · $env:VERSION" `
+            --notes "Rhythm AI 2, instalador de Windows. Convive con Rhythm AI 1 (sus proyectos siguen abriendo con la 1). Se instala encima de la 2.0 anterior. Cambio: $change"
 
       - name: Subir el plugin
         uses: actions/upload-artifact@v4
         with:
           # El zip que se descarga se llama como la versión; las ramas de prueba llevan "-prueba".
-          name: RhythmAI-${{ env.VERSION }}-Windows${{ github.ref != 'refs/heads/main' && '-prueba' || '' }}
+          name: RhythmAI2-${{ env.VERSION }}-Windows${{ github.ref != 'refs/heads/main' && '-prueba' || '' }}
           path: |
-            build/RhythmAI_artefacts/Release/VST3/Rhythm AI.vst3/
+            build/RhythmAI_artefacts/Release/VST3/Rhythm AI 2.vst3/
             build/RhythmAI_artefacts/Release/Standalone/
             installer/Output/*.exe
             installer/Output/*.zip

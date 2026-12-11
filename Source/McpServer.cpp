@@ -1,4 +1,5 @@
 #include "McpServer.h"
+#include "Identity.h"
 #include "Text.h"
 
 #ifndef JucePlugin_VersionString
@@ -362,7 +363,7 @@ juce::var McpServer::dispatch (const juce::var& msg)
         caps->setProperty ("tools", juce::var (new juce::DynamicObject()));
         r->setProperty ("capabilities", juce::var (caps));
         auto* info = new juce::DynamicObject();
-        info->setProperty ("name", "rhythm-ai");
+        info->setProperty ("name", rai::kMcpName);
         info->setProperty ("version", "1.1.0");
         r->setProperty ("serverInfo", juce::var (info));
         r->setProperty ("instructions", serverInstructions());
@@ -459,12 +460,12 @@ juce::String McpServer::serverInstructions()
 
 juce::String McpServer::claudeCodeCommand()
 {
-    return "claude mcp add --transport http rhythm-ai http://127.0.0.1:" + juce::String (kPort) + "/mcp";
+    return "claude mcp add --transport http " + juce::String (rai::kMcpName) + " http://127.0.0.1:" + juce::String (kPort) + "/mcp";
 }
 
 juce::File McpServer::bridgeFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI").getChildFile ("mcp");
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (rai::kDataFolder).getChildFile ("mcp");
 }
 
 namespace
@@ -533,7 +534,7 @@ while ($true) {
                 report << U ("No toco ") << config.getFullPathName() << U (": no es JSON válido. Revísalo y vuelve a pulsar.\n");
                 return false;
             }
-            config.copyFileTo (config.getSiblingFile (config.getFileName() + ".antes-de-rhythm-ai"));
+            config.copyFileTo (config.getSiblingFile (config.getFileName() + ".antes-de-rhythm-ai-2"));
         }
         else
         {
@@ -546,7 +547,7 @@ while ($true) {
             servers = juce::var (new juce::DynamicObject());
             root.getDynamicObject()->setProperty ("mcpServers", servers);
         }
-        servers.getDynamicObject()->setProperty ("rhythm-ai", entry);
+        servers.getDynamicObject()->setProperty (rai::kMcpName, entry);
         if (! config.replaceWithText (juce::JSON::toString (root, false)))
         {
             report << U ("No se pudo escribir ") << config.getFullPathName() << "\n";
@@ -581,10 +582,10 @@ namespace
     bool writeBridge (const juce::File& dir)
     {
         dir.createDirectory();
-        return dir.getChildFile ("rhythm-ai-mcp.ps1").replaceWithText (juce::String (kBridgeScript).replace ("@@PORTS@@", portList()))
+        return dir.getChildFile (rai::kMcpScript).replaceWithText (juce::String (kBridgeScript).replace ("@@PORTS@@", portList()))
             && dir.getChildFile ("herramientas.json").replaceWithText (juce::JSON::toString (McpServer::toolList(), true))
             && dir.getChildFile ("inicio.json").replaceWithText (
-                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai\",\"version\":\"1.1.0\"},\"instructions\":")
+                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai-2\",\"version\":\"2.0.0\"},\"instructions\":")
                    + juce::JSON::toString (McpServer::serverInstructions()) + "}");
     }
 }
@@ -593,7 +594,7 @@ void McpServer::refreshBridgeIfInstalled()
 {
     // Si ya se instaló, el puente y la lista de herramientas se ponen al día con esta versión del plugin.
     const auto dir = bridgeFolder();
-    const auto script = dir.getChildFile ("rhythm-ai-mcp.ps1");
+    const auto script = dir.getChildFile (rai::kMcpScript);
     if (! script.existsAsFile()) return;
     const auto tools = dir.getChildFile ("herramientas.json");
     if (script.loadFileAsString().contains ("puente v2") && tools.loadFileAsString().contains ("\"instancias\"")) return;
@@ -604,7 +605,7 @@ McpServer::ConfigCheck McpServer::checkClaudeDesktop()
 {
     ConfigCheck r;
    #if JUCE_WINDOWS
-    const auto script = bridgeFolder().getChildFile ("rhythm-ai-mcp.ps1");
+    const auto script = bridgeFolder().getChildFile (rai::kMcpScript);
     juce::StringArray found;
     bool anyConfig = false;
     for (auto& c : claudeConfigFiles())
@@ -612,7 +613,7 @@ McpServer::ConfigCheck McpServer::checkClaudeDesktop()
         if (! c.existsAsFile()) continue;
         anyConfig = true;
         const auto root = juce::JSON::parse (c.loadFileAsString());
-        const auto entry = root["mcpServers"]["rhythm-ai"];
+        const auto entry = root["mcpServers"][rai::kMcpName];
         if (! entry.isObject()) continue;
         r.configured = true;
         found.add (c.getFullPathName());
@@ -638,7 +639,7 @@ bool McpServer::installForClaudeDesktop (juce::String& report)
 {
    #if JUCE_WINDOWS
     auto dir = bridgeFolder();
-    auto script = dir.getChildFile ("rhythm-ai-mcp.ps1");
+    auto script = dir.getChildFile (rai::kMcpScript);
     if (! writeBridge (dir))
     {
         report << U ("No se pudo escribir el puente en ") << dir.getFullPathName() << "\n";
@@ -653,7 +654,7 @@ bool McpServer::installForClaudeDesktop (juce::String& report)
     bool any = false;
     for (auto& c : claudeConfigFiles()) any |= addToClaudeConfig (c, entry, report);
     if (any) report << U ("Cierra Claude Desktop del todo (también desde la bandeja, junto al reloj) y vuelve a abrirlo. "
-                          "En el chat, el botón de herramientas mostrará \"rhythm-ai\".");
+                          "En el chat, el botón de herramientas mostrará \"rhythm-ai-2\".");
     return any;
    #else
     report << U ("La instalación automática es para Claude Desktop en Windows. Con Claude Code usa: ") << claudeCodeCommand();

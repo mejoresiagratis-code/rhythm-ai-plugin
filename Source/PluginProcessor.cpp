@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Identity.h"
 #include "PluginEditor.h"
 #include <thread>
 
@@ -6,9 +7,9 @@ RhythmAIProcessor::RhythmAIProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
     juce::PropertiesFile::Options o;
-    o.applicationName = "RhythmAI";
+    o.applicationName = rai::kDataFolder;
     o.filenameSuffix = ".settings";
-    o.folderName = "RhythmAI";
+    o.folderName = rai::kDataFolder;
     o.osxLibrarySubFolder = "Application Support";
     userSettings = std::make_unique<juce::PropertiesFile> (o);
     for (auto& r : sampleRoot) r = 60;
@@ -599,7 +600,7 @@ juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type, int piece) con
     auto* t = v->find (type);
     if (t == nullptr) return {};
 
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("RhythmAI");
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (rai::kDataFolder);
     dir.createDirectory();
 
     if (type == Instrument::Drums)
@@ -702,7 +703,7 @@ bool RhythmAIProcessor::loadMelodyFromFlp (const juce::File& file, int pattern, 
         if ((pattern < 0 || p.pattern == pattern) && (channel < 0 || p.channel == channel)) { chosen = &p; break; }
     if (chosen == nullptr) return fail (U ("ese pattern no tiene notas en ese canal"));
 
-    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-flp.mid");
+    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-2-flp.mid");
     {
         temp.deleteFile();
         juce::FileOutputStream out (temp);

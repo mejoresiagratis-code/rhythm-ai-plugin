@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 # La versión la pone GitHub Actions (1.0.<número de compilación>); en local, 1.0.0.
-set(RHYTHMAI_VERSION "1.0.0" CACHE STRING "Versión del plugin")
+set(RHYTHMAI_VERSION "2.0.0" CACHE STRING "Versión del plugin")
 project(RhythmAI VERSION ${RHYTHMAI_VERSION})
 
 set(CMAKE_CXX_STANDARD 17)
@@ -65,8 +65,8 @@ endif()
 juce_add_plugin(RhythmAI
     COMPANY_NAME "PabloAudio"
     PLUGIN_MANUFACTURER_CODE Pblo
-    PLUGIN_CODE Rhai
-    PRODUCT_NAME "Rhythm AI"
+    PLUGIN_CODE Rha2
+    PRODUCT_NAME "Rhythm AI 2"
     FORMATS VST3 Standalone
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE

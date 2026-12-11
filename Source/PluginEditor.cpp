@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Identity.h"
 
 namespace Palette
 {
@@ -3439,7 +3440,9 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
+    return U ("v2.0.? · dic 2026 · Rhythm AI 2\n"
+              "• Rhythm AI 2 es un plugin aparte: convive con Rhythm AI 1, que sigue abriendo tus proyectos viejos. Tiene su propia carpeta de datos (RhythmAI2) y su propio servidor para Claude (rhythm-ai-2).\n\n"
+              "v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"
               "v1.0.51 · 9 dic 2026 · Notas mantenidas\n"
@@ -3660,7 +3663,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     news.addAndMakeVisible (newsText);
 
     // Acerca de
-    nameL.setText ("Rhythm AI", juce::dontSendNotification);
+    nameL.setText (rai::kAppName, juce::dontSendNotification);
     nameL.setFont (juce::FontOptions (24.0f, juce::Font::bold));
     versionL.setText (juce::String ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
     versionL.setColour (juce::Label::textColourId, Palette::accent);
@@ -4211,7 +4214,7 @@ void ClaudePanel::apply (const Result& r)
     details[0].setText (mcp.statusText() + (mcp.isListening() && ! r.ping ? U (". No responde a la prueba: algo del PC bloquea 127.0.0.1.") : juce::String()),
                         juce::dontSendNotification);
 
-    // 2. Claude Desktop: entrada "rhythm-ai" en su configuración y el puente en su sitio.
+    // 2. Claude Desktop: entrada "rhythm-ai-2" en su configuración y el puente en su sitio.
     checks[1].state = r.config.configured && r.config.bridgeOk ? 1 : 2;
     details[1].setText (r.config.detail, juce::dontSendNotification);
 

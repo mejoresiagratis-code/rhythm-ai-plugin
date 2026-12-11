@@ -1,6 +1,6 @@
 # Prueba de QA del servidor MCP de Rhythm AI: tools/list y las 18 herramientas por HTTP JSON-RPC.
 import json, sys, time, urllib.request, urllib.error
-URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:37645/mcp"
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:37661/mcp"
 _id = [0]
 def rpc(method, params=None, headers=None, raw=None, http_method="POST"):
     _id[0] += 1

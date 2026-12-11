@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhythm AI 2: propuesta completa</title>
+<meta name="claude:search" content="Propuesta completa de Rhythm AI 2, un plugin VST3 para FL Studio que genera patrones MIDI por género e instrumento. Muestra las fases como una lista de reproducción de DAW con el cabezal en la fase actual, lo hecho marcado en verde, los resultados de las pruebas, el motor musical, las skills de música aplicables por instrumento y los issues de cada fase. Estilo oscuro de plugin de audio con colores por instrumento.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#121417;--bg2:#181b20;--cell:#22262d;--cell2:#2a2f37;--line:#2f353e;--ink:#eef0f3;--dim:#a3a9b3;--faint:#6b717b;--acc:#ff7a3d;--done:#4cd07d;--now:#ff7a3d;--todo:#3a404a;--bass:#4aa8ff;--chords:#b18cff;--lead:#ff6fa8;--hat:#f5c542;--fx:#5ad1e6;--pad:#7fd6a8;--pluck:#ffb38a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(24px,3vw,34px)}
+h3{font-size:19px;margin-bottom:.35em}
+p{margin:0 0 .9em;max-width:70ch}
+a{color:var(--acc)}
+code{font-size:.9em;background:var(--cell);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+.hero{background:#0d0f12;border-bottom:1px solid var(--line)}
+.lead{font-size:18px;color:var(--dim);max-width:66ch}
+.lead b{color:var(--ink)}
+nav{position:sticky;top:0;z-index:5;background:#0d0f12ee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto;display:flex;gap:4px;padding:8px max(5vw,16px)}
+.scroll a{flex:none;color:var(--dim);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:14px}
+.scroll a:hover,.scroll a:focus-visible{background:var(--cell);color:var(--ink);outline:none}
+/* playlist */
+.pl{margin-top:26px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ruler{display:grid;grid-template-columns:150px minmax(0,1fr);border-bottom:1px solid var(--line);font-size:13px;color:var(--faint)}
+.ruler div:last-child{position:relative;height:28px}
+.ruler span{position:absolute;top:6px;transform:translateX(-50%)}
+.lane{display:grid;grid-template-columns:150px minmax(0,1fr);border-bottom:1px solid var(--line);min-height:58px}
+.lane:last-child{border-bottom:0}
+.lname{padding:10px 12px;font-size:14px;font-weight:600;border-right:1px solid var(--line);background:var(--cell)}
+.lname small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.track{position:relative;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(8.333% - 1px),#ffffff0a calc(8.333% - 1px),#ffffff0a 8.333%)}
+.clip{position:absolute;top:8px;bottom:8px;border-radius:6px;padding:6px 8px;font-size:13px;font-weight:600;color:#0d0f12;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.clip.done{background:var(--done)}
+.clip.now{background:var(--now)}
+.clip.todo{background:var(--todo);color:var(--ink)}
+.clip.opt{background:transparent;border:2px dashed var(--todo);color:var(--dim)}
+.cl2{position:absolute;top:50%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--done);white-space:nowrap}
+.head{position:absolute;top:0;bottom:0;width:2px;background:#fff;z-index:2;pointer-events:none}
+.head::before{content:"";position:absolute;top:-1px;left:-6px;border:7px solid transparent;border-top:9px solid #fff}
+.plwrap{position:relative}
+.plfoot{display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px 14px;font-size:13px;color:var(--dim);border-top:1px solid var(--line)}
+.k{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* figures */
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;margin-top:22px;border-top:1px solid var(--line)}
+.fig{padding:16px 16px 4px 0}
+.fig b{display:block;font:700 clamp(28px,3.4vw,40px)/1 "Inter Tight",sans-serif}
+.fig span{color:var(--dim);font-size:14px}
+.g{color:var(--done)}.o{color:var(--acc)}
+/* tables */
+.tw{overflow-x:auto;margin:14px 0 8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:13px;background:var(--cell)}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.t-ok{background:#4cd07d22;color:var(--done)}
+.t-now{background:#ff7a3d22;color:var(--acc)}
+.t-no{background:#ff5d5d22;color:#ff8a8a}
+.t-wait{background:#3a404a;color:var(--dim)}
+/* phases */
+.ph{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin-top:18px}
+.card{background:var(--cell);border-radius:12px;padding:18px;border:1px solid var(--line)}
+.card.d{border-color:#4cd07d66}
+.card.n{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.card h3{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card .meta{color:var(--dim);font-size:14px;margin-bottom:10px}
+ul.iss{list-style:none;padding:0;margin:0}
+ul.iss li{padding:5px 0 5px 26px;position:relative;font-size:15px;border-top:1px solid #ffffff0d}
+ul.iss li::before{content:"";position:absolute;left:2px;top:10px;width:13px;height:13px;border-radius:3px;border:2px solid var(--faint)}
+ul.iss li.x::before{background:var(--done);border-color:var(--done)}
+ul.iss li.x{color:var(--dim)}
+ul.iss li.s::before{border-color:var(--acc)}
+ul.iss li em{font-style:normal;color:var(--acc);font-size:13px;margin-left:6px}
+/* instruments */
+.inst{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:18px}
+.ins{background:var(--cell);border-radius:12px;padding:18px;border-top:4px solid var(--c)}
+.ins h3{color:var(--c)}
+.ins .now{color:var(--dim);font-size:14px;margin-bottom:8px}
+.ins ul{margin:0;padding-left:18px}
+.ins li{margin-bottom:6px;font-size:15px}
+.ins .sk{margin-top:10px;font-size:13px;color:var(--dim)}
+.notes{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#0d0f12;border-radius:8px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
+/* skills */
+.sk-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.sk-row b{font-family:"Inter Tight",sans-serif;font-size:17px}
+.sk-row .f{font-size:14px;color:var(--dim)}
+@media(max-width:700px){.sk-row{grid-template-columns:minmax(0,1fr)}.ruler,.lane{grid-template-columns:96px minmax(0,1fr)}.lname{font-size:13px;padding:8px}.clip{font-size:12px;padding:5px}}
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:16px}
+.way{background:var(--cell);border-radius:12px;padding:16px}
+.way h3{font-size:17px}
+.way p{font-size:15px;color:var(--dim);margin:0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}
+.flow span{background:var(--cell);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.flow i{color:var(--faint);font-style:normal}
+.next{background:var(--acc);color:#0d0f12}
+.next h2{color:#0d0f12}
+.next p,.next li{color:#1d1006;max-width:75ch}
+.next a{color:#0d0f12;font-weight:600}
+footer{color:var(--faint);font-size:13px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--dim)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.clip.now{animation:p 2.4s ease-in-out infinite}@keyframes p{50%{filter:brightness(1.15)}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="in">
+<h1>Rhythm AI 2: estamos al principio de la Fase 1</h1>
+<p class="lead">La versión 1 quedó cerrada en <b>v1.0.58</b> y la Fase 0 se probó entera en tu FL. Ahora empieza la <b>Fase 1 · Base y verdad</b>, que se compila como <b>v2.0.0</b> con el nombre <b>Rhythm AI 2</b>. Esta página junta todo el plan, lo hecho y las skills de música que harán más ricas las partes de cada instrumento.</p>
+
+<div class="pl" aria-label="Fases como lista de reproducción">
+<div class="ruler"><div></div><div id="rul"></div></div>
+<div class="plwrap" id="lanes"></div>
+<div class="plfoot">
+<span><i class="k" style="background:var(--done)"></i>Hecho</span>
+<span><i class="k" style="background:var(--now)"></i>Ahora</span>
+<span><i class="k" style="background:var(--todo)"></i>Pendiente</span>
+<span><i class="k" style="border:2px dashed var(--todo)"></i>Opcional</span>
+<span>Ancho = semanas estimadas en ROADMAP.md · cabezal = hoy, 11 dic 2026</span>
+</div>
+</div>
+
+<div class="figs">
+<div class="fig"><b class="g">13 de 42</b><span>issues cerrados (#7-#19)</span></div>
+<div class="fig"><b>v1.0.58</b><span>última versión 1 (PR 49, 11 dic)</span></div>
+<div class="fig"><b class="g">9</b><span>pruebas de FL respondidas en la Fase 0</span></div>
+<div class="fig"><b class="o">11</b><span>issues abiertos en la Fase 1</span></div>
+<div class="fig"><b>8</b><span>skills de música útiles de 32</span></div>
+</div>
+</div>
+</header>
+
+<nav><div class="scroll">
+<a href="#pedido">Lo pedido</a><a href="#fase0">Fase 0</a><a href="#conexion">Conexión con FL</a><a href="#motor">Motor</a><a href="#skills">Skills de música</a><a href="#instrumentos">Por instrumento</a><a href="#interfaz">Interfaz</a><a href="#fases">Fases e issues</a><a href="#limites">Límites</a><a href="#siguiente">Siguiente paso</a>
+</div></nav>
+
+<section class="band" id="pedido"><div class="in">
+<h2>Todo lo que pediste tiene camino, y la Fase 0 confirmó los dudosos</h2>
+<p>Pediste el 10 de diciembre rehacer Rhythm AI desde cero e integrado en FL Studio con tu kit del bridge. Así queda cada petición tras las pruebas en tu PC.</p>
+<div class="tw"><table class="stack">
+<thead><tr><th>Petición</th><th>Cómo se hace</th><th>Estado</th><th>Fase</th></tr></thead>
+<tbody id="tPedido"></tbody>
+</table></div>
+</div></section>
+
+<section class="band alt" id="fase0"><div class="in">
+<h2>Fase 0: FL 26.1.3 sirve si el plugin manda una orden a la vez</h2>
+<p>Se probó el 10 y 11 de diciembre con FL 26.1.3, el kit RAI-Fase0 (hasta 0.1.12) y el bridge 2.0-fase0.6, siempre en una copia del proyecto. Los cuelgues venían de mandar muchas órdenes de golpe o con el proyecto cargando, no de la versión de FL.</p>
+<div class="tw"><table class="stack">
+<thead><tr><th>Prueba</th><th>Qué se quería saber</th><th>Resultado</th><th>Qué cambia en el plan</th></tr></thead>
+<tbody id="tF0"></tbody>
+</table></div>
+<p style="font-size:14px;color:var(--dim)">Reglas que se cumplen en cada issue que toque FL: ADR 0008 (<code>docs/adr/0008-reglas-fl-2613.md</code>) y la casilla "Requisitos de la fase 0" en #20, #28, #32, #40, #44 y #46.</p>
+</div></section>
+
+<section class="band" id="conexion"><div class="in">
+<h2>El plugin habla con FL por el bridge y deja las notas melódicas a un script del piano roll</h2>
+<div class="flow">
+<span>Rhythm AI 2 (VST3)</span><i>→</i><span>RAIPuenteMidi.exe</span><i>→</i><span>loopMIDI FLStudioMCP RX / TX</span><i>→</i><span>Script Claude Bridge v2 en FL</span><i>→</i><span>Mixer, canales, pasos de batería</span>
+</div>
+<div class="flow">
+<span>Notas melódicas</span><i>→</i><span>.pyscript generado</span><i>→</i><span>Ctrl+Alt+Y con FL delante</span><i>→</i><span>Piano roll del canal</span>
+</div>
+<div class="flow">
+<span>Audio del mixer</span><i>→</i><span>Efecto "Rhythm AI Oído" en el insert</span><i>→</i><span>Plugin</span>
+</div>
+<p>La batería en rejilla de 1/16 va por pasos con la API de FL. Las pistas melódicas van con un script del piano roll, que necesita un clic por sesión para armarlo. El instrumento no recibe audio en FL, así que el audio del mixer llega con el efecto compañero Oído. El emparejamiento usa el comando "hola" y el token se guarda en memoria: el script de dispositivo de FL no puede leer ni escribir archivos.</p>
+</div></section>
+
+<section class="band alt" id="motor"><div class="in">
+<h2>El motor pasa a leer cada estilo de un archivo y a explicar de dónde sale cada valor</h2>
+<p>Hoy densidad, octava, voicing, voces del pad y registro del lead son iguales en los 22 géneros, la misma semilla da ritmos iguales entre géneros y la progresión sale al azar. La 2.0 lo arregla por capas:</p>
+<div class="tw"><table class="stack">
+<thead><tr><th>Mejora</th><th>Qué consigue</th><th>Fase</th></tr></thead>
+<tbody id="tMotor"></tbody>
+</table></div>
+<p>La IA queda así: reglas y crítico generan todas las notas (gratis, sin conexión, al momento); Ollama qwen2.5:3b solo traduce frases libres a ajustes; Claude, con tu plan y por MCP, hace de director sin coste por generación; los modelos ONNX quedan para la fase opcional.</p>
+</div></section>
+
+<section class="band" id="skills"><div class="in">
+<h2>Ocho de las 32 music-skills mejoran el motor; las demás son de letras y de prompts</h2>
+<p>El repo <a href="https://github.com/Vocaler-AI/music-skills">Vocaler-AI/music-skills</a> tiene licencia <b>MIT</b>: se pueden copiar, cambiar e incluir tal cual, siempre que se guarde el aviso de copyright y la licencia. Son instrucciones en texto para Claude, no código, y están pensadas para canciones con voz. Por eso sus reglas se pasan a C++ y al archivo de estilo, adaptadas a techno y hardcore. La Fase 1 no cambia el sonido, así que en ella solo se reservan los campos; las reglas suenan desde la Fase 2.</p>
+<div id="skRows"></div>
+
+<h3 style="margin-top:28px">Cuatro formas de usarlas</h3>
+<div class="ways">
+<div class="way"><h3>Reglas en el motor</h3><p>Lo principal. Cada regla se programa en C++ y sus valores van al archivo de estilo de cada género (#22, #34, #35, #39). El crítico 32 → 8 las usa para puntuar.</p></div>
+<div class="way"><h3>Skills para Claude</h3><p>En la Fase 4 (#45) se instalan chord-progression-builder, melody-writer y arrangement-advisor junto a la skill fl-studio-claude v2. Claude escribe variaciones especiales por MCP con tu plan.</p></div>
+<div class="way"><h3>Scripts de pruebas</h3><p><code>melody_to_midi.py</code> (sin dependencias) marca compás y tiempo de cada nota y avisa de las que cruzan la barra: sirve en <code>tools/qa</code> (#30). <code>tempo_math.py</code> ayuda con medio tiempo y doble tiempo en Desde audio.</p></div>
+<div class="way"><h3>Prompt de Ollama</h3><p>Un resumen de 15-20 líneas de mood-to-music y genre-translator para traducir frases a ajustes (#43). La skill entera no cabe bien en un modelo de 3B.</p></div>
+</div>
+<p style="margin-top:18px;font-size:15px;color:var(--dim)">No se usan: lyrics-writer, rhyme-checker, chorus-builder, prosody-checker, song-title-generator, lyric-translator, songwriting-coach, music-prompt-engineer, ai-song-formatter, youtube-background-music, podcast-intro, ad-jingle, playlist-video-planner, game-soundtrack, mixing-feedback, cover-art-director, artist-branding, music-video-concept, music-metadata, release-checklist, music-theory-tutor e instrument-expert (sus rangos son de instrumentos acústicos).</p>
+</div></section>
+
+<section class="band alt" id="instrumentos"><div class="in">
+<h2>Lo que cambia en cada instrumento</h2>
+<p>Ejemplos en La menor, la tonalidad de tu Medievalbueno. Notas con C4 = Do central (MIDI 60); en FL ese Do se llama C5.</p>
+<div class="inst" id="inst"></div>
+</div></section>
+
+<section class="band" id="interfaz"><div class="in">
+<h2>Interfaz de 1440 × 900 con tres pestañas y un modo Fácil</h2>
+<p>Barra superior con Fácil / Completo, las pestañas <b>Generar</b>, <b>Proyecto FL</b> y <b>Patrones por género</b>, Deshacer y el estado de FL, Claude e IA local. Debajo, una línea para generar: Género → Emoción → Parte → <b>Generar</b>. Un solo botón naranja por pantalla.</p>
+<div class="ways">
+<div class="way"><h3>Generar</h3><p>24-32 candidatas y se enseñan las 8 mejores y más distintas, como tarjetas que se escuchan con un clic. "Ver de fondo", deshacer siempre a mano.</p></div>
+<div class="way"><h3>Proyecto FL</h3><p>Canales, mixer en vivo (fader, M/S, medidores antes del fader), efectos del insert, parámetros con su valor real y "Escuchar del mixer" con el Oído.</p></div>
+<div class="way"><h3>Patrones por género</h3><p>El valor real de cada ajuste de cada instrumento, comparando dos géneros, con su origen (estilo, emoción, parte, usuario, descripción, azar, crítico) y avisos.</p></div>
+<div class="way"><h3>Modo Fácil</h3><p>Género, emoción y "Crear música"; luego "Me gusta: a FL". Lo demás lo decide el estilo. La interfaz actual queda como modo avanzado.</p></div>
+</div>
+<p style="margin-top:16px;font-size:15px;color:var(--dim)">Diez referencias estudiadas (Scaler 3, Captain Plugins, LANDR Composer, Cthulhu, Phrasebox 2, XO, Pro-Q 4, Serum 2, Pigments 6 y kits de UI). Maqueta en <code>docs/2.0/maqueta/</code>.</p>
+</div></section>
+
+<section class="band alt" id="fases"><div class="in">
+<h2>Fases e issues: dos fases cerradas, la Fase 1 empieza</h2>
+<p>Unas 9-11 semanas sin contar la fase opcional. Cada fase es un hito en GitHub y cada tarea un issue asignado a ti.</p>
+<div class="ph" id="ph"></div>
+</div></section>
+
+<section class="band" id="limites"><div class="in">
+<h2>Lo que no llega al 100 % y cómo se cubre</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Qué</th><th>Cómo se cubre</th></tr></thead>
+<tbody id="tLim"></tbody>
+</table></div>
+</div></section>
+
+<section class="band next" id="siguiente"><div class="in">
+<h2>Siguiente paso: la base de la Fase 1, en una rama nueva desde main</h2>
+<ul>
+<li>Orden propuesto: #20 modelo con deshacer y estado formato 2 → #21 motor como librería → #22 estilo como datos → #23 traza y semilla → #24 y #25 datos muertos y duplicados → #27 MCP → #28 FL Link en solo lectura → #29 pestaña Patrones → #30 pruebas en la CI. #26 (Newstyle) espera tu decisión.</li>
+<li>En #22 se reservan los campos que piden las skills: progresiones por género, emoción y parte; registro por rol; forma de la frase y del tema. Sin cambiar el sonido todavía.</li>
+<li>Al compilar, el instalador sale como <b>Rhythm AI 2 v2.0.0</b>. Las versiones 1.x.x ya no se tocan.</li>
+</ul>
+</div></section>
+
+<footer class="band"><div class="in">
+Actualizado el 11 dic 2026. Fuentes: ROADMAP.md, docs/2.0 (informe, motor, arquitectura, diseño, calidad, decisiones), ADR 0006 y 0008, hitos e issues del repo rhythm-ai-plugin, y el repo Vocaler-AI/music-skills (licencia MIT). Informe del equipo: <a href="https://claude.ai/artifact/FvgASmy3f2jf97hD7SrUfL">Rhythm AI 2.0 integrado en FL Studio</a>.
+</div></footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tag=(t,c)=>`<span class="tag ${c}">${t}</span>`;
+
+/* playlist: semanas desde el 10 dic */
+const W=12;
+const ph=[
+ {n:'Ya · v1 estable',s:'1 día',a:0,w:.2,st:'done',t:'v1.0.58'},
+ {n:'Fase 0 · Pruebas',s:'2 días (plan: 1 sem.)',a:.2,w:.3,st:'done',t:'Pruebas en FL'},
+ {n:'Fase 1 · Base y verdad',s:'2-3 semanas',a:.5,w:2.5,st:'now',t:'v2.0.0 · Base y verdad'},
+ {n:'Fase 2 · Envío y música',s:'3-4 semanas',a:3,w:3.5,st:'todo',t:'Envío y mejor música'},
+ {n:'Fase 3 · Vuelta y mixer',s:'2 semanas',a:6.5,w:2,st:'todo',t:'Vuelta y mixer'},
+ {n:'Fase 4 · Instalador',s:'1 semana',a:8.5,w:1,st:'todo',t:'Instalador y skill'},
+ {n:'Fase 5 · Opcional',s:'a decidir',a:9.5,w:2.5,st:'opt',t:'.flp y ONNX'}
+];
+const pct=x=>(x/W*100).toFixed(3)+'%';
+document.getElementById('rul').innerHTML=[0,2,4,6,8,10].map(w=>`<span style="left:${pct(w)}">${w?'sem. '+w:'10 dic'}</span>`).join('');
+document.getElementById('lanes').innerHTML=ph.map(p=>`<div class="lane"><div class="lname">${esc(p.n)}<small>${esc(p.s)}</small></div><div class="track"><div class="clip ${p.st}" style="left:${pct(p.a)};width:${pct(p.w)}" title="${esc(p.t)}">${p.w<1?'':esc(p.t)}</div>${p.w<1?`<div class="cl2" style="left:calc(${pct(p.a+p.w)} + 8px)">✓ ${esc(p.t)}</div>`:''}${p.st==='now'?`<div class="head" style="left:${pct(p.a)}"></div>`:''}</div></div>`).join('');
+
+/* lo pedido */
+const ped=[
+ ['Enviar los MIDIs al patrón y al piano roll del canal','Batería en 1/16 por pasos (API). Melódicas: .pyscript generado + Ctrl+Alt+Y (ADR 0002)',tag('Confirmado','t-ok'),'2'],
+ ['Sustituir, pegar detrás o delante, trocear en slices','compose y slice del motor; detrás y delante los aplica el script con la misma regla; copia del patrón y "Deshacer último envío"',tag('Confirmado','t-ok'),'2'],
+ ['Guardar lo editado en el piano roll','Pasos por API; melódicas con el script "Enviar a Rhythm AI" (los scripts del piano roll sí escriben archivos)',tag('Confirmado (P-03)','t-ok'),'3'],
+ ['Editar en vivo el proyecto','Bridge: mixer, canales, parámetros, efectos, tempo y transporte',tag('Confirmado','t-ok'),'2'],
+ ['Recibir del mixer','Picos por el bridge; audio con el efecto Oído',tag('Oído confirmado (P-08)','t-ok'),'3'],
+ ['Lista de patrones por género con el valor real','Pestaña Patrones por género con el origen de cada valor (ADR 0004)',tag('En la Fase 1','t-now'),'1'],
+ ['Conexión por skill o conector','El plugin es el único servidor MCP; la skill v2 es el manual (ADR 0005)',tag('Confirmado','t-ok'),'1 y 4'],
+ ['Interfaz nueva, grande y sin amontonar','1440 × 900, tres pestañas, modo Fácil (ADR 0007)',tag('Maqueta hecha','t-ok'),'2'],
+ ['Mantener todas las funciones','Inventario función a función v1 → 2.0 (motor.md §2, diseno.md §3.8)',tag('Inventario hecho','t-ok'),'1-4'],
+ ['Composiciones más complejas por instrumento','Capas, motivos, crítico y reglas de las music-skills',tag('Nuevo, 11 dic','t-now'),'2']
+];
+document.getElementById('tPedido').innerHTML=ped.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+/* fase 0 */
+const f0=[
+ ['P-01','El plugin abre loopMIDI dentro de FL',tag('Sí, con puente','t-ok'),'RAIPuenteMidi.exe abre los puertos fuera de FL (~16 ms). Salida RX de FL en el puerto 11'],
+ ['P-02','El script de dispositivo escribe archivos',tag('No','t-no'),'Token por comando "hola", guardado en memoria'],
+ ['P-03','El script del piano roll lee y escribe un archivo',tag('Sí','t-ok'),'La vuelta de melódicas funciona por archivo'],
+ ['P-04','Ctrl+Alt+Y enviado por el plugin',tag('Sí, con FL delante','t-ok'),'Con otra ventana delante no llega: el plugin avisa'],
+ ['P-05','Abrir el piano roll del canal y patrón pedidos',tag('Sí','t-ok'),'—'],
+ ['P-06','Pasos de batería por API',tag('Sí, en serie','t-ok'),'Una orden a la vez, multis de 4-8, esperar ~80 s tras abrir. Encender con setGridBit antes de velocity y pitch. Ctrl+Z de FL no lo deshace: deshacer propio'],
+ ['P-08','Audio del mixer en el plugin',tag('Oído sí','t-ok'),'El instrumento no recibe audio; el efecto Oído sí, y el sidechain eligiendo el índice en Processing'],
+ ['P-11','FL con un diálogo abierto',tag('Sí','t-ok'),'FL responde con "Guardar como" abierto; safeToEdit no detecta diálogos'],
+ ['P-12','Muchas órdenes seguidas',tag('Sí, en serie','t-ok'),'20 de 20 en serie, media 4,9 ms. 20 a la vez colgaron FL: cola obligatoria']
+];
+document.getElementById('tF0').innerHTML=f0.map(r=>`<tr><td><b>${r[0]}</b></td><td>${esc(r[1])}</td><td>${r[2]}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+/* motor */
+const mo=[
+ ['Estilo como datos, traza y semilla visible','Un archivo por género con todos sus valores; cada valor dice de dónde sale','1'],
+ ['Arreglar datos muertos y pisados','Ride y crash muertos, hoover que pisa el rol, redobles anulados en Groove, recetas por número','1'],
+ ['Valores propios por género','Densidad, octava, voicing, figura y agrupación distintos en cada género','2'],
+ ['Emoción en batería, swing, registro y tempo','La emoción deja de tocar solo las notas','2'],
+ ['Generación por capas','Plan → groove → bajo → armonía → lead → respuesta → choques; cada capa lee las anteriores','2'],
+ ['Motivos con desarrollo y cadencias','AABA, pregunta-respuesta, inversión, secuencia; fin de frase en nota del acorde','2'],
+ ['Crítico interno 32 → 8','Puntúa encaje armónico, groove, melodía, densidad y originalidad; elige 8 distintas','2'],
+ ['Variaciones por distancia','Otra parecida (0,2), otra distinta (0,7), Variar desde esta','2'],
+ ['Curvas de energía y groove de tus MIDIs','Build en rampa, drop constante; plantillas de velocity y microtiempo','3'],
+ ['Ollama como intérprete de texto','Frase libre → ajustes en JSON','3']
+];
+document.getElementById('tMotor').innerHTML=mo.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${r[2]==='1'?tag('Fase 1 · ahora','t-now'):tag('Fase '+r[2],'t-wait')}</td></tr>`).join('');
+
+/* skills */
+const sk=[
+ ['chord-progression-builder','Progresión distinta por sección, un acorde prestado (bVI, iv, bVII) con su efecto, 7.ª, sus y add9, inversiones para un bajo suave y conducción de voces por notas comunes. Comprueba cada acorde nota a nota.','Acordes, pad, bajo · Fase 1 (#22 campos), Fase 2 (#34, #39)'],
+ ['melody-writer','Motivo de 2-4 compases que se repite y varía; nota del acorde en tiempo fuerte y de paso en débil; frase que cierra en 1, 3 o 5 o queda abierta en 2 o 7; saltos de más de una 6.ª raros y con vuelta por grado; contraste con el ritmo de la base.','Lead, synth, pluck · Fase 2 (#35)'],
+ ['hook-writer','Un gancho instrumental tiene una firma (célula sincopada, salto o figura repetida), no una escala. Debe seguir siendo distinto en la 4.ª repetición; si no, cambiar algo pequeño. El ritmo suma exacto en el compás.','Lead, hoover, riff · Fase 2 (#35, crítico)'],
+ ['instrument-selector','Cada pista con su papel (ritmo, bajo, armonía, lead, textura), su registro y su articulación. Doblar a la octava refuerza; dos líneas distintas en el mismo registro compiten.','Todas · Fase 2 (#35 capas, #39)'],
+ ['arrangement-advisor','Quitar es la herramienta más fuerte; cada repetición cambia algo; intro y outro DJ de 16-32 compases con kick y hats desde el compás 1; 1-2 adornos por minuto; transiciones en el borde de cada parte.','Batería, riser, todas · Fase 2 (#36), Fase 3 (#42)'],
+ ['song-structure','Segundos por compás = 4 × 60 ÷ BPM; formas de club (intro y outro para mezclar, break, drop); secciones de 4, 8 o 16 compases; un momento pedido cae a ±1 compás.','Tema entero · Fase 3 (#42)'],
+ ['mood-to-music + genre-translator','La emoción sale de varias pistas a la vez (tempo, densidad, modo, registro, dinámica, articulación, timbre). Texto libre → instrumentos, tempo y palabras de producción, sin nombres de artistas.','Batería, swing, todas · Fase 2 (#34), Fase 3 (#43)']
+];
+document.getElementById('skRows').innerHTML=sk.map(r=>`<div class="sk-row"><b>${esc(r[0])}</b><div>${esc(r[1])}</div><div class="f">${esc(r[2])}</div></div>`).join('');
+
+/* instrumentos */
+const ins=[
+ {n:'Bajo',c:'var(--bass)',h:'Hoy: el Rumble va siempre a la tónica; rango 28-52.',l:['Sigue la raíz del acorde de cada compás en vez de quedarse en la tónica.','Nota de paso por grado en la última semicorchea antes del cambio de acorde.','Rango por género: E1-E2 por defecto, una octava más grave en hard techno y hardstyle.','Hardstyle: la cola del kick (reverse bass) afinada a la raíz de cada compás.'],ex:'Am   F    C    G\nA1   F1   C2   G1   (MIDI 33 29 36 31)',s:'chord-progression-builder, instrument-selector · #39, #35'},
+ {n:'Kick y batería',c:'var(--acc)',h:'Hoy: misma plantilla en todas las emociones; redobles anulados en Groove.',l:['Intro y outro DJ de 16-32 compases con kick y hats desde el compás 1, y el kick sigue hasta el final.','Quitar el kick 4 compases antes del drop para que el drop pegue.','Cada frase de 8 cambia algo: relleno en el compás 8.','1-2 adornos por minuto: a 150 BPM, un minuto son 37,5 compases, así que uno cada 16-32 compases.'],ex:'',s:'arrangement-advisor, hook-writer · #36, #42'},
+ {n:'Acordes',c:'var(--chords)',h:'Hoy: tríada en todo, voicing sin mirar al bajo ni al lead, progresión al azar.',l:['Progresión por género, emoción y parte, con cadencia al final de la frase.','Conducción de voces: se mantienen las notas comunes y el resto se mueve por grado.','Un acorde prestado con su efecto: Mi mayor (V de la menor armónica), como el Sol → Sol# de tu Medievalbueno.','Color por género: m7 y m9 en house, quintas en gabber, sus2 y sus4 en el break de hardstyle.'],ex:'Am (A3 C4 E4) → F (A3 C4 F4)\n→ C (G3 C4 E4) → G (G3 B3 D4)\nHouse: Am9 = A C E G B · Dm9 = D F A C E',s:'chord-progression-builder · #22 (campos), #34, #39'},
+ {n:'Pad',c:'var(--pad)',h:'Hoy: 3 voces fijas; la densidad decide los reataques.',l:['Registro medio (C3-C5) con notas largas, fuera de la zona del bajo y del lead.','En el break sube una octava; doblar a la octava refuerza en el drop.','Voces por género: 3 en techno, 4-5 con 7.ª y 9.ª en house y trance.','Pedal en la tónica cuando la emoción es Oscuro.'],ex:'',s:'instrument-selector, chord-progression-builder · #39'},
+ {n:'Lead',c:'var(--lead)',h:'Hoy: motivo como paseo al azar por la escala; tres controles solapados.',l:['Motivo de 2 compases y frase AABA o pregunta-respuesta.','Tiempos 1 y 3 en nota del acorde; las de paso en tiempos débiles.','La pregunta acaba en 2.º o 7.º grado (B o G), la respuesta en 1.º, 3.º o 5.º (A, C o E).','La nota más alta, una sola vez por frase; tras un salto de más de una 6.ª, vuelta por grado en sentido contrario.'],ex:'',s:'melody-writer, hook-writer · #35'},
+ {n:'Synth y hoover',c:'var(--hat)',h:'Hoy: el hoover pisa el rol en la familia gabber y su ritmo sale al azar.',l:['La firma del gancho es la célula 3+3+2 o 3+3+3+3+2+2, la de tus MIDIs.','En la 4.ª repetición solo cambia la cola (las dos últimas notas), para que no canse.','Hoover en el drop, stab en el build.'],ex:'',s:'hook-writer, arrangement-advisor · #35, #39'},
+ {n:'Pluck',c:'var(--pluck)',h:'Hoy: figura y ritmo al azar, sin relación con el lead.',l:['Suena en los huecos del lead (pregunta y respuesta).','Si la base va densa, notas más largas; si va vacía, más cortas.','Arpegio del acorde del compás, una octava por encima del pad.'],ex:'',s:'melody-writer, instrument-selector · #35'},
+ {n:'Riser y FX',c:'var(--fx)',h:'Hoy: grupo FX propio; fuera de loops de menos de 4 compases.',l:['Riser en los 4-8 compases antes del drop.','Un compás de corte o silencio justo antes del drop.','Platillo invertido en el cambio de parte.'],ex:'',s:'arrangement-advisor · #42'},
+ {n:'Emoción (todas las pistas)',c:'#ff9f6b',h:'Hoy: la emoción no toca batería, swing, registro ni tempo.',l:['Oscuro: menos open hat, registro más grave, bII frigio (Sib en La menor), velocity más baja. Oscuro no tiene por qué ser lento.','Eufórico: hats más densos, lead más agudo, acordes abiertos.','Ollama recibe frases como "más oscuro que un remember de 2002" y devuelve ajustes, nunca nombres de artistas.'],ex:'',s:'mood-to-music, genre-translator · #34, #43'}
+];
+document.getElementById('inst').innerHTML=ins.map(i=>`<div class="ins" style="--c:${i.c}"><h3>${esc(i.n)}</h3><div class="now">${esc(i.h)}</div><ul>${i.l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${i.ex?`<div class="notes">${esc(i.ex)}</div>`:''}<div class="sk">Skills: ${esc(i.s)}</div></div>`).join('');
+
+/* fases */
+const F=[
+ {n:'Ya · v1 estable',st:'d',m:'Hecha el 11 dic · v1.0.58 (PR 49)',i:[['#7','Fallo F1: getStateInformation lee memoria liberada',1],['#8','pluginval obligatorio en la compilación de Windows',1],['#9','M2 en FL: guardar, cerrar y abrir el proyecto',1]]},
+ {n:'Fase 0 · Pruebas en FL',st:'d',m:'Hecha el 11 dic · kit RAI-Fase0-0.1.12',i:[['#10','Plugin mínimo de prueba (FL Link PoC)',1],['#11','Bridge v2: lista blanca, token y troceo con id',1],['#12','P-01: el VST abre loopMIDI dentro de FL',1],['#13','P-03: el script del piano roll lee y escribe',1],['#14','P-04: Ctrl+Alt+Y desde el plugin',1],['#15','P-05: abrir el piano roll pedido',1],['#16','P-06: pasos de batería por API',1],['#17','P-08: audio del mixer',1],['#18','P-02, P-09, P-11, P-12, P-13',1],['#19','Tabla de capacidades con los resultados',1]]},
+ {n:'Fase 1 · Base y verdad',st:'n',m:'Ahora · 2-3 semanas · v2.0.0 "Rhythm AI 2"',i:[['#20','Modelo 2.0: ValueTree + UndoManager y estado JSON formato 2'],['#21','Motor como librería: generate/vary/explain/styleTable'],['#22','Estilo como datos: un archivo por género','skills: reservar campos'],['#23','Traza del origen de cada valor y semilla visible'],['#24','Arreglar datos muertos y pisados'],['#25','Unificar duplicados en datos y MCP (con alias)'],['#26','Decidir Newstyle (F9)','espera tu decisión'],['#27','Servidor MCP 2.0 y arreglos F2-F8'],['#28','FL Link en solo lectura'],['#29','Pestaña Patrones por género y CSV'],['#30','CI: golden files MIDI, host simulado y sanitizadores','melody_to_midi.py']]},
+ {n:'Fase 2 · Envío y mejor música',st:'',m:'3-4 semanas',i:[['#31','compose y slice'],['#32','Enviar a FL: pasos, script, mapa pista → canal'],['#33','Editar en vivo: mixer, canales, tempo'],['#34','Valores por género y emoción en batería y swing','mood-to-music, acordes'],['#35','Capas, motivos y crítico 32 → 8','melody, hook, instrumentos'],['#36','Variaciones por distancia','arrangement'],['#37','Interfaz 2.0 completa'],['#38','Modo Fácil'],['#39','Revisión por instrumento','acordes, instrumentos']]},
+ {n:'Fase 3 · Vuelta y mixer',st:'',m:'2 semanas',i:[['#40','Traer desde FL con comparación'],['#41','Picos en vivo y efecto Oído'],['#42','Curvas de energía y groove de tus MIDIs','arrangement, structure'],['#43','Ollama como intérprete de texto','genre-translator']]},
+ {n:'Fase 4 · Instalador y skill',st:'',m:'1 semana',i:[['#44','Instalador 2.0: bridge v2, scripts y Oído'],['#45','Skill fl-studio-claude v2 y asistente','+ 3 music-skills'],['#46','Pruebas M1-M15 en tu FL']]},
+ {n:'Fase 5 · Opcional',st:'',m:'A decidir',i:[['#47','Escritura de .flp en copia'],['#48','Modelos ONNX (infill) y MuScriptor']]}
+];
+document.getElementById('ph').innerHTML=F.map(f=>{const done=f.i.filter(x=>x[2]===1).length;const t=f.st==='d'?tag('Hecha','t-ok'):f.st==='n'?tag('Ahora','t-now'):tag(done+' de '+f.i.length,'t-wait');return `<div class="card ${f.st}"><h3>${esc(f.n)} ${t}</h3><div class="meta">${esc(f.m)}</div><ul class="iss">${f.i.map(x=>`<li class="${x[2]===1?'x':(typeof x[2]==='string'?'s':'')}"><b>${x[0]}</b> ${esc(x[1])}${typeof x[2]==='string'?`<em>${esc(x[2])}</em>`:''}</li>`).join('')}</ul></div>`}).join('');
+
+/* límites */
+const lim=[
+ ['Lanzar el script del piano roll','Un clic por sesión; luego Ctrl+Alt+Y (con FL delante) o botón "Aplicar"'],
+ ['Deshacer con Ctrl+Z de FL','No quita los pasos del plugin: el plugin guarda los pasos anteriores y tiene su propio Deshacer'],
+ ['Audio del mixer en el plugin de canal','Efecto "Rhythm AI Oído" en el insert'],
+ ['Cargar plugins o presets, sidechain de terceros','Windows-MCP o a mano, sin botones falsos'],
+ ['Automatizaciones y clips en la playlist','.flp en copia (Fase 5) o arrastrar patrones'],
+ ['Render','Línea de comandos con FL cerrado (skill)'],
+ ['Diálogos de FL abiertos','FL responde, pero safeToEdit no los detecta: el plugin espera y avisa'],
+ ['Órdenes en ráfaga','Cola: una orden a la vez y nada mientras el proyecto carga (ADR 0008)']
+];
+document.getElementById('tLim').innerHTML=lim.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

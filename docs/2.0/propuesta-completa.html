@@ -131,7 +131,7 @@ footer{color:var(--faint);font-size:13px}
 </div>
 
 <div class="figs">
-<div class="fig"><b class="g">13 de 42</b><span>issues cerrados (#7-#19)</span></div>
+<div class="fig"><b class="g">13 de 43</b><span>issues cerrados (#7-#19)</span></div>
 <div class="fig"><b>v1.0.58</b><span>última versión 1 (PR 49, 11 dic)</span></div>
 <div class="fig"><b class="g">9</b><span>pruebas de FL respondidas en la Fase 0</span></div>
 <div class="fig"><b class="o">11</b><span>issues abiertos en la Fase 1</span></div>
@@ -194,7 +194,7 @@ footer{color:var(--faint);font-size:13px}
 
 <h3 style="margin-top:28px">Cuatro formas de usarlas</h3>
 <div class="ways">
-<div class="way"><h3>Reglas en el motor</h3><p>Lo principal. Cada regla se programa en C++ y sus valores van al archivo de estilo de cada género (#22, #34, #35, #39). El crítico 32 → 8 las usa para puntuar.</p></div>
+<div class="way"><h3>Reglas en el motor</h3><p>Lo principal, en el issue #51 (Fase 2). Cada regla se programa en C++ y sus valores van al archivo de estilo de cada género (#22, #34, #35, #39). El crítico 32 → 8 las usa para puntuar.</p></div>
 <div class="way"><h3>Skills para Claude</h3><p>En la Fase 4 (#45) se instalan chord-progression-builder, melody-writer y arrangement-advisor junto a la skill fl-studio-claude v2. Claude escribe variaciones especiales por MCP con tu plan.</p></div>
 <div class="way"><h3>Scripts de pruebas</h3><p><code>melody_to_midi.py</code> (sin dependencias) marca compás y tiempo de cada nota y avisa de las que cruzan la barra: sirve en <code>tools/qa</code> (#30). <code>tempo_math.py</code> ayuda con medio tiempo y doble tiempo en Desde audio.</p></div>
 <div class="way"><h3>Prompt de Ollama</h3><p>Un resumen de 15-20 líneas de mood-to-music y genre-translator para traducir frases a ajustes (#43). La skill entera no cabe bien en un modelo de 3B.</p></div>
@@ -342,7 +342,7 @@ const F=[
  {n:'Ya · v1 estable',st:'d',m:'Hecha el 11 dic · v1.0.58 (PR 49)',i:[['#7','Fallo F1: getStateInformation lee memoria liberada',1],['#8','pluginval obligatorio en la compilación de Windows',1],['#9','M2 en FL: guardar, cerrar y abrir el proyecto',1]]},
  {n:'Fase 0 · Pruebas en FL',st:'d',m:'Hecha el 11 dic · kit RAI-Fase0-0.1.12',i:[['#10','Plugin mínimo de prueba (FL Link PoC)',1],['#11','Bridge v2: lista blanca, token y troceo con id',1],['#12','P-01: el VST abre loopMIDI dentro de FL',1],['#13','P-03: el script del piano roll lee y escribe',1],['#14','P-04: Ctrl+Alt+Y desde el plugin',1],['#15','P-05: abrir el piano roll pedido',1],['#16','P-06: pasos de batería por API',1],['#17','P-08: audio del mixer',1],['#18','P-02, P-09, P-11, P-12, P-13',1],['#19','Tabla de capacidades con los resultados',1]]},
  {n:'Fase 1 · Base y verdad',st:'n',m:'Ahora · 2-3 semanas · v2.0.0 "Rhythm AI 2"',i:[['#20','Modelo 2.0: ValueTree + UndoManager y estado JSON formato 2'],['#21','Motor como librería: generate/vary/explain/styleTable'],['#22','Estilo como datos: un archivo por género','skills: reservar campos'],['#23','Traza del origen de cada valor y semilla visible'],['#24','Arreglar datos muertos y pisados'],['#25','Unificar duplicados en datos y MCP (con alias)'],['#26','Decidir Newstyle (F9)','espera tu decisión'],['#27','Servidor MCP 2.0 y arreglos F2-F8'],['#28','FL Link en solo lectura'],['#29','Pestaña Patrones por género y CSV'],['#30','CI: golden files MIDI, host simulado y sanitizadores','melody_to_midi.py']]},
- {n:'Fase 2 · Envío y mejor música',st:'',m:'3-4 semanas',i:[['#31','compose y slice'],['#32','Enviar a FL: pasos, script, mapa pista → canal'],['#33','Editar en vivo: mixer, canales, tempo'],['#34','Valores por género y emoción en batería y swing','mood-to-music, acordes'],['#35','Capas, motivos y crítico 32 → 8','melody, hook, instrumentos'],['#36','Variaciones por distancia','arrangement'],['#37','Interfaz 2.0 completa'],['#38','Modo Fácil'],['#39','Revisión por instrumento','acordes, instrumentos']]},
+ {n:'Fase 2 · Envío y mejor música',st:'',m:'3-4 semanas',i:[['#31','compose y slice'],['#32','Enviar a FL: pasos, script, mapa pista → canal'],['#33','Editar en vivo: mixer, canales, tempo'],['#34','Valores por género y emoción en batería y swing','mood-to-music, acordes'],['#35','Capas, motivos y crítico 32 → 8','melody, hook, instrumentos'],['#36','Variaciones por distancia','arrangement'],['#37','Interfaz 2.0 completa'],['#38','Modo Fácil'],['#39','Revisión por instrumento','acordes, instrumentos'],['#51','Reglas musicales por instrumento','music-skills']]},
  {n:'Fase 3 · Vuelta y mixer',st:'',m:'2 semanas',i:[['#40','Traer desde FL con comparación'],['#41','Picos en vivo y efecto Oído'],['#42','Curvas de energía y groove de tus MIDIs','arrangement, structure'],['#43','Ollama como intérprete de texto','genre-translator']]},
  {n:'Fase 4 · Instalador y skill',st:'',m:'1 semana',i:[['#44','Instalador 2.0: bridge v2, scripts y Oído'],['#45','Skill fl-studio-claude v2 y asistente','+ 3 music-skills'],['#46','Pruebas M1-M15 en tu FL']]},
  {n:'Fase 5 · Opcional',st:'',m:'A decidir',i:[['#47','Escritura de .flp en copia'],['#48','Modelos ONNX (infill) y MuScriptor']]}

@@ -2,7 +2,7 @@
 
 11 dic 2026 · Repo: [Vocaler-AI/music-skills](https://github.com/Vocaler-AI/music-skills), licencia **MIT** (se pueden copiar y cambiar guardando el aviso de copyright y la licencia).
 
-**Conclusión:** 8 de las 32 skills sirven para que cada instrumento suene más rico. Son instrucciones en texto para Claude, pensadas para canciones con voz, así que sus reglas se pasan a C++ y a los archivos de estilo, adaptadas a techno y hardcore. La Fase 1 solo reserva los campos (#22), sin cambiar el sonido; las reglas suenan desde la Fase 2.
+**Conclusión:** 8 de las 32 skills sirven para que cada instrumento suene más rico. Son instrucciones en texto para Claude, pensadas para canciones con voz, así que sus reglas se pasan a C++ y a los archivos de estilo, adaptadas a techno y hardcore. La Fase 1 solo reserva los campos (#22), sin cambiar el sonido; las reglas suenan desde la Fase 2, en el issue [#51](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/issues/51).
 
 | Skill | Qué aporta | Instrumentos | Issues |
 | --- | --- | --- | --- |

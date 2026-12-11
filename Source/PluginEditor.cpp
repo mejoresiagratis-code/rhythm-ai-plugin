@@ -3439,7 +3439,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.?? · 10 dic 2026 · Guardar sin fallos\n"
+    return U ("v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"
               "v1.0.51 · 9 dic 2026 · Notas mantenidas\n"

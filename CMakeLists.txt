@@ -87,6 +87,7 @@ target_sources(RhythmAI PRIVATE
     Source/Melody.cpp
     Source/Mood.cpp
     Source/Style.cpp
+    Source/Engine.cpp
     Source/Description.cpp
     Source/McpFormat.cpp
     Source/McpServer.cpp
@@ -147,7 +148,7 @@ endforeach()
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Style.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Style.cpp Source/Engine.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
     target_include_directories(RhythmAITests PRIVATE ${ORT_INCLUDE})
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)

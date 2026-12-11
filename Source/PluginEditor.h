@@ -680,6 +680,8 @@ private:
     void refresh();
     void refreshLiveButtons();
     void showSettings();
+    void showSeedMenu();       // semilla: copiar, fijar, repetir otra y "¿Por qué suena así?"
+    void showExplain();
     void showPresetMenu();
     void presetChosen (int result, const juce::Array<juce::File>& files);
     void loadPresetFile (const juce::File&);
@@ -721,7 +723,7 @@ private:
     void fillMoodBox (const juce::String& style, const juce::String& current);
     void showIdeasMenu();
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, newButton { "Nuevo" },
+                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, seedButton, newButton { "Nuevo" },
                      presetButton { "Presets" };
 
     juce::Label densityL, swingL;

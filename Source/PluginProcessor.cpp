@@ -50,12 +50,15 @@ void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->se
 
 void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
 {
-    variations.clear();
     const int count = juce::jlimit (1, 8, settings.variations);
-    const auto moods = Mood::plan (settings, count, rng);   // "Al azar": una emoción distinta en cada variación
+    // Semilla: la pedida una vez (MCP, "Repetir semilla"), la fija o una nueva. Con la misma semilla y los
+    // mismos ajustes salen las mismas variaciones.
+    const juce::int64 seed = nextSeed > 0 ? nextSeed : fixedSeed > 0 ? fixedSeed : Engine::newSeed (rng);
+    nextSeed = 0;
+    lastSeed = seed;
+    generatedWith = settings;
     const int previous = selected;
-    for (int i = 0; i < count; ++i)
-        variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr, moods[i]));
+    variations = Engine::generate (settings, count, seed, locked ? &*locked : nullptr);
     // Se queda en la misma posición que tenía elegida (antes volvía siempre a la 1).
     selected = variations.empty() ? -1 : juce::jlimit (0, (int) variations.size() - 1, juce::jmax (0, previous));
     statusText = status;
@@ -442,7 +445,7 @@ void RhythmAIProcessor::pushUndo (const juce::String& name)
 {
     // Transacción con nombre: guarda las variaciones y la elegida tal como están ahora.
     if (variations.empty()) return;
-    undoStack.push_back ({ name, variations, selected });
+    undoStack.push_back ({ name, variations, selected, lastSeed, generatedWith });
     if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
 }
 
@@ -459,10 +462,26 @@ bool RhythmAIProcessor::undo()
     undoStack.pop_back();
     variations = std::move (step.variations);
     selected = juce::jlimit (-1, (int) variations.size() - 1, step.selected);
+    lastSeed = step.seed;
+    generatedWith = step.generatedWith;
     statusText = U ("Deshecho: ") + step.name + ".";
     publishSelected();
     sendChangeMessage();
     return true;
+}
+
+std::vector<Engine::TraceRow> RhythmAIProcessor::explainSelected() const
+{
+    auto* v = getSelected();
+    return v != nullptr ? Engine::explain (generatedWith, *v) : std::vector<Engine::TraceRow>();
+}
+
+juce::String RhythmAIProcessor::explainSelectedCsv() const
+{
+    auto* v = getSelected();
+    if (v == nullptr || v->seed == 0) return {};
+    const auto& g = genreFor (generatedWith.style);
+    return Engine::toCsv (explainSelected(), { g.family, g.name, v->mood, Arrange::name (v->part), lastSeed, selected + 1 });
 }
 
 bool RhythmAIProcessor::isMuted (Instrument t, int piece) const
@@ -1481,6 +1500,8 @@ juce::var RhythmAIProcessor::stateForMcp (bool withSelectedNotes) const
     for (auto& v : variations) list.add (McpFormat::variationToVar (v, false));
     o->setProperty ("variaciones", list);
     o->setProperty ("seleccionada", selected);
+    o->setProperty ("semilla", lastSeed);
+    if (fixedSeed > 0) o->setProperty ("semilla_fija", fixedSeed);
     if (auto* v = getSelected(); v != nullptr && withSelectedNotes) o->setProperty ("variacion_seleccionada", McpFormat::variationToVar (*v, true));
     if (! melody.empty())
     {
@@ -1527,7 +1548,9 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
     {
         applySettings();
         const bool ai = (bool) cmd.getProperty ("usar_ia", false);
+        if (! ai && (juce::int64) cmd.getProperty ("semilla", 0) > 0) nextSeed = (juce::int64) cmd["semilla"];
         generate (ai);
+        if (! ai) reply->setProperty ("semilla", lastSeed);
         done.add (ai ? U ("Generando con la IA local (Ollama); las variaciones irán apareciendo.") : statusText);
     }
     else if (action == "variaciones")
@@ -1934,6 +1957,9 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     for (auto& v : variations) arr.add (v.toVar());
     root->setProperty ("variaciones", arr);
     root->setProperty ("seleccion", selected);
+    root->setProperty ("semilla", lastSeed);
+    root->setProperty ("semillaFija", fixedSeed);
+    root->setProperty ("ajustesGeneracion", generatedWith.toVar());
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
     // Guardar el var en una variable: si es un temporal, se destruye antes del cuerpo del if
@@ -1975,6 +2001,10 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto* arr = root["variaciones"].getArray())
         for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
     selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
+    lastSeed = (juce::int64) root.getProperty ("semilla", 0);
+    fixedSeed = (juce::int64) root.getProperty ("semillaFija", 0);
+    generatedWith = settings;
+    if (root["ajustesGeneracion"].isObject()) generatedWith.fromVar (root["ajustesGeneracion"]);
     knownStateHash = 0;   // lo recién cargado no cuenta como cambio
     statusText = missing.isEmpty() ? U ("Sesión restaurada.")
                                    : U ("Sesión restaurada. No encuentro estos archivos o plugins: ") + missing.joinIntoString (", ");

@@ -61,6 +61,25 @@ int main()
                   << " (" << juce::JSON::toString (r, true).substring (0, 120) << ")" << std::endl;
         if (! changedAfterGenerate || ! restored) { ++fails; std::cout << "FALLO: Deshacer no devuelve la generación anterior\n"; }
     }
+    // Semilla (#23): generar por MCP con una semilla dos veces da lo mismo; la respuesta la dice; hay traza.
+    {
+        auto notes = [&p]
+        {
+            juce::String t;
+            for (auto& v : p->getVariations()) for (auto& tr : v.tracks) for (auto& n : tr.notes) t << n.step << ":" << n.pitch << " ";
+            return t;
+        };
+        const auto r1 = p->handleMcpCommand (cmd (R"({"accion":"generar","semilla":4321})"));
+        const auto first = notes();
+        p->handleMcpCommand (cmd (R"({"accion":"generar"})"));
+        const auto other = notes();
+        p->handleMcpCommand (cmd (R"({"accion":"generar","semilla":4321})"));
+        const bool same = notes() == first && other != first && (int) r1.getProperty ("semilla", 0) == 4321 && p->getLastSeed() == 4321;
+        const auto rows = p->explainSelected();
+        std::cout << "semilla 4321 dos veces: " << (same ? "igual" : "DISTINTO") << ", traza " << (int) rows.size() << " filas" << std::endl;
+        if (! same) { ++fails; std::cout << "FALLO: la misma semilla no repite las variaciones\n"; }
+        if (rows.size() < 20 || ! p->explainSelectedCsv().contains ("familia,genero")) { ++fails; std::cout << "FALLO: sin traza de la variación\n"; }
+    }
     // Un estado de Rhythm AI 1 (sin "formato") se carga: mismo género y variaciones.
     {
         juce::MemoryBlock st; p->getStateInformation (st);

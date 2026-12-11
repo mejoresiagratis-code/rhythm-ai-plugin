@@ -17,6 +17,7 @@
 #include "Description.h"
 #include "ClaudeBridge.h"
 #include "AudioToMidi.h"
+#include "Engine.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -98,6 +99,15 @@ public:
     void setNoteVelocity (Instrument, int step, int pitch, int velocity);
     bool undo();                                    // deshace la última edición manual de la variación elegida
     bool canUndo() const { return ! undoStack.empty(); }
+
+    // Semilla (#23): la del último Generar con el motor de reglas. Fija = todos los Generar usan esa.
+    juce::int64 getLastSeed() const { return lastSeed; }
+    juce::int64 getFixedSeed() const { return fixedSeed; }
+    void setFixedSeed (juce::int64 seed) { fixedSeed = juce::jlimit ((juce::int64) 0, Engine::kMaxSeed, seed); sendChangeMessage(); }
+    void generateWithSeed (juce::int64 seed) { nextSeed = seed; generate (false); }   // una vez, sin fijarla
+    // "¿Por qué suena así?": valores de la variación elegida y quién los decidió (vacío si no es del motor).
+    std::vector<Engine::TraceRow> explainSelected() const;
+    juce::String explainSelectedCsv() const;
     juce::String undoName() const;   // "Generar", "Editar notas"... (vacío si no hay nada que deshacer)
     void pushUndo (const juce::String& name);
 
@@ -288,6 +298,8 @@ private:
         juce::String name;
         std::vector<Variation> variations;
         int selected = -1;
+        juce::int64 seed = 0;
+        SongSettings generatedWith;
     };
     std::vector<UndoStep> undoStack;
 
@@ -337,6 +349,8 @@ private:
     double internalPpq = 0.0;
     bool wasPlaying = false;
     juce::Random rng;
+    juce::int64 lastSeed = 0, fixedSeed = 0, nextSeed = 0;
+    SongSettings generatedWith;      // ajustes del último Generar (para explicar sus variaciones)
 
     // El último miembro: se destruye el primero y deja de atender a Claude antes que nada.
     McpServer mcp { [this] (const juce::var& cmd) { return handleMcpCommand (cmd); } };

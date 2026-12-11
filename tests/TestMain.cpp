@@ -19,6 +19,7 @@
 #include "../Source/Arrange.h"
 #include "../Source/AudioToMidi.h"
 #include "../Source/Style.h"
+#include "../Source/Engine.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -156,6 +157,13 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
+    if (argc > 2 && juce::String (argv[1]) == "--tabla")
+    {
+        // Tabla de valores de un género (y emoción) con su origen, en CSV: RhythmAITests --tabla "Gabber 90s" [Oscuro]
+        const juce::String style (argv[2]), mood (argc > 3 ? argv[3] : "");
+        std::cout << Engine::toCsv (Engine::styleTable (style, mood), { genreFor (style).family, genreFor (style).name, mood, "Groove", 0, 0 }).toStdString();
+        return 0;
+    }
     if (argc > 2 && juce::String (argv[1]) == "--golden")
         return goldenCli (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])),
                           argc > 3 && juce::String (argv[3]) == "actualizar");
@@ -192,6 +200,81 @@ int main (int argc, char** argv)
                 for (auto& r : *rs) CHECK (tracks.contains (r.track), ctx << "pista " << r.track);
             for (auto& u : juce::StringArray::fromTokens (g.profile.uses, " ", {})) CHECK (tracks.contains (u), ctx << "pista usada " << u);
         }
+    }
+
+    // 0b. Motor como librería (#21) y traza/semilla (#23).
+    {
+        SongSettings s;
+        s.style = "Gabber 90s";
+        s.mood = Mood::randomName();
+        applyGenreTracks (s);
+        auto notesOf = [] (const std::vector<Variation>& vs)
+        {
+            juce::String t;
+            for (auto& v : vs) for (auto& tr : v.tracks) for (auto& n : tr.notes) t << n.step << ":" << n.pitch << ":" << n.velocity << " ";
+            return t;
+        };
+        const auto a = Engine::generate (s, 8, 48213), b = Engine::generate (s, 8, 48213), c = Engine::generate (s, 8, 48214);
+        CHECK (a.size() == 8, "motor: 8 variaciones");
+        CHECK (notesOf (a) == notesOf (b), "motor: misma semilla, mismas notas");
+        CHECK (notesOf (a) != notesOf (c), "motor: otra semilla, otras notas");
+        juce::Random seeds (7);
+        for (int i = 0; i < 200; ++i) { const auto x = Engine::newSeed (seeds); CHECK (x >= 1 && x <= Engine::kMaxSeed, "semilla fuera de rango " << x); }
+
+        // Misma semilla + otra emoción = otra idea de color (cambian las notas, no la tonalidad elegida).
+        auto dark = s; dark.mood = "Oscuro";
+        auto happy = s; happy.mood = "Festivo";
+        CHECK (notesOf (Engine::generate (dark, 2, 5)) != notesOf (Engine::generate (happy, 2, 5)), "misma semilla, emociones distintas: iguales");
+
+        // Traza: orígenes válidos y los casos conocidos.
+        const juce::StringArray origins { "estilo", "emocion", "parte", "usuario", "descripcion", "azar", "fabrica" };
+        auto user = s;
+        user.mood = "Agresivo";
+        user.instruments[(size_t) Instrument::Lead].enabled = true;
+        user.instruments[(size_t) Instrument::Lead].optionB = 2;      // Rítmico, a mano
+        const auto v = Engine::generate (user, 1, 99).front();
+        const auto rows = Engine::explain (user, v);
+        CHECK (rows.size() > 50, "explain: pocas filas " << (int) rows.size());
+        auto find = [&rows] (const juce::String& track, const juce::String& setting) -> const Engine::TraceRow*
+        {
+            for (auto& r : rows) if (r.track == track && r.setting == setting) return &r;
+            return nullptr;
+        };
+        for (auto& r : rows) CHECK (origins.contains (r.origin), "explain: origen raro " << r.origin);
+        auto* leadStyle = find ("Lead", "Estilo");
+        CHECK (leadStyle != nullptr && leadStyle->origin == "usuario" && leadStyle->value == U ("Rítmico"), "explain: lo elegido a mano no sale como usuario");
+        auto* kickAccent = find ("Kick", "Acentos");
+        CHECK (kickAccent != nullptr && kickAccent->origin == "estilo" && kickAccent->detail == "gabber-90s.json", "explain: acento del kick no viene del estilo");
+        auto* kickDyn = find ("Kick", U ("Dinámica"));
+        CHECK (kickDyn != nullptr && kickDyn->origin == "emocion", "explain: la dinámica de Agresivo no sale como emoción");
+        auto* fill = find ("Kick", U ("Más/Redoble antes del cambio"));
+        CHECK (fill != nullptr && fill->origin == "parte", "explain: Groove quita el redoble y no sale como parte");
+        auto* seedRow = find ("General", "Semilla");
+        CHECK (seedRow != nullptr && seedRow->value == juce::String (v.seed), "explain: semilla");
+        CHECK (Engine::explain (user, Variation()).empty(), "explain: variación sin semilla debería dar vacío");
+        auto randomMood = user; randomMood.mood = Mood::randomName();
+        const auto vr = Engine::generate (randomMood, 1, 3).front();
+        const juce::String moodRow = [&] { for (auto& r : Engine::explain (randomMood, vr)) if (r.setting == U ("Emoción")) return r.origin; return juce::String(); }();
+        CHECK (moodRow == "azar", "explain: emoción Al azar no sale como azar");
+
+        // Tabla de estilo para todos los géneros y CSV.
+        for (auto& g : Style::genres())
+        {
+            const auto t = Engine::styleTable (g.profile.name);
+            CHECK (t.size() > 20, "styleTable vacía en " << g.profile.name);
+            const auto csv = Engine::toCsv (t, { g.profile.family, g.profile.name, {}, "Groove", 0, 0 });
+            CHECK (csv.startsWith (juce::String::fromUTF8 ("\xef\xbb\xbf") + "familia,genero"), "CSV sin cabecera");
+            CHECK (juce::StringArray::fromLines (csv.trim()).size() == (int) t.size() + 1, "CSV: filas");
+        }
+
+        // Clips a 96 ticks por negra: una nota en el paso 24 (un tiempo) cae en el tick 96.
+        Variation one;
+        one.bars = 1;
+        one.seed = 5;
+        one.tracks.push_back ({ Instrument::Bass, { { 24, 12, 45, 100 } }, false });
+        const auto clips = Engine::toClips (one);
+        CHECK (clips.size() == 1 && clips[0].notes.size() == 1 && clips[0].notes[0].tick == 96 && clips[0].notes[0].length == 48, "toClips: ticks");
+        CHECK (clips.size() == 1 && clips[0].hash != 0 && clips[0].hash == Engine::toClips (one).front().hash, "toClips: huella estable");
     }
 
     // 1. Progresiones.

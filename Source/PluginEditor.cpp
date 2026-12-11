@@ -2715,6 +2715,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     undoButton.setTooltip (U ("Deshace el último paso: generar, editar notas, cambiar pistas... (Ctrl+Z)."));
     undoButton.onClick = [this] { proc.undo(); };
     addAndMakeVisible (undoButton);
+    seedButton.onClick = [this] { showSeedMenu(); };
+    addAndMakeVisible (seedButton);
     soloButton.setClickingTogglesState (true);
     soloButton.setTooltip ("Escuchar solo la pista elegida.");
     soloButton.onClick = [this]
@@ -2796,6 +2798,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
     setHelpOnly (saveAllButton, U ("Guarda la variación elegida: pistas separadas, un .mid multipista o las dos cosas. El multipista lleva una pista por instrumento y por pieza, y FL la abre en un canal por pista."));
     setHelpOnly (undoButton, U ("Deshace el último paso: una generación, una nota que pusiste, moviste o borraste, o un cambio de pistas (Ctrl+Z)."));
+    setHelpOnly (seedButton, U ("Semilla del último Generar: con la misma semilla y los mismos ajustes salen las mismas variaciones. "
+                                "Fíjala y cambia la emoción para la misma idea con otro color. Aquí también: ¿Por qué suena así?"));
     setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
     setHelpOnly (muteButton, U ("Mute de la pista elegida: deja de sonar al escuchar, sin tocar sus notas. Varias a la vez con la M de cada pista en la lista."));
     setHelpOnly (monoButton, U ("Mono (una voz): cada nota corta la anterior, como Mono en FL. Apagado: las notas largas se solapan con las siguientes. Cambia lo que suena y los .mid."));
@@ -3229,6 +3233,15 @@ void RhythmAIEditor::refreshLiveButtons()
     densityL.setText (eyes.size() > 1 || fp >= 0 ? U ("Densidad ") + trackName : juce::String ("Densidad"), juce::dontSendNotification);
     undoButton.setEnabled (proc.canUndo());
     undoButton.setTooltip (proc.canUndo() ? U ("Deshacer: ") + proc.undoName() + " (Ctrl+Z)" : U ("No hay nada que deshacer."));
+    {
+        const auto* sel = proc.getSelected();
+        const bool fromEngine = sel != nullptr && sel->seed != 0 && proc.getLastSeed() > 0;
+        juce::String t = fromEngine ? U ("Semilla ") + juce::String (proc.getLastSeed()) : U ("Semilla —");
+        if (proc.getFixedSeed() > 0) t = U ("Semilla ") + juce::String (proc.getFixedSeed()) + U (" · fija");
+        seedButton.setButtonText (t);
+        seedButton.setTooltip (fromEngine ? U ("Copiar, fijar o repetir la semilla. ¿Por qué suena así?")
+                                          : U ("Esta variación no viene del motor de reglas (IA, Claude, Tu melodía o Desde audio)."));
+    }
     const bool has = proc.getSelected() != nullptr;
     const int d = (fp >= 0 ? proc.getLivePieceDensity (fp) : proc.getLiveDensity (ft)) + 2;
     for (int i = 0; i < densityButtons.size(); ++i)
@@ -3312,6 +3325,120 @@ void RhythmAIEditor::showSettings()
     o.componentToCentreAround = this;
     o.useNativeTitleBar = false;
     o.resizable = false;
+    o.escapeKeyTriggersCloseButton = true;
+    o.launchAsync();
+}
+
+// ----------------------------------------------------------------------------- Semilla y traza
+
+namespace
+{
+    // "¿Por qué suena así?": cada valor de la variación elegida y quién lo decidió.
+    class ExplainPanel : public juce::Component
+    {
+    public:
+        ExplainPanel (const std::vector<Engine::TraceRow>& rows, juce::String csvText)
+            : csv (std::move (csvText))
+        {
+            static const std::map<juce::String, juce::String> names {
+                { "estilo", U ("estilo") }, { "emocion", U ("emoción") }, { "parte", "parte" }, { "usuario", U ("tú") },
+                { "descripcion", U ("descripción") }, { "azar", "azar" }, { "fabrica", U ("de fábrica") } };
+            juce::String text, last;
+            int hidden = 0;
+            for (auto& r : rows)
+            {
+                if ((r.origin == "estilo" && r.detail == U ("valor neutro")) || r.origin == "fabrica") { ++hidden; continue; }
+                if (r.track != last) { text << (last.isEmpty() ? "" : "\n") << r.track.toUpperCase() << "\n"; last = r.track; }
+                const auto it = names.find (r.origin);
+                text << "  " << r.setting << ": " << r.value << "   (" << (it != names.end() ? it->second : r.origin);
+                if (r.detail.isNotEmpty()) text << ", " << r.detail;
+                text << ")\n";
+            }
+            text << "\n" << juce::String (hidden) << U (" valores neutros o de fábrica no se muestran; el CSV los lleva todos.");
+            editor.setMultiLine (true);
+            editor.setReadOnly (true);
+            editor.setScrollbarsShown (true);
+            editor.setFont (juce::FontOptions (14.0f));
+            editor.setColour (juce::TextEditor::backgroundColourId, Palette::panel);
+            editor.setColour (juce::TextEditor::textColourId, Palette::text);
+            editor.setText (text, false);
+            addAndMakeVisible (editor);
+            copy.setButtonText ("Copiar como CSV");
+            copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (csv); copy.setButtonText ("Copiado"); };
+            addAndMakeVisible (copy);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (10);
+            copy.setBounds (r.removeFromBottom (30).removeFromRight (160));
+            r.removeFromBottom (8);
+            editor.setBounds (r);
+        }
+    private:
+        juce::String csv;
+        juce::TextEditor editor;
+        juce::TextButton copy;
+    };
+}
+
+void RhythmAIEditor::showSeedMenu()
+{
+    const auto seed = proc.getLastSeed();
+    const auto* sel = proc.getSelected();
+    const bool fromEngine = sel != nullptr && sel->seed != 0 && seed > 0;
+    juce::PopupMenu m;
+    m.addItem (1, U ("Copiar la semilla ") + juce::String (seed), fromEngine);
+    if (proc.getFixedSeed() > 0)
+        m.addItem (2, U ("Soltar la semilla ") + juce::String (proc.getFixedSeed()) + U (" (una nueva en cada Generar)"));
+    else
+        m.addItem (3, U ("Fijar la semilla ") + juce::String (seed) + U (" (Generar repite la idea)"), fromEngine);
+    m.addItem (4, U ("Generar con la semilla..."));
+    m.addSeparator();
+    m.addItem (5, U ("¿Por qué suena así?"), fromEngine);
+    auto safe = juce::Component::SafePointer<RhythmAIEditor> (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&seedButton), [safe, seed] (int r)
+    {
+        if (safe == nullptr) return;
+        auto& p = safe->proc;
+        if (r == 1) { juce::SystemClipboard::copyTextToClipboard (juce::String (seed)); p.statusText = U ("Semilla ") + juce::String (seed) + U (" copiada."); }
+        if (r == 2) { p.setFixedSeed (0); p.statusText = U ("Semilla suelta: cada Generar sortea una nueva."); }
+        if (r == 3) { p.setFixedSeed (seed); p.statusText = U ("Semilla ") + juce::String (seed) + U (" fija: cambia la emoción o la parte y Generar repite la idea con otro color."); }
+        if (r == 5) { safe->showExplain(); return; }
+        if (r == 4)
+        {
+            auto* w = new juce::AlertWindow (U ("Generar con una semilla"), U ("Número de 1 a 999999 (por ejemplo, uno que copiaste antes)."),
+                                             juce::MessageBoxIconType::NoIcon, safe.getComponent());
+            w->addTextEditor ("semilla", juce::String (seed > 0 ? seed : 1));
+            w->addButton ("Generar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int res)
+            {
+                if (res != 1 || safe == nullptr) return;
+                const auto value = w->getTextEditorContents ("semilla").trim().getLargeIntValue();
+                if (value < 1 || value > Engine::kMaxSeed) { safe->proc.statusText = U ("La semilla va de 1 a 999999."); safe->refresh(); return; }
+                safe->readGlobals();
+                safe->proc.generateWithSeed (value);
+                safe->refresh();
+            }), true);
+            return;
+        }
+        safe->refresh();
+    });
+}
+
+void RhythmAIEditor::showExplain()
+{
+    const auto rows = proc.explainSelected();
+    if (rows.empty()) return;
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new ExplainPanel (rows, proc.explainSelectedCsv()));
+    o.content->setSize (640, 560);
+    auto* v = proc.getSelected();
+    o.dialogTitle = U ("¿Por qué suena así? · ") + (v != nullptr ? v->name : juce::String());
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
     o.escapeKeyTriggersCloseButton = true;
     o.launchAsync();
 }
@@ -3447,7 +3574,9 @@ juce::String SettingsPanel::changelog()
               "• Al generar o elegir otra variación, FL marca el proyecto con cambios sin guardar y pregunta al cerrar (antes se podía perder lo generado).\n"
               "• Generar mantiene la variación elegida en la misma posición (antes volvía a la 1).\n"
               "• Deshacer (Ctrl+Z) ahora deshace también una generación, un cambio de pistas o lo que llegue de Tu melodía, Desde audio o Claude, no solo las notas editadas. El botón dice qué va a deshacer.\n"
-              "• Los 22 géneros y las 20 emociones están ahora en archivos de estilo dentro del plugin, con los mismos valores: suenan igual que en la 1.\n\n"
+              "• Los 22 géneros y las 20 emociones están ahora en archivos de estilo dentro del plugin, con los mismos valores: suenan igual que en la 1.\n"
+              "• Semilla visible junto a Deshacer: cópiala, fíjala (cambia la emoción y Generar repite la idea con otro color) o genera con una que guardaste. Con la misma semilla y los mismos ajustes salen las mismas variaciones.\n"
+              "• ¿Por qué suena así? (en el menú de la semilla): cada valor de la variación con quién lo decidió (estilo, emoción, parte, tú, descripción o azar) y botón para copiarlo como CSV.\n\n"
               "v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"
@@ -3951,6 +4080,8 @@ void RhythmAIEditor::resized()
     soloButton.setBounds (tools.removeFromRight (56).reduced (0, 2));
     tools.removeFromRight (6);
     undoButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
+    tools.removeFromRight (6);
+    seedButton.setBounds (tools.removeFromRight (150).reduced (0, 2));
     tools.removeFromRight (12);
     densityArea = {};
     swingL.setBounds (tools.removeFromLeft (48));

@@ -54,9 +54,11 @@ void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locke
     undoStack.clear();
     const int count = juce::jlimit (1, 8, settings.variations);
     const auto moods = Mood::plan (settings, count, rng);   // "Al azar": una emoción distinta en cada variación
+    const int previous = selected;
     for (int i = 0; i < count; ++i)
         variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr, moods[i]));
-    selected = variations.empty() ? -1 : 0;
+    // Se queda en la misma posición que tenía elegida (antes volvía siempre a la 1).
+    selected = variations.empty() ? -1 : juce::jlimit (0, (int) variations.size() - 1, juce::jmax (0, previous));
     statusText = status;
     publishSelected();
     sendChangeMessage();
@@ -1174,6 +1176,28 @@ void RhythmAIProcessor::timerCallback()
     if (recordArmed.load() && recHostStopped.load()) finishRecording();
     if (pendingSince != 0 && juce::Time::getMillisecondCounter() - pendingSince >= 150) regenerateTracksNow();
     if (enabledMask() != publishedMask) publishSelected();   // se encendió o apagó una pista: suena al momento como está
+    if (++dirtyTicks >= 5) { dirtyTicks = 0; checkUnsavedChanges(); }
+}
+
+juce::int64 RhythmAIProcessor::stateHash()
+{
+    juce::MemoryBlock mb;
+    getStateInformation (mb);
+    return juce::DefaultHashFunctions::generateHash (juce::String::fromUTF8 ((const char*) mb.getData(), (int) mb.getSize()), std::numeric_limits<int>::max())
+           ^ (juce::int64) mb.getSize() << 32;
+}
+
+void RhythmAIProcessor::checkUnsavedChanges()
+{
+    // Cada medio segundo: si el estado que guardaría FL cambió (generar, elegir variación, editar...),
+    // se le avisa para que el proyecto quede "con cambios sin guardar" y pregunte al cerrar (VST3 setDirty).
+    const auto h = stateHash();
+    if (knownStateHash == 0) { knownStateHash = h; return; }
+    if (h != knownStateHash)
+    {
+        knownStateHash = h;
+        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    }
 }
 
 void RhythmAIProcessor::trackSettingsChanged (Instrument type, int piece, bool switchOnly)
@@ -1937,6 +1961,7 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto* arr = root["variaciones"].getArray())
         for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
     selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
+    knownStateHash = 0;   // lo recién cargado no cuenta como cambio
     statusText = missing.isEmpty() ? U ("Sesión restaurada.")
                                    : U ("Sesión restaurada. No encuentro estos archivos o plugins: ") + missing.joinIntoString (", ");
     publishSelected();

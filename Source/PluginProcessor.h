@@ -229,6 +229,11 @@ public:
 
 private:
     void timerCallback() override;
+    // Aviso a FL de cambios sin guardar (#20).
+    juce::int64 stateHash();
+    void checkUnsavedChanges();
+    juce::int64 knownStateHash = 0;
+    int dirtyTicks = 0;
     juce::var soundsToVar() const;                  // fuentes, samples y VST3 (con su preset)
     void soundsFromVar (const juce::var&, juce::StringArray& missing);
     juce::var handleMcpTool (const juce::var& cmd, juce::StringArray& done, juce::StringArray& errors, bool& ok);   // herramientas v1.0.23

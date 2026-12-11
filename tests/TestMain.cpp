@@ -1,6 +1,7 @@
 // Pruebas de consola: generan variaciones con todos los instrumentos y estilos,
 // comprueban que las notas son válidas y prueban el parser de respuestas de Ollama.
 #include <juce_core/juce_core.h>
+#include "Golden.h"
 #include <set>
 #include <map>
 #include <juce_events/juce_events.h>
@@ -154,6 +155,9 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
+    if (argc > 2 && juce::String (argv[1]) == "--golden")
+        return goldenCli (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])),
+                          argc > 3 && juce::String (argv[3]) == "actualizar");
     if (argc > 3 && juce::String (argv[1]) == "--alinear")
     {
         std::vector<float> a, b; double ra = 0, rb = 0; juce::String e;

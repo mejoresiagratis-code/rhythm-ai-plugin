@@ -65,7 +65,7 @@ jobs:
         env:
           SCCACHE_GHA_ENABLED: "true"
         run: |
-          cmake --build build --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests
+          cmake --build build --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests RhythmAIHostQA
           sccache --show-stats
 
       # Las pruebas del generador (todas las opciones, géneros, presets, MCP...). Si falla alguna,
@@ -75,6 +75,12 @@ jobs:
         run: |
           & "build\RhythmAITests_artefacts\Release\RhythmAITests.exe" "$env:RUNNER_TEMP\rhythmai-test"
           if ($LASTEXITCODE -ne 0) { Write-Error "Fallan las pruebas: no se publica esta versión"; exit $LASTEXITCODE }
+          # Golden files (A3): mismas notas que en tests/golden para cada género y emoción.
+          & "build\RhythmAITests_artefacts\Release\RhythmAITests.exe" --golden tests/golden
+          if ($LASTEXITCODE -ne 0) { Write-Error "Cambian los golden files (ver arriba)"; exit $LASTEXITCODE }
+          # Host simulado (A5): MIDI sin notas colgadas y estado guardar -> cargar -> guardar idéntico.
+          & "build\RhythmAIHostQA.exe"
+          if ($LASTEXITCODE -ne 0) { Write-Error "Falla el host simulado"; exit $LASTEXITCODE }
 
       # pluginval (Tracktion) abre el VST3 como lo haría un DAW: carga en frío, estado guardado y
       # recargado, parámetros, buses... Si falla, no se crea el instalador (así salió el fallo F1).

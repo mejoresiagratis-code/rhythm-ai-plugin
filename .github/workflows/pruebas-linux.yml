@@ -1,0 +1,62 @@
+# Pruebas en Linux (bloques A1, A3, A5 y A12 de docs/2.0/calidad.md).
+# - En cada push con código: pruebas, golden files y host simulado.
+# - Cada noche (y a mano): lo mismo compilado con AddressSanitizer y UndefinedBehaviorSanitizer.
+name: Pruebas en Linux
+
+on:
+  push:
+    paths:
+      - 'Source/**'
+      - 'tests/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/pruebas-linux.yml'
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      # Sanitizadores solo en la compilación nocturna o lanzada a mano.
+      SAN: ${{ github.event_name != 'push' && 'ON' || 'OFF' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libfreetype-dev libfontconfig1-dev libcurl4-openssl-dev libasound2-dev ccache
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ env.SAN }}-${{ github.sha }}
+          restore-keys: ccache-linux-${{ env.SAN }}-
+
+      - name: Configurar
+        run: |
+          FLAGS=""
+          if [ "$SAN" = "ON" ]; then FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"; fi
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DRHYTHMAI_BUILD_TESTS=ON -DRHYTHMAI_LTO=OFF \
+            "-DCMAKE_CXX_FLAGS=$FLAGS" "-DCMAKE_C_FLAGS=$FLAGS" \
+            "-DCMAKE_EXE_LINKER_FLAGS=$FLAGS" "-DCMAKE_SHARED_LINKER_FLAGS=$FLAGS" "-DCMAKE_MODULE_LINKER_FLAGS=$FLAGS"
+
+      - name: Compilar
+        run: cmake --build build --target RhythmAITests RhythmAIHostQA
+
+      - name: Pruebas, golden files y host simulado
+        env:
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          ./build/RhythmAITests_artefacts/RelWithDebInfo/RhythmAITests "$RUNNER_TEMP/rhythmai-test"
+          ./build/RhythmAITests_artefacts/RelWithDebInfo/RhythmAITests --golden tests/golden
+          ./build/RhythmAIHostQA

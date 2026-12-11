@@ -1,4 +1,4 @@
-// QA: carga el procesador del plugin sin interfaz, genera, pone el bajo en "Canal de FL" y comprueba la salida MIDI.
+// Host simulado (bloque A5 de docs/2.0/calidad.md). QA: carga el procesador del plugin sin interfaz, genera, pone el bajo en "Canal de FL" y comprueba la salida MIDI.
 #include "../Source/PluginProcessor.h"
 #include <iostream>
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
@@ -49,6 +49,7 @@ int main()
     q->setStateInformation (state.getData(), (int) state.getSize());
     juce::MemoryBlock state2; q->getStateInformation (state2);
     std::cout << "estado: " << state.getSize() << " bytes, recargado " << state2.getSize() << " bytes, igual " << (state == state2 ? "si" : "no") << std::endl;
+    if (state != state2) { ++fails; std::cout << "FALLO: guardar -> cargar -> guardar no da el mismo estado\n"; }
     p->releaseResources();
     std::cout << (fails == 0 ? "HOST QA OK" : "HOST QA CON FALLOS") << std::endl;
     return fails;

@@ -98,6 +98,8 @@ public:
     void setNoteVelocity (Instrument, int step, int pitch, int velocity);
     bool undo();                                    // deshace la última edición manual de la variación elegida
     bool canUndo() const { return ! undoStack.empty(); }
+    juce::String undoName() const;   // "Generar", "Editar notas"... (vacío si no hay nada que deshacer)
+    void pushUndo (const juce::String& name);
 
     // Para arrastrar al DAW (percusión: un elemento → su .mid en C5; varios → un .mid, una nota por elemento).
     // piece >= 0: solo esa pieza de percusión (kick, snare...), en su nota de salida (C5 por defecto).
@@ -280,7 +282,14 @@ private:
     std::vector<Variation> variations;     // tal como se generaron (+ ajustes en vivo guardados)
     int selected = -1;
     Variation selectedView;
-    std::vector<Variation> undoStack;      // ediciones manuales de la variación elegida                // la elegida con los ajustes aplicados
+    // Deshacer por transacciones con nombre (#20): cada paso guarda las variaciones y la elegida.
+    struct UndoStep
+    {
+        juce::String name;
+        std::vector<Variation> variations;
+        int selected = -1;
+    };
+    std::vector<UndoStep> undoStack;
 
     struct Playback
     {

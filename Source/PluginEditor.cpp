@@ -2712,7 +2712,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         playButton.setButtonText (playButton.getToggleState() ? "Parar" : "Escuchar");
     };
     undoButton.setButtonText ("Deshacer");
-    undoButton.setTooltip (U ("Deshace la última edición a mano (Ctrl+Z)."));
+    undoButton.setTooltip (U ("Deshace el último paso: generar, editar notas, cambiar pistas... (Ctrl+Z)."));
     undoButton.onClick = [this] { proc.undo(); };
     addAndMakeVisible (undoButton);
     soloButton.setClickingTogglesState (true);
@@ -2795,7 +2795,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
     setHelpOnly (saveAllButton, U ("Guarda la variación elegida: pistas separadas, un .mid multipista o las dos cosas. El multipista lleva una pista por instrumento y por pieza, y FL la abre en un canal por pista."));
-    setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
+    setHelpOnly (undoButton, U ("Deshace el último paso: una generación, una nota que pusiste, moviste o borraste, o un cambio de pistas (Ctrl+Z)."));
     setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
     setHelpOnly (muteButton, U ("Mute de la pista elegida: deja de sonar al escuchar, sin tocar sus notas. Varias a la vez con la M de cada pista en la lista."));
     setHelpOnly (monoButton, U ("Mono (una voz): cada nota corta la anterior, como Mono en FL. Apagado: las notas largas se solapan con las siguientes. Cambia lo que suena y los .mid."));
@@ -3228,6 +3228,7 @@ void RhythmAIEditor::refreshLiveButtons()
     const juce::String trackName = ft == Instrument::Drums ? (fp >= 0 ? DrumMap::all()[(size_t) fp].label : U ("kit")) : infoFor (ft).label;
     densityL.setText (eyes.size() > 1 || fp >= 0 ? U ("Densidad ") + trackName : juce::String ("Densidad"), juce::dontSendNotification);
     undoButton.setEnabled (proc.canUndo());
+    undoButton.setTooltip (proc.canUndo() ? U ("Deshacer: ") + proc.undoName() + " (Ctrl+Z)" : U ("No hay nada que deshacer."));
     const bool has = proc.getSelected() != nullptr;
     const int d = (fp >= 0 ? proc.getLivePieceDensity (fp) : proc.getLiveDensity (ft)) + 2;
     for (int i = 0; i < densityButtons.size(); ++i)
@@ -3286,6 +3287,7 @@ void RhythmAIEditor::timerCallback()
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());
+    undoButton.setTooltip (proc.canUndo() ? U ("Deshacer: ") + proc.undoName() + " (Ctrl+Z)" : U ("No hay nada que deshacer."));
     updateHelpBar();
     if (playButton.getToggleState() != proc.internalPlay.load())
     {
@@ -3443,7 +3445,8 @@ juce::String SettingsPanel::changelog()
     return U ("v2.0.? · dic 2026 · Rhythm AI 2\n"
               "• Rhythm AI 2 es un plugin aparte: convive con Rhythm AI 1, que sigue abriendo tus proyectos viejos. Tiene su propia carpeta de datos (RhythmAI2) y su propio servidor para Claude (rhythm-ai-2).\n"
               "• Al generar o elegir otra variación, FL marca el proyecto con cambios sin guardar y pregunta al cerrar (antes se podía perder lo generado).\n"
-              "• Generar mantiene la variación elegida en la misma posición (antes volvía a la 1).\n\n"
+              "• Generar mantiene la variación elegida en la misma posición (antes volvía a la 1).\n"
+              "• Deshacer (Ctrl+Z) ahora deshace también una generación, un cambio de pistas o lo que llegue de Tu melodía, Desde audio o Claude, no solo las notas editadas. El botón dice qué va a deshacer.\n\n"
               "v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"

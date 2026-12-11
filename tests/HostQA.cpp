@@ -43,6 +43,24 @@ int main()
         if (expectNotes && on == 0) { ++fails; std::cout << "FALLO: no sale MIDI para " << pista << std::endl; }
         if (on - off > 0 && finalOffs == 0) { ++fails; std::cout << "FALLO: notas colgadas\n"; }
     }
+    // Deshacer por transacciones (#20): Generar otra vez y Deshacer deja las variaciones de antes.
+    {
+        auto toText = [] (const std::vector<Variation>& vs)
+        {
+            juce::String t;
+            for (auto& v : vs) t << juce::JSON::toString (v.toVar(), true);
+            return t;
+        };
+        const auto before = toText (p->getVariations());
+        const int selBefore = p->getSelectedIndex();
+        p->handleMcpCommand (cmd (R"({"accion":"generar"})"));
+        const bool changedAfterGenerate = toText (p->getVariations()) != before;
+        const auto r = p->handleMcpCommand (cmd (R"({"accion":"deshacer_o_nuevo","que":"deshacer"})"));
+        const bool restored = toText (p->getVariations()) == before && p->getSelectedIndex() == selBefore;
+        std::cout << "deshacer tras generar: cambia " << (changedAfterGenerate ? "si" : "no") << ", vuelve igual " << (restored ? "si" : "no")
+                  << " (" << juce::JSON::toString (r, true).substring (0, 120) << ")" << std::endl;
+        if (! changedAfterGenerate || ! restored) { ++fails; std::cout << "FALLO: Deshacer no devuelve la generación anterior\n"; }
+    }
     // Estado del plugin (guardar/cargar como hace FL al guardar el proyecto).
     juce::MemoryBlock state; p->getStateInformation (state);
     std::unique_ptr<RhythmAIProcessor> q (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));

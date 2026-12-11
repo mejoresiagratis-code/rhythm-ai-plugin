@@ -51,7 +51,6 @@ void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->se
 void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
 {
     variations.clear();
-    undoStack.clear();
     const int count = juce::jlimit (1, 8, settings.variations);
     const auto moods = Mood::plan (settings, count, rng);   // "Al azar": una emoción distinta en cada variación
     const int previous = selected;
@@ -164,6 +163,7 @@ juce::var RhythmAIProcessor::takeClaudeRequest()
 
 void RhythmAIProcessor::generate (bool useAI)
 {
+    pushUndo (U ("Generar"));
     std::optional<Variation> locked;
     if (auto* v = getSelected()) locked = *v;
 
@@ -198,7 +198,6 @@ void RhythmAIProcessor::generate (bool useAI)
     }
 
     variations.clear();
-    undoStack.clear();
     selected = -1;
     publishSelected();
 
@@ -299,7 +298,6 @@ int RhythmAIProcessor::getLiveSwing() const
 
 void RhythmAIProcessor::select (int index)
 {
-    if (index != selected) undoStack.clear();
     selected = juce::isPositiveAndBelow (index, (int) variations.size()) ? index : -1;
     publishSelected();
     sendChangeMessage();
@@ -366,8 +364,7 @@ void RhythmAIProcessor::beginEdit()
     if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
     stopForEdit();
     auto& v = variations[(size_t) selected];
-    undoStack.push_back (v);
-    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+    pushUndo (U ("Editar notas"));
 
     // Editar a mano fija la densidad en vivo: se parte de lo que se está viendo.
     bool hasDensity = false;
@@ -441,12 +438,28 @@ void RhythmAIProcessor::setNoteLength (Instrument type, int step, int pitch, int
         }
 }
 
+void RhythmAIProcessor::pushUndo (const juce::String& name)
+{
+    // Transacción con nombre: guarda las variaciones y la elegida tal como están ahora.
+    if (variations.empty()) return;
+    undoStack.push_back ({ name, variations, selected });
+    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+}
+
+juce::String RhythmAIProcessor::undoName() const
+{
+    return undoStack.empty() ? juce::String() : undoStack.back().name;
+}
+
 bool RhythmAIProcessor::undo()
 {
-    if (undoStack.empty() || ! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
+    if (undoStack.empty()) return false;
     stopForEdit();
-    variations[(size_t) selected] = std::move (undoStack.back());
+    auto step = std::move (undoStack.back());
     undoStack.pop_back();
+    variations = std::move (step.variations);
+    selected = juce::jlimit (-1, (int) variations.size() - 1, step.selected);
+    statusText = U ("Deshecho: ") + step.name + ".";
     publishSelected();
     sendChangeMessage();
     return true;
@@ -751,8 +764,8 @@ void RhythmAIProcessor::createMelodyVariations()
         return;
     }
     enableTracksIn (vs);
+    pushUndo (U ("Tu melodía"));
     variations = std::move (vs);
-    undoStack.clear();
     selected = 0;
     statusText = U ("Variaciones de ") + melody.name + U (" (") + a.key.toString() + U (", ") + Theory::toText (a.chords)
                + U ("). Escúchalas y arrastra cada pista a su canal.");
@@ -1009,8 +1022,8 @@ void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c, const A
         detected = detectAudioSettings (window, options, vs.front().bars, bpm);
     }
     enableTracksIn (vs);
+    pushUndo (U ("Desde audio"));
     variations = std::move (vs);
-    undoStack.clear();
     selected = 0;
     publishSelected();
     int counts[3] = {};
@@ -1223,8 +1236,7 @@ int RhythmAIProcessor::regenerateTracksNow()
     // sonando igual y lo que suena de la pista apagada se corta al momento. Cambiar sus ajustes sí la para.
     if (switchOnly && juce::isPositiveAndBelow (selected, (int) variations.size()))
     {
-        undoStack.push_back (variations[(size_t) selected]);
-        if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+        pushUndo (U ("Cambiar pistas"));
     }
     else
         beginEdit();
@@ -1534,8 +1546,8 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         {
             const bool replace = (bool) cmd.getProperty ("reemplazar", true);
             enableTracksIn (parsed);
+            pushUndo (U ("Variaciones de Claude"));
             if (replace) variations.clear();
-    undoStack.clear();
             const int first = (int) variations.size();
             for (auto& v : parsed) variations.push_back (std::move (v));
             selected = first;

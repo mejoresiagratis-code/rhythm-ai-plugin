@@ -271,7 +271,7 @@ bool RhythmAIProcessor::applyNoteEdits (Instrument type, int piece, const juce::
         ++applied;
     }
     std::sort (t->notes.begin(), t->notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
-    if (applied == 0) { undoStack.pop_back(); return false; }
+    if (applied == 0) { if (! undoStack.empty()) undoStack.pop_back(); return false; }
     publishSelected();
     sendChangeMessage();
     done.add (juce::String (applied) + U (" cambios en ") + (piece >= 0 ? DrumMap::all()[(size_t) piece].label : infoFor (type).label)
@@ -514,7 +514,8 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         const auto what = cmd["que"].toString();
         if (what == "deshacer")
         {
-            if (undo()) done.add (U ("Deshecha la última edición."));
+            const auto name = undoName();
+            if (undo()) done.add (U ("Deshecho: ") + name + ".");
             else { ok = false; errors.add (U ("no hay nada que deshacer")); }
         }
         else if (what == "nuevo")

@@ -1,0 +1,23 @@
+name: Función o mejora
+description: Algo nuevo o una mejora para el plan
+labels: ["tipo: función"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué quieres conseguir
+    validations:
+      required: true
+  - type: textarea
+    id: aceptacion
+    attributes:
+      label: Criterio de aceptación
+      description: Qué tiene que pasar para darlo por hecho
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options: [Motor, FL Link, MCP, Interfaz, Calidad, Instalador]

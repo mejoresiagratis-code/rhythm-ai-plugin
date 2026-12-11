@@ -1,0 +1,27 @@
+name: Prueba en FL
+description: Una prueba manual en el PC de Pablo (P-xx o M-xx)
+title: "Prueba en FL: "
+labels: ["tipo: prueba en FL", "necesita: Pablo"]
+body:
+  - type: input
+    id: id
+    attributes:
+      label: Id de la prueba
+      placeholder: P-03 o M8
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Qué hacer
+      description: Siempre en una copia del proyecto, nunca en el bueno
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué debe pasar
+    validations:
+      required: true
+  - type: textarea
+    id: resultado
+    attributes:
+      label: Resultado (versión de FL, capturas)

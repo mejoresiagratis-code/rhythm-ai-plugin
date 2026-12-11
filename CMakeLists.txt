@@ -19,6 +19,16 @@ else()
     FetchContent_MakeAvailable(juce)
 endif()
 
+# Con Ninja (la CI usa Ninja + sccache), /MP sobra (Ninja ya compila en paralelo) y sccache
+# no puede guardar en caché lo que se compila con /MP: se quita de los ajustes de JUCE.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    get_target_property(_juceOpts juce_recommended_config_flags INTERFACE_COMPILE_OPTIONS)
+    if(_juceOpts)
+        string(REPLACE "/MP" "" _juceOpts "${_juceOpts}")
+        set_target_properties(juce_recommended_config_flags PROPERTIES INTERFACE_COMPILE_OPTIONS "${_juceOpts}")
+    endif()
+endif()
+
 # ONNX Runtime (Microsoft, licencia MIT) para Basic Pitch: solo se usan sus cabeceras al compilar;
 # la biblioteca se copia junto al plugin y se carga al convertir audio a MIDI.
 set(ORT_VERSION 1.22.0)
@@ -114,7 +124,14 @@ target_include_directories(RhythmAI PRIVATE ${ORT_INCLUDE})
 
 target_link_libraries(RhythmAI
     PRIVATE RhythmAIData ${CMAKE_DL_LIBS} juce::juce_audio_utils juce::juce_audio_processors
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+# Optimización al enlazar (LTO): binario algo más pequeño y rápido, pero en Windows tarda
+# unos 7 minutos (VST3 + Standalone). La CI la activa solo en main (versiones publicadas).
+option(RHYTHMAI_LTO "Optimizar al enlazar (LTO)" ON)
+if(RHYTHMAI_LTO)
+    target_link_libraries(RhythmAI PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
 # ONNX Runtime junto al binario del VST3 (dentro de la carpeta .vst3) y del Standalone.
 foreach(format VST3 Standalone)

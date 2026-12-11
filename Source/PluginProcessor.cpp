@@ -1897,7 +1897,10 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("seleccion", selected);
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
-    if (auto* snd = soundsToVar().getDynamicObject())
+    // Guardar el var en una variable: si es un temporal, se destruye antes del cuerpo del if
+    // y snd apuntaría a memoria liberada (fallo F1, lo detecta pluginval).
+    const auto soundsVar = soundsToVar();
+    if (auto* snd = soundsVar.getDynamicObject())
         for (auto& prop : snd->getProperties()) root->setProperty (prop.name, prop.value);
     if (! melody.empty()) root->setProperty ("melodia", melody.toVar());
     root->setProperty ("nombre_instancia", mcp.getCustomName());

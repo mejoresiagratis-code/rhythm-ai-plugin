@@ -4,7 +4,25 @@ name: Compilar para Windows
 
 on:
   push:
+    # Cambios solo de documentación o planificación no compilan (ahorra ~10 min por push).
+    # Si hace falta, se puede lanzar a mano desde Actions (workflow_dispatch).
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tools/planificacion/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      # El plugin de prueba de la fase 0 y el bridge v2 tienen su propia compilación (fase0.yml).
+      - 'fase0/**'
+      - 'bridge/**'
+      - '.github/workflows/fase0.yml'
   workflow_dispatch:
+
+# Si llega otro push a la misma rama mientras compila, se cancela la compilación vieja
+# (su resultado ya no sirve). En main nunca se cancela: cada run es una versión publicada.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: write
@@ -17,21 +35,57 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configurar
-        run: cmake -B build -A x64 -DRHYTHMAI_VERSION=${{ env.VERSION }} -DRHYTHMAI_BUILD_TESTS=ON
+      # Compilador de Visual Studio en la línea de comandos (lo necesita Ninja).
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
+      # sccache guarda en la caché de GitHub lo ya compilado (sobre todo JUCE, que no cambia):
+      # la siguiente compilación solo recompila los archivos que han cambiado.
+      - uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Configurar
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        # Entre comillas: PowerShell parte -DX=1.0.53 en "-DX=1" y ".0.53", y el plugin salía como versión "1".
+        # LTO (optimizar al enlazar) solo en main: en las ramas de prueba no aporta nada que se note.
+        run: >-
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          "-DRHYTHMAI_VERSION=${{ env.VERSION }}" -DRHYTHMAI_BUILD_TESTS=ON
+          "-DRHYTHMAI_LTO=${{ github.ref == 'refs/heads/main' && 'ON' || 'OFF' }}"
+
+      # Plugin y pruebas en una sola pasada (Ninja compila en paralelo con todos los núcleos).
       - name: Compilar
-        run: cmake --build build --config Release --target RhythmAI_VST3 RhythmAI_Standalone
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+        run: |
+          cmake --build build --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests
+          sccache --show-stats
 
       # Las pruebas del generador (todas las opciones, géneros, presets, MCP...). Si falla alguna,
       # no se crea el instalador ni se publica nada en Releases.
       - name: Pruebas
         shell: pwsh
         run: |
-          cmake --build build --config Release --target RhythmAITests
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "build\RhythmAITests_artefacts\Release\RhythmAITests.exe" "$env:RUNNER_TEMP\rhythmai-test"
           if ($LASTEXITCODE -ne 0) { Write-Error "Fallan las pruebas: no se publica esta versión"; exit $LASTEXITCODE }
+
+      # pluginval (Tracktion) abre el VST3 como lo haría un DAW: carga en frío, estado guardado y
+      # recargado, parámetros, buses... Si falla, no se crea el instalador (así salió el fallo F1).
+      - name: Validar el VST3 con pluginval
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile "$env:RUNNER_TEMP\pluginval.zip"
+          Expand-Archive "$env:RUNNER_TEMP\pluginval.zip" -DestinationPath "$env:RUNNER_TEMP\pluginval" -Force
+          # pluginval.exe es una aplicación de ventana: con "&" PowerShell no espera a que acabe y
+          # $LASTEXITCODE no vale. Start-Process -Wait espera y da el código de salida real.
+          $pv = Start-Process -FilePath "$env:RUNNER_TEMP\pluginval\pluginval.exe" -NoNewWindow -Wait -PassThru -ArgumentList @(
+            "--strictness-level", "10", "--skip-gui-tests", "--validate-in-process",
+            "--output-dir", "`"$env:RUNNER_TEMP\pluginval-log`"",
+            "--validate", "`"build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3`"")
+          if ($pv.ExitCode -ne 0) { Write-Error "pluginval ha encontrado fallos: no se publica esta versión"; exit $pv.ExitCode }
 
       - name: Crear el instalador
         shell: pwsh
@@ -43,7 +97,8 @@ jobs:
       - name: Empaquetar el VST3 con su versión
         shell: pwsh
         run: |
-          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\*" -DestinationPath "installer\Output\RhythmAI-$env:VERSION-VST3.zip" -Force
+          # Solo la carpeta del plugin (sin los .exp y .lib que deja el enlazador).
+          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3" -DestinationPath "installer\Output\RhythmAI-$env:VERSION-VST3.zip" -Force
 
       - name: Publicar en Releases
         if: github.ref == 'refs/heads/main'
@@ -64,7 +119,7 @@ jobs:
           # El zip que se descarga se llama como la versión; las ramas de prueba llevan "-prueba".
           name: RhythmAI-${{ env.VERSION }}-Windows${{ github.ref != 'refs/heads/main' && '-prueba' || '' }}
           path: |
-            build/RhythmAI_artefacts/Release/VST3/
+            build/RhythmAI_artefacts/Release/VST3/Rhythm AI.vst3/
             build/RhythmAI_artefacts/Release/Standalone/
             installer/Output/*.exe
             installer/Output/*.zip

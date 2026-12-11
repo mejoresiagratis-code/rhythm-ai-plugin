@@ -157,10 +157,25 @@ PocEditor::PocEditor (PocProcessor& p) : juce::AudioProcessorEditor (p), proc (p
             proc.log ("P-06b: ahora pulsa Ctrl+Z en FL y mira si se deshacen los pasos. Apunta el resultado.");
         });
     });
-    addButton ("P-11", juce::String::fromUTF8 ("P-11  ¿FL ocupado? (abre antes un diálogo de FL)"), [this]
+    addButton ("P-11", juce::String::fromUTF8 ("P-11  ¿FL ocupado? (8 s para abrir un diálogo de FL)"), [this]
     {
-        runSteps ("P-11", { [] (const juce::StringArray&) { return juce::String ("call general.safeToEdit"); },
-                            [] (const juce::StringArray&) { return juce::String ("ping"); } });
+        // Con un diálogo modal de FL abierto no se puede pulsar el plugin: se pulsa antes y
+        // la orden sale a los 8 s, con el diálogo ya abierto.
+        proc.log (juce::String::fromUTF8 ("P-11: tienes 8 s para abrir un diálogo de FL (File > Save as...). No lo cierres hasta que el registro diga P-11 terminado."));
+        juce::Component::SafePointer<PocEditor> safe (this);
+        juce::Timer::callAfterDelay (8000, [safe]
+        {
+            if (safe == nullptr)
+                return;
+            safe->proc.log (juce::String::fromUTF8 ("P-11: mando las órdenes ahora (¿hay un diálogo abierto?)."));
+            safe->runSteps ("P-11", { [] (const juce::StringArray&) { return juce::String ("call general.safeToEdit"); },
+                                      [] (const juce::StringArray&) { return juce::String ("ping"); } },
+                            [safe] (const juce::StringArray&)
+                            {
+                                if (safe != nullptr)
+                                    safe->proc.log ("P-11 terminado: ya puedes cerrar el diálogo (Cancelar).");
+                            });
+        });
     });
     addButton ("P-12", "P-12  20 pings seguidos (tiempos)", [this] { p12Burst(); });
     addButton ("folder", "Carpeta de scripts del piano roll...", [this]

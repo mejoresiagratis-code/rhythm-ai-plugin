@@ -12,7 +12,7 @@ Rhythm AI 2.0 se rehace desde cero e integrado en FL Studio 2026, con el bridge 
 - **Versión 1 cerrada:** la v1.0.58 (PR 49, 11 dic) es la última 1.x.x. Funciona y sigue disponible en Releases; no recibe funciones nuevas.
 - **Hechas:** fase Ya (issues #7-#9) y Fase 0 (issues #10-#19, probada en el FL 26.1.3 de Pablo con el kit RAI-Fase0-0.1.12).
 - **Ahora:** Fase 1 · Base y verdad (issues #20-#30). Se compila como **v2.0.0** y el plugin pasa a llamarse **Rhythm AI 2**.
-- Propuesta completa con todo marcado: [`docs/2.0/propuesta-completa.html`](docs/2.0/propuesta-completa.html). Skills de música aplicables: [`docs/2.0/music-skills.md`](docs/2.0/music-skills.md). Qué aporta Ollama: [`docs/2.0/ollama.md`](docs/2.0/ollama.md).
+- Propuesta completa con todo marcado: [`docs/2.0/propuesta-completa.html`](docs/2.0/propuesta-completa.html). Skills de música aplicables: [`docs/2.0/music-skills.md`](docs/2.0/music-skills.md). Qué aporta Ollama: [`docs/2.0/ollama.md`](docs/2.0/ollama.md). Plan detallado de la Fase 2: [`docs/2.0/fase-2.md`](docs/2.0/fase-2.md).
 
 ## Cómo se sigue el trabajo
 

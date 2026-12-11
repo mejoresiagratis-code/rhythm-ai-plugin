@@ -281,7 +281,7 @@ Antes de empezar: FL 2026 (26.1.7 o más nuevo), loopMIDI con "FLStudioMCP RX/TX
 | M1 | Abrir Rhythm AI en un canal | Abre en menos de 3 s, del tamaño grande. Arriba se ve "FL: conectado" en verde (o ámbar con instrucción clara) |
 | M2 | Guardar el proyecto (Ctrl+S), cerrar FL, volver a abrir | El plugin conserva género, variaciones, la elegida y los sonidos. Nada se pierde ni se cuelga (comprueba F1) |
 | M3 | Modo fácil: género "Gabber 90s" → "Sorpréndeme" → Crear | 8 resultados en menos de 2 s, todos distintos al oído |
-| M4 | Elegir una, **Enviar → Sustituir** (bajo, lead y kick) | Cada pista aparece en el piano roll o en los pasos **de su canal**, en el pattern elegido. Ctrl+Z en FL lo deshace. Existe la copia del pattern |
+| M4 | Elegir una, **Enviar → Sustituir** (bajo, lead y kick) | Cada pista aparece en el piano roll o en los pasos **de su canal**, en el pattern elegido. "Deshacer último envío" del plugin lo deshace (Ctrl+Z de FL no, según la Fase 0). Existe la copia del pattern |
 | M5 | Enviar otra variación en **Pegar detrás** | Las notas nuevas empiezan en el compás siguiente al final de las que había. Las antiguas no se mueven |
 | M6 | Enviar en **Pegar delante** | Lo de antes se corre N compases enteros y lo nuevo queda al principio |
 | M7 | **Trocear** (1/8, reordenar 1-2-1-3) y enviar | Se oye troceado y alineado con el kick. Con "un trozo por pattern" se crean patterns con nombre |

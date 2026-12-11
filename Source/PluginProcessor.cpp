@@ -1927,6 +1927,8 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto* root = new juce::DynamicObject();
+    // Formato 2 = Rhythm AI 2. Los estados de la 1 (sin "formato") se leen igual: mismas claves.
+    root->setProperty ("formato", 2);
     root->setProperty ("ajustes", settings.toVar());
     juce::Array<juce::var> arr;
     for (auto& v : variations) arr.add (v.toVar());

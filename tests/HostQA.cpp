@@ -61,6 +61,19 @@ int main()
                   << " (" << juce::JSON::toString (r, true).substring (0, 120) << ")" << std::endl;
         if (! changedAfterGenerate || ! restored) { ++fails; std::cout << "FALLO: Deshacer no devuelve la generación anterior\n"; }
     }
+    // Un estado de Rhythm AI 1 (sin "formato") se carga: mismo género y variaciones.
+    {
+        juce::MemoryBlock st; p->getStateInformation (st);
+        auto root = juce::JSON::parse (st.toString());
+        root.getDynamicObject()->removeProperty ("formato");
+        const auto v1 = juce::JSON::toString (root);
+        std::unique_ptr<RhythmAIProcessor> old (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));
+        old->setStateInformation (v1.toRawUTF8(), (int) v1.getNumBytesAsUTF8());
+        const bool same = old->getVariations().size() == p->getVariations().size()
+                          && old->settings.style == p->settings.style;
+        std::cout << "estado de la 1 (sin formato): " << (same ? "se carga igual" : "NO se carga igual") << std::endl;
+        if (! same) { ++fails; std::cout << "FALLO: no se lee un estado de Rhythm AI 1\n"; }
+    }
     // Estado del plugin (guardar/cargar como hace FL al guardar el proyecto).
     juce::MemoryBlock state; p->getStateInformation (state);
     std::unique_ptr<RhythmAIProcessor> q (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));

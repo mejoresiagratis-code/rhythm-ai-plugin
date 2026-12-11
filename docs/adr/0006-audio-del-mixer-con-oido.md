@@ -1,6 +1,6 @@
 # ADR 0006: Audio del mixer con el efecto compañero "Rhythm AI Oído"
 
-Estado: Propuesta · pendiente de P-08
+Estado: Aceptada · 11 dic 2026 (P-08: el instrumento no recibe audio en FL; el efecto sí, sidechain incluido eligiendo el índice en Processing)
 
 ## Contexto
 

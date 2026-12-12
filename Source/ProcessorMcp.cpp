@@ -258,13 +258,20 @@ bool RhythmAIProcessor::savePreset (const juce::String& name, juce::File& writte
     auto* root = new juce::DynamicObject();
     juce::var rootVar (root);
     root->setProperty ("tipo", "rhythm-ai-preset");
-    root->setProperty ("version", 1);
+    // version 2 (Rhythm AI 2): los mismos campos que la 1, así Rhythm AI 1 también los abre.
+    root->setProperty ("version", 2);
     root->setProperty ("plugin", JucePlugin_VersionString);
     root->setProperty ("nombre", name.trim());
     root->setProperty ("ajustes", settings.toVar());
     root->setProperty ("sonidos_de_pista", soundsToVar());
     presetFolder().createDirectory();
     written = presetFolder().getChildFile (safe + ".rhythmai");
+    // Un preset de Rhythm AI 1 que se va a sobrescribir se guarda antes como .v1.bak (una vez).
+    if (written.existsAsFile() && (int) juce::JSON::parse (written.loadFileAsString()).getProperty ("version", 1) < 2)
+    {
+        const auto bak = written.getSiblingFile (written.getFileName() + ".v1.bak");
+        if (! bak.existsAsFile()) written.copyFileTo (bak);
+    }
     if (! written.replaceWithText (juce::JSON::toString (rootVar, false)))
     {
         error = U ("no se pudo escribir ") + written.getFullPathName();
@@ -284,12 +291,14 @@ bool RhythmAIProcessor::loadPreset (const juce::File& file, juce::String& error)
                                     : U ("no existe ") + file.getFullPathName();
         return false;
     }
-    settings.fromVar (root["ajustes"]);
+    const int version = (int) root.getProperty ("version", 1);
+    settings.fromVar (root["ajustes"]);   // la 1 y la 2 guardan los mismos campos: se leen igual
     juce::StringArray missing;
     soundsFromVar (root["sonidos_de_pista"], missing);
     ++settingsVersion;
     publishSelected();
     statusText = U ("Preset cargado: ") + file.getFileNameWithoutExtension()
+               + (version < 2 ? U (" (de Rhythm AI 1)") : version > 2 ? U (" (de una versión más nueva: puede faltar algo)") : juce::String())
                + (missing.isEmpty() ? juce::String() : U (". No encuentro: ") + missing.joinIntoString (", "));
     sendChangeMessage();
     return true;

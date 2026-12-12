@@ -332,6 +332,35 @@ int main()
         std::cout << "estado de la 1 (sin formato): " << (same ? "se carga igual" : "NO se carga igual") << std::endl;
         if (! same) { ++fails; std::cout << "FALLO: no se lee un estado de Rhythm AI 1\n"; }
     }
+    // #20: un preset de Rhythm AI 1 (version 1) se carga sin perder nada, y al sobrescribirlo queda un .v1.bak.
+    {
+        const auto file = RhythmAIProcessor::presetFolder().getChildFile ("qa-preset-v1.rhythmai");
+        const auto bak = file.getSiblingFile (file.getFileName() + ".v1.bak");
+        bak.deleteFile();
+        p->settings.style = "Gabber 90s"; p->settings.bpm = 182; p->settings.mood = "Oscura";
+        p->settings.instruments[(size_t) Instrument::Lead].octave = 1;
+        auto* root = new juce::DynamicObject();
+        root->setProperty ("tipo", "rhythm-ai-preset");
+        root->setProperty ("version", 1);
+        root->setProperty ("plugin", "1.0.58");
+        root->setProperty ("nombre", "qa-preset-v1");
+        root->setProperty ("ajustes", p->settings.toVar());
+        root->setProperty ("sonidos_de_pista", juce::var (new juce::DynamicObject()));
+        RhythmAIProcessor::presetFolder().createDirectory();
+        file.replaceWithText (juce::JSON::toString (juce::var (root), false));
+        const auto expected = juce::JSON::toString (p->settings.toVar());
+        std::unique_ptr<RhythmAIProcessor> fresh (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));
+        juce::String error;
+        const bool loaded = fresh->loadPreset (file, error);
+        const bool same = loaded && juce::JSON::toString (fresh->settings.toVar()) == expected;
+        juce::File written;
+        fresh->savePreset ("qa-preset-v1", written, error);
+        const bool backed = bak.existsAsFile() && (int) juce::JSON::parse (bak.loadFileAsString())["version"] == 1
+                            && (int) juce::JSON::parse (written.loadFileAsString())["version"] == 2;
+        std::cout << "preset de la 1: " << (same ? "se carga igual" : "NO se carga igual") << ", .v1.bak " << (backed ? "si" : "no") << std::endl;
+        if (! same || ! backed) { ++fails; std::cout << "FALLO: preset de Rhythm AI 1\n"; }
+        file.deleteFile(); bak.deleteFile();
+    }
     fails += flLinkChecks (*p);
     fails += mcpChecks (*p);
     // Estado del plugin (guardar/cargar como hace FL al guardar el proyecto).

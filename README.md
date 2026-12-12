@@ -1,11 +1,11 @@
 # Rhythm AI · plugin VST3 para FL Studio
 
-## Estado (11 dic 2026)
+## Estado (12 dic 2026)
 
 | Línea | Estado | Dónde |
 | --- | --- | --- |
 | **Rhythm AI 1** (v1.0.x) | **Cerrada y funcionando.** La última versión es la [v1.0.58](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases/tag/v1.0.58). Ya no recibe funciones nuevas; solo se tocaría por un fallo grave. Este README describe esta versión. | Código actual de `main`, [Releases](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases) |
-| **Rhythm AI 2** (v2.0.0) | **En desarrollo.** Se rehace desde cero integrado en FL Studio (bridge SysEx, envío al piano roll, mixer). La fase Ya y la Fase 0 están hechas; ahora va la **Fase 1 · Base y verdad**. | [ROADMAP.md](ROADMAP.md), [propuesta completa](docs/2.0/propuesta-completa.html), [hitos](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/milestones) |
+| **Rhythm AI 2** (v2.0.0) | **En desarrollo.** Se rehace desde cero integrado en FL Studio (bridge SysEx, envío al piano roll, mixer). La fase Ya y la Fase 0 están hechas. **Fase 1 · Base y verdad**: código hecho en el PR #54 (#20-#25, #27-#30); falta la decisión de Newstyle (#26) y probarla en FL. | [ROADMAP.md](ROADMAP.md), [propuesta completa](docs/2.0/propuesta-completa.html), [hitos](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/milestones) |
 
 Para usar el plugin hoy, instala la v1.0.58. Las compilaciones de la 2.0 se publicarán como "Rhythm AI 2".
 

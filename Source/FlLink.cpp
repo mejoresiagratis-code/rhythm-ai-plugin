@@ -1,4 +1,5 @@
 #include "FlLink.h"
+#include "Identity.h"
 #include "WinMidi.h"
 
 namespace
@@ -289,7 +290,7 @@ juce::File FlLink::helperExe()
     if (f.existsAsFile())
         return f;
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("RhythmAI").getChildFile ("fase0").getChildFile ("RAIPuenteMidi.exe");
+        .getChildFile (rai::kDataFolder).getChildFile ("fase0").getChildFile ("RAIPuenteMidi.exe");
 }
 
 juce::String FlLink::startHelper (const juce::String& outName, const juce::String& inName)

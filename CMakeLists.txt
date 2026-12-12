@@ -66,7 +66,7 @@ endif()
 juce_add_plugin(RhythmAI
     COMPANY_NAME "PabloAudio"
     PLUGIN_MANUFACTURER_CODE Pblo
-    PLUGIN_CODE Rha2
+    PLUGIN_CODE Rhai
     PRODUCT_NAME "Rhythm AI 2"
     FORMATS VST3 Standalone
     IS_SYNTH TRUE

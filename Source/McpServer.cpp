@@ -2,6 +2,7 @@
 #include "Identity.h"
 #include "Text.h"
 #include "BinaryData.h"
+#include <thread>
 
 #ifndef JucePlugin_VersionString
  #define JucePlugin_VersionString "dev"   // pruebas (sin el envoltorio del plugin)
@@ -278,13 +279,17 @@ juce::var McpServer::postLocal (int toPort, const juce::var& message, int timeou
 
 juce::Array<juce::var> McpServer::findInstances (int timeoutMs, int skipPort)
 {
-    juce::Array<juce::var> found;
+    // Todos los puertos a la vez: en Windows, llamar a un puerto cerrado de 127.0.0.1 tarda lo que el
+    // plazo entero, y en serie eran varios segundos (#27: ninguna respuesta de más de 1 s).
+    std::vector<juce::var> results ((size_t) (kLastPort - kFirstPort + 1));
+    std::vector<std::thread> probes;
     for (int p = kFirstPort; p <= kLastPort; ++p)
-    {
-        if (p == skipPort) continue;
-        const auto r = postLocal (p, infoRequest(), timeoutMs);
+        if (p != skipPort)
+            probes.emplace_back ([p, timeoutMs, &results] { results[(size_t) (p - kFirstPort)] = postLocal (p, infoRequest(), timeoutMs); });
+    for (auto& t : probes) t.join();
+    juce::Array<juce::var> found;
+    for (auto& r : results)
         if (r["result"].isObject()) found.add (r["result"]);
-    }
     return found;
 }
 

@@ -745,7 +745,7 @@ bool RhythmAIProcessor::loadMelodyFromFlp (const juce::File& file, int pattern, 
         if ((pattern < 0 || p.pattern == pattern) && (channel < 0 || p.channel == channel)) { chosen = &p; break; }
     if (chosen == nullptr) return fail (U ("ese pattern no tiene notas en ese canal"));
 
-    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-2-flp.mid");
+    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-flp.mid");
     {
         temp.deleteFile();
         juce::FileOutputStream out (temp);

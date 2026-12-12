@@ -455,7 +455,7 @@ juce::var McpServer::dispatch (const juce::var& msg)
         r->setProperty ("capabilities", juce::var (caps));
         auto* info = new juce::DynamicObject();
         info->setProperty ("name", rai::kMcpName);
-        info->setProperty ("version", "2.0.0");
+        info->setProperty ("version", JucePlugin_VersionString);
         r->setProperty ("serverInfo", juce::var (info));
         r->setProperty ("instructions", serverInstructions());
         return rpcResult (id, juce::var (r));
@@ -643,7 +643,7 @@ while ($true) {
                 report << U ("No toco ") << config.getFullPathName() << U (": no es JSON válido. Revísalo y vuelve a pulsar.\n");
                 return false;
             }
-            config.copyFileTo (config.getSiblingFile (config.getFileName() + ".antes-de-rhythm-ai-2"));
+            config.copyFileTo (config.getSiblingFile (config.getFileName() + ".antes-de-" + juce::String (rai::kMcpName)));
         }
         else
         {
@@ -694,7 +694,7 @@ namespace
         return dir.getChildFile (rai::kMcpScript).replaceWithText (juce::String (kBridgeScript).replace ("@@PORTS@@", portList()))
             && dir.getChildFile ("herramientas.json").replaceWithText (juce::JSON::toString (McpServer::toolList(), true))
             && dir.getChildFile ("inicio.json").replaceWithText (
-                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai-2\",\"version\":\"2.0.0\"},\"instructions\":")
+                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai\",\"version\":\"") + juce::String (JucePlugin_VersionString) + U ("\"},\"instructions\":")
                    + juce::JSON::toString (McpServer::serverInstructions()) + "}");
     }
 }
@@ -763,7 +763,7 @@ bool McpServer::installForClaudeDesktop (juce::String& report)
     bool any = false;
     for (auto& c : claudeConfigFiles()) any |= addToClaudeConfig (c, entry, report);
     if (any) report << U ("Cierra Claude Desktop del todo (también desde la bandeja, junto al reloj) y vuelve a abrirlo. "
-                          "En el chat, el botón de herramientas mostrará \"rhythm-ai-2\".");
+                          "En el chat, el botón de herramientas mostrará \"rhythm-ai\".");
     return any;
    #else
     report << U ("La instalación automática es para Claude Desktop en Windows. Con Claude Code usa: ") << claudeCodeCommand();

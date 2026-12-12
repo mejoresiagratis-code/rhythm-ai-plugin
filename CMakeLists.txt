@@ -66,8 +66,10 @@ endif()
 juce_add_plugin(RhythmAI
     COMPANY_NAME "PabloAudio"
     PLUGIN_MANUFACTURER_CODE Pblo
-    PLUGIN_CODE Rha2
-    PRODUCT_NAME "Rhythm AI 2"
+    PLUGIN_CODE Rhai
+    # Nombre en FL = "Rhythm AI" (el de la 1) para que los proyectos viejos lo encuentren;
+    # dentro del plugin se ve "Rhythm AI 2" (rai::kAppName). Pablo, 12 dic 2026 (ADR 0009).
+    PRODUCT_NAME "Rhythm AI"
     FORMATS VST3 Standalone
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE

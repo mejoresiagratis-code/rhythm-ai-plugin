@@ -5,9 +5,9 @@
 | Línea | Estado | Dónde |
 | --- | --- | --- |
 | **Rhythm AI 1** (v1.0.x) | **Cerrada y funcionando.** La última versión es la [v1.0.58](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases/tag/v1.0.58). Ya no recibe funciones nuevas; solo se tocaría por un fallo grave. Este README describe esta versión. | Código actual de `main`, [Releases](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases) |
-| **Rhythm AI 2** (v2.0.0) | **En desarrollo.** Se rehace desde cero integrado en FL Studio (bridge SysEx, envío al piano roll, mixer). La fase Ya y la Fase 0 están hechas. **Fase 1 · Base y verdad**: código hecho en el PR #54 (#20-#30, Newstyle con reglas propias) y probada en FL el 12 dic; espera el "súbelo". | [ROADMAP.md](ROADMAP.md), [propuesta completa](docs/2.0/propuesta-completa.html), [hitos](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/milestones) |
+| **Rhythm AI 2** (v2.0.x) | **En desarrollo.** Se rehace desde cero integrado en FL Studio (bridge SysEx, envío al piano roll, mixer). La fase Ya, la Fase 0 y la **Fase 1 · Base y verdad** están hechas (v2.0.21, PR #54). **v2.0.25** (PR #56, 12 dic): un solo Rhythm AI; se instala encima de la 1 y abre sus proyectos (probado en el FL de Pablo). Siguiente: Fase 2. | [ROADMAP.md](ROADMAP.md), [propuesta completa](docs/2.0/propuesta-completa.html), [hitos](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/milestones) |
 
-Para usar el plugin hoy, instala la v1.0.58. Las compilaciones de la 2.0 se publicarán como "Rhythm AI 2".
+Rhythm AI 2 es la evolución de la 1, no un plugin aparte ([ADR 0009](docs/adr/0009-un-solo-rhythm-ai.md), 12 dic): el mismo plugin para FL, el mismo instalador (se instala encima de la 1 y abre sus proyectos), la misma carpeta de datos y un solo servidor para Claude (`rhythm-ai`).
 
 Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acordes, pad, lead, pluck y synth), cada uno con su propia configuración. Eliges una variación, la escuchas dentro del plugin y **arrastras cada instrumento a su canal de FL Studio**: las notas aparecen en su piano roll.
 
@@ -26,9 +26,9 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
 
 ## 2. Instalar y actualizar
 
-**Con el instalador (recomendado):** en el repositorio, sección **Releases**, descarga el último `RhythmAI-Setup-1.0.N.exe` y ábrelo. Instala:
-- el VST3 en `C:\Program Files\Common Files\VST3\Rhythm AI.vst3`
-- la versión independiente (Standalone) en `C:\Program Files\Rhythm AI`, con acceso en el menú Inicio.
+**Con el instalador (recomendado):** en el repositorio, sección **Releases**, descarga el último `RhythmAI2-Setup-2.0.N.exe` y ábrelo. Instala:
+- el VST3 en `C:\Program Files\Common Files\VST3\Rhythm AI.vst3` (el mismo nombre que la 1, para que FL encuentre el plugin en tus proyectos viejos; dentro se ve "Rhythm AI 2")
+- la versión independiente (Standalone, opcional) en `C:\Program Files\Rhythm AI`, con acceso en el menú Inicio.
 
 Cada versión nueva se instala **encima** de la anterior: no hay que borrar ni descomprimir nada. Si FL Studio tiene el plugin abierto, el instalador ofrece cerrarlo. La versión instalada se ve arriba a la izquierda del plugin ("Rhythm AI v1.0.N"). Se desinstala desde *Configuración > Aplicaciones*.
 

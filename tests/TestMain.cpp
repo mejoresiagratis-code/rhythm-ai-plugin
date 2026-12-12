@@ -285,6 +285,36 @@ int main (int argc, char** argv)
         CHECK (rowOf (techno, "Bajo", U ("Relación con el kick")) == U ("Evita el kick"), "traza: relación con el kick del techno");
         CHECK (rowOf (techno, "Bajo", "Seguir kick").isEmpty(), "traza: Seguir kick y Evitar el kick a la vez");
 
+        // Lista de patrones por género (#29): Gabber 90s comparado con Hardstyle.
+        {
+            Engine::PatternQuery q;
+            q.styleA = "Gabber 90s"; q.styleB = "Hardstyle";
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto rows = Engine::patternTable (q);
+            const auto ms = juce::Time::getMillisecondCounterHiRes() - t0;
+            auto find = [&rows] (const juce::String& track, const juce::String& setting) -> const Engine::PatternRow*
+            {
+                for (auto& r : rows) if (r.track == track && r.setting == setting) return &r;
+                return nullptr;
+            };
+            const auto* fill = find ("Kick", U ("Más/Redoble antes del cambio"));
+            CHECK (fill != nullptr && fill->level == 2 && fill->warning.contains ("pisado por la parte"), "patrones: Groove pisa el redoble del hardcore");
+            const auto* role = find ("Synth", "Rol");
+            CHECK (role != nullptr && role->a.value == "Hoover" && role->level >= 1, "patrones: rol del synth");
+            int same = 0, warnings = 0;
+            for (auto& r : rows) { same += r.level == 0; warnings += r.level == 2; }
+            CHECK (rows.size() > 40 && same > 0 && warnings > 0, "patrones: filas " << (int) rows.size() << ", iguales " << same << ", avisos " << warnings);
+            CHECK (Engine::patternText (rows, q).contains ("Gabber 90s") && Engine::originLetter ("emocion") == "E", "patrones: texto para Claude");
+            CHECK (ms < 2000, "patrones: tarda " << (int) ms << " ms");
+            // Drop: el redoble ya no lo pisa la parte; con Variar Mucho aparece algo al azar.
+            q.part = Arrange::Drop;
+            q.vary = 2;
+            const auto drop = Engine::patternTable (q);
+            int random = 0;
+            for (auto& r : drop) random += r.a.origin == "azar";
+            CHECK (random > 0, "patrones: Variar estilo Mucho no sale como azar");
+        }
+
         // Clips a 96 ticks por negra: una nota en el paso 24 (un tiempo) cae en el tick 96.
         Variation one;
         one.bars = 1;

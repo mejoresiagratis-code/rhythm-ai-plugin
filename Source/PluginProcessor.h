@@ -109,6 +109,7 @@ public:
     // "¿Por qué suena así?": valores de la variación elegida y quién los decidió (vacío si no es del motor).
     std::vector<Engine::TraceRow> explainSelected() const;
     juce::String explainSelectedCsv() const;
+    const SongSettings& getGeneratedWith() const { return generatedWith; }   // ajustes del último Generar (Patrones por género)
     juce::String undoName() const;   // "Generar", "Editar notas"... (vacío si no hay nada que deshacer)
     void pushUndo (const juce::String& name);
 

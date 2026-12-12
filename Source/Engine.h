@@ -70,7 +70,29 @@ namespace Engine
     std::vector<TraceRow> explain (const SongSettings& user, const Variation&);
 
     // Valores efectivos de un género (y emoción) sin generar; lo que sale al azar se marca como tal.
-    std::vector<TraceRow> styleTable (const juce::String& style, const juce::String& mood = {});
+    // part: Arrange::Part (Groove por defecto); vary: Variar estilo 0-2; seed: la que decide lo que sale al azar.
+    std::vector<TraceRow> styleTable (const juce::String& style, const juce::String& mood = {}, int part = 0, int vary = 0, juce::int64 seed = 1);
+
+    // Lista de patrones por género (#29): el valor real de cada ajuste en el género A comparado con el B.
+    struct PatternQuery
+    {
+        juce::String styleA, styleB, mood;
+        int part = 0, vary = 0;
+        juce::int64 seed = 1;
+        const Variation* variation = nullptr;   // una variación ya generada del género A (con sus ajustes)
+        SongSettings generatedWith;            // los ajustes con los que se generó esa variación
+    };
+    struct PatternRow
+    {
+        juce::String track, setting;
+        TraceRow a, b;              // b.value vacío = el género B no tiene ese ajuste (pista apagada)
+        juce::String warning;       // texto de la columna Aviso
+        int level = 0;              // 0 igual, 1 cambia (bien), 2 aviso (al azar, pisado por la parte, igual en todos)
+        bool sameEverywhere = false;
+    };
+    std::vector<PatternRow> patternTable (const PatternQuery&);
+    juce::String originLetter (const juce::String& origin);     // G E P U D A C ("·" = de fábrica)
+    juce::String patternText (const std::vector<PatternRow>&, const PatternQuery&);   // "Copiar para Claude"
 
     // CSV (BOM UTF-8, coma) con las columnas de decisiones.md: familia, genero, emocion, parte, semilla,
     // variacion, pista, ajuste, valor, origen, detalle_origen.

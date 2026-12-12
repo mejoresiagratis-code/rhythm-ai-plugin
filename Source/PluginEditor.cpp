@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "Identity.h"
+#include "Style.h"
 
 namespace Palette
 {
@@ -2720,6 +2721,9 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     flButton.onClick = [this] { showFlProject(); };
     flButton.setTooltip (U ("Ver lo que hay en tu proyecto de FL (canales, mixer, patterns), sin cambiar nada."));
     addAndMakeVisible (flButton);
+    patternsButton.onClick = [this] { showPatterns(); };
+    patternsButton.setTooltip (U ("Lista de patrones por género: el valor real de cada ajuste, de dónde sale y comparado con otro género."));
+    addAndMakeVisible (patternsButton);
     soloButton.setClickingTogglesState (true);
     soloButton.setTooltip ("Escuchar solo la pista elegida.");
     soloButton.onClick = [this]
@@ -2972,6 +2976,7 @@ RhythmAIEditor::~RhythmAIEditor()
 {
     proc.removeChangeListener (this);
     if (flWindow != nullptr) delete flWindow.getComponent();   // usa el FlProject del procesador
+    if (patternsWindow != nullptr) delete patternsWindow.getComponent();
     if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     tooltips.reset();
     setLookAndFeel (nullptr);
@@ -3526,6 +3531,323 @@ void RhythmAIEditor::showFlProject()
     flWindow = o.launchAsync();
 }
 
+// ----------------------------------------------------------------------------- Patrones por género (#29)
+
+namespace
+{
+    juce::Colour originColour (const juce::String& letter)
+    {
+        if (letter == "G") return juce::Colour (0xff4aa8ff);
+        if (letter == "E") return juce::Colour (0xffb18cff);
+        if (letter == "P") return juce::Colour (0xff8b919b);
+        if (letter == "U") return juce::Colour (0xff3cc9a7);
+        if (letter == "D") return juce::Colour (0xffff6fa8);
+        if (letter == "A") return juce::Colour (0xfff5c542);
+        if (letter == "C") return juce::Colour (0xffff9a5c);
+        return juce::Colour (0xff4a4f57);
+    }
+
+    void drawBadge (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& letter)
+    {
+        g.setColour (originColour (letter));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (letter == "A" ? juce::Colours::black : juce::Colours::white);
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText (letter, r, juce::Justification::centred);
+    }
+
+    // Lista de patrones por género: valor real de cada ajuste en el género A y en el B, de dónde sale y aviso.
+    // Ventana aparte en la Fase 1; en la interfaz 2.0 (#37) pasa a ser la pestaña "Patrones por género".
+    class PatternsPanel : public juce::Component, private juce::ListBoxModel
+    {
+    public:
+        explicit PatternsPanel (RhythmAIProcessor& p) : proc (p)
+        {
+            for (auto& g : Style::genres()) { genreA.addItem (g.profile.name, genreA.getNumItems() + 1); genreB.addItem (g.profile.name, genreB.getNumItems() + 1); }
+            const auto current = Style::find (proc.settings.style).profile.name;
+            genreA.setText (current, juce::dontSendNotification);
+            genreB.setText (current == "Hardstyle" ? "Gabber 90s" : "Hardstyle", juce::dontSendNotification);
+            mood.addItem (U ("Según género"), 1);
+            for (auto& m : Mood::all()) mood.addItem (m.name, mood.getNumItems() + 1);
+            mood.addItem (Mood::randomName(), mood.getNumItems() + 1);
+            mood.setText (proc.settings.mood.isEmpty() ? U ("Según género") : proc.settings.mood, juce::dontSendNotification);
+            for (int k : Arrange::menuOrder()) part.addItem (Arrange::name (k), k + 1);
+            part.setSelectedId (proc.settings.part + 1, juce::dontSendNotification);
+            vary.addItemList ({ "No", "Un poco", "Mucho" }, 1);
+            vary.setSelectedId (proc.settings.vary + 1, juce::dontSendNotification);
+            show.addItemList ({ "Todos", "Solo avisos", "Solo lo que cambia" }, 1);
+            show.setSelectedId (1, juce::dontSendNotification);
+            fillVariations();
+            for (auto* c : { &genreA, &genreB, &mood, &part, &vary, &variation, &show })
+            {
+                c->onChange = [this] { rebuild(); };
+                addAndMakeVisible (*c);
+            }
+            genreA.onChange = [this] { fillVariations(); rebuild(); };
+            const juce::String names[] = { U ("Género"), "Comparar con", U ("Emoción"), "Parte", "Variar estilo", U ("Variación"), "Mostrar" };
+            for (int i = 0; i < 7; ++i)
+            {
+                captions[i].setText (names[i], juce::dontSendNotification);
+                captions[i].setColour (juce::Label::textColourId, Palette::dim);
+                captions[i].setFont (juce::FontOptions (12.0f));
+                addAndMakeVisible (captions[i]);
+            }
+            copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (Engine::patternText (rows, query())); copy.setButtonText ("Copiado"); };
+            exportCsv.onClick = [this] { saveCsv(); };
+            addAndMakeVisible (copy);
+            addAndMakeVisible (exportCsv);
+            list.setModel (this);
+            list.setRowHeight (26);
+            list.setColour (juce::ListBox::backgroundColourId, Palette::panel);
+            addAndMakeVisible (list);
+            footer.setText (U ("El valor que usó de verdad el motor, no el nombre del menú. Si dos géneros salen iguales en todo, algo no se aplica."),
+                            juce::dontSendNotification);
+            footer.setColour (juce::Label::textColourId, Palette::dim);
+            footer.setFont (juce::FontOptions (12.5f));
+            addAndMakeVisible (footer);
+            rebuild();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (Palette::bg);
+            auto side = sideArea;
+            g.setColour (Palette::panel);
+            g.fillRoundedRectangle (side.toFloat(), 6.0f);
+            side = side.reduced (14);
+            g.setColour (Palette::dim);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (U ("DE DÓNDE SALE CADA VALOR"), side.removeFromTop (22), juce::Justification::centredLeft);
+            static const char* const legend[][2] = { { "G", "del género (estilo)" }, { "E", "de la emoción" }, { "P", "de la parte (Drop, Groove...)" },
+                                                     { "U", "lo cambiaste tú" }, { "D", "de la descripción o Claude" }, { "A", "salió al azar (con semilla)" },
+                                                     { "C", "lo eligió el crítico interno (Fase 2)" }, { "\xc2\xb7", "de fábrica: nadie lo cambia" } };
+            g.setFont (juce::FontOptions (13.0f));
+            for (auto& l : legend)
+            {
+                auto r = side.removeFromTop (24);
+                drawBadge (g, r.removeFromLeft (20).withSizeKeepingCentre (20, 18).toFloat(), juce::String::fromUTF8 (l[0]));
+                g.setColour (Palette::text);
+                g.drawText (juce::String::fromUTF8 (l[1]), r.withTrimmedLeft (8), juce::Justification::centredLeft);
+            }
+            side.removeFromTop (14);
+            g.setColour (Palette::dim);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (U ("RESUMEN"), side.removeFromTop (22), juce::Justification::centredLeft);
+            std::map<juce::String, int> count;
+            int warnings = 0, same = 0;
+            for (auto& r : rows) { ++count[Engine::originLetter (r.a.origin)]; warnings += r.level == 2; same += r.level == 0; }
+            const std::vector<std::pair<juce::String, int>> summary {
+                { U ("Ajustes mirados"), (int) rows.size() }, { U ("Del género"), count["G"] }, { U ("De la emoción"), count["E"] },
+                { U ("De la parte"), count["P"] }, { U ("Tuyos"), count["U"] }, { U ("De la descripción"), count["D"] },
+                { U ("Al azar"), count["A"] }, { U ("De fábrica"), count[Engine::originLetter ("fabrica")] },
+                { U ("Avisos"), warnings }, { U ("Iguales que ") + Style::find (genreB.getText()).profile.name, same } };
+            g.setFont (juce::FontOptions (13.5f));
+            for (auto& [label, n] : summary)
+            {
+                auto r = side.removeFromTop (22);
+                const bool hot = (label == U ("Al azar") || label == U ("Avisos")) && n > 0;
+                g.setColour (hot ? juce::Colour (0xfff5c542) : Palette::text);
+                g.drawText (label, r, juce::Justification::centredLeft);
+                g.drawText (juce::String (n), r, juce::Justification::centredRight);
+            }
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto filters = r.removeFromTop (50);
+            exportCsv.setBounds (filters.removeFromRight (120).removeFromBottom (30));
+            filters.removeFromRight (8);
+            copy.setBounds (filters.removeFromRight (150).removeFromBottom (30));
+            filters.removeFromRight (12);
+            juce::ComboBox* boxes[] = { &genreA, &genreB, &mood, &part, &vary, &variation, &show };
+            const int w = filters.getWidth() / 7;
+            for (int i = 0; i < 7; ++i)
+            {
+                auto col = filters.removeFromLeft (w).reduced (3, 0);
+                captions[i].setBounds (col.removeFromTop (18));
+                boxes[i]->setBounds (col.removeFromTop (30));
+            }
+            footer.setBounds (r.removeFromBottom (24));
+            r.removeFromTop (10);
+            sideArea = r.removeFromRight (280);
+            r.removeFromRight (10);
+            header = r.removeFromTop (26);
+            list.setBounds (r);
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            g.setColour (Palette::dim);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            auto h = header;
+            const auto cols = columns (h.getWidth());
+            const auto a = Style::find (genreA.getText()).profile.name, b = Style::find (genreB.getText()).profile.name;
+            g.drawText ("Ajuste", h.withX (h.getX() + cols[0]).withWidth (cols[1] - cols[0]), juce::Justification::centredLeft);
+            g.drawText (a, h.withX (h.getX() + cols[1]).withWidth (cols[2] - cols[1]), juce::Justification::centredLeft);
+            g.drawText (b, h.withX (h.getX() + cols[2]).withWidth (cols[3] - cols[2]), juce::Justification::centredLeft);
+            g.drawText ("Aviso", h.withX (h.getX() + cols[3]).withWidth (h.getWidth() - cols[3]), juce::Justification::centredLeft);
+        }
+
+    private:
+        struct Line { bool isHeader = false; juce::String track; const Engine::PatternRow* row = nullptr; };
+
+        static std::array<int, 4> columns (int width)
+        {
+            return { 12, juce::roundToInt (width * 0.27), juce::roundToInt (width * 0.52), juce::roundToInt (width * 0.77) };
+        }
+
+        Engine::PatternQuery query() const
+        {
+            Engine::PatternQuery q;
+            q.styleA = genreA.getText();
+            q.styleB = genreB.getText();
+            q.mood = mood.getSelectedId() <= 1 ? juce::String() : mood.getText();
+            q.part = juce::jmax (0, part.getSelectedId() - 1);
+            q.vary = juce::jmax (0, vary.getSelectedId() - 1);
+            q.seed = proc.getLastSeed() > 0 ? proc.getLastSeed() : 1;
+            const int v = variation.getSelectedId() - 2;   // 1 = sin generar; 2.. = variación 1..
+            const auto& vars = proc.getVariations();
+            if (v >= 0 && v < (int) vars.size() && vars[(size_t) v].seed != 0)
+            {
+                q.variation = &vars[(size_t) v];
+                q.generatedWith = proc.getGeneratedWith();
+                q.mood = q.generatedWith.mood;
+                q.part = vars[(size_t) v].part;
+                q.vary = q.generatedWith.vary;
+            }
+            return q;
+        }
+
+        void fillVariations()
+        {
+            variation.clear (juce::dontSendNotification);
+            variation.addItem (U ("Sin generar · semilla ") + juce::String (proc.getLastSeed() > 0 ? proc.getLastSeed() : 1), 1);
+            const bool sameGenre = Style::find (proc.getGeneratedWith().style).profile.name == Style::find (genreA.getText()).profile.name;
+            const auto& vars = proc.getVariations();
+            for (size_t i = 0; i < vars.size(); ++i)
+                if (sameGenre && vars[i].seed != 0)
+                    variation.addItem (juce::String ((int) i + 1) + U (" · semilla ") + juce::String (vars[i].seed), (int) i + 2);
+            variation.setSelectedId (1, juce::dontSendNotification);
+        }
+
+        void rebuild()
+        {
+            const bool fromVariation = variation.getSelectedId() > 1;
+            mood.setEnabled (! fromVariation);
+            part.setEnabled (! fromVariation);
+            vary.setEnabled (! fromVariation);
+            rows = Engine::patternTable (query());
+            lines.clear();
+            juce::String last;
+            const int mode = show.getSelectedId();
+            for (auto& r : rows)
+            {
+                if (mode == 2 && r.level < 2) continue;
+                if (mode == 3 && r.level == 0) continue;
+                if (r.track != last) { lines.push_back ({ true, r.track, nullptr }); last = r.track; }
+                lines.push_back ({ false, r.track, &r });
+            }
+            copy.setButtonText ("Copiar para Claude");
+            list.updateContent();
+            list.repaint();
+            repaint();
+        }
+
+        void saveCsv()
+        {
+            const auto q = query();
+            const auto a = Style::find (q.styleA).profile, b = Style::find (q.styleB).profile;
+            const auto seed = q.variation != nullptr ? q.variation->seed : q.seed;
+            std::vector<Engine::TraceRow> ra, rb;
+            for (auto& r : rows) { ra.push_back (r.a); if (r.b.value.isNotEmpty()) rb.push_back (r.b); }
+            const int v = variation.getSelectedId() - 1;
+            auto csv = Engine::toCsv (ra, { a.family, a.name, q.mood, Arrange::name (q.part), seed, juce::jmax (0, v) });
+            csv << Engine::toCsv (rb, { b.family, b.name, q.mood, Arrange::name (q.part), seed, 0 }).fromFirstOccurrenceOf ("\n", false, false);
+            const auto name = "patrones-" + a.name + "-vs-" + b.name + ".csv";
+            chooser = std::make_unique<juce::FileChooser> (U ("Exportar CSV"),
+                juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name), "*.csv");
+            auto safe = juce::Component::SafePointer<PatternsPanel> (this);
+            chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                [safe, csv] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (safe == nullptr || f == juce::File()) return;
+                    const bool ok = f.withFileExtension ("csv").replaceWithText (csv, false, false, "\r\n");
+                    safe->exportCsv.setButtonText (ok ? U ("Guardado") : U ("No se pudo"));
+                });
+        }
+
+        int getNumRows() override { return (int) lines.size(); }
+
+        void paintListBoxItem (int index, juce::Graphics& g, int width, int height, bool) override
+        {
+            if (! juce::isPositiveAndBelow (index, (int) lines.size())) return;
+            const auto& l = lines[(size_t) index];
+            const auto cols = columns (width);
+            if (l.isHeader)
+            {
+                g.setColour (Palette::text);
+                g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+                g.drawText (l.track, cols[0], 0, width, height, juce::Justification::centredLeft);
+                return;
+            }
+            const auto& r = *l.row;
+            if (r.level == 2) { g.setColour (juce::Colour (0x33f5c542)); g.fillRect (0, 0, width, height); }
+            g.setColour (Palette::line);
+            g.drawHorizontalLine (height - 1, 0.0f, (float) width);
+            g.setFont (juce::FontOptions (13.5f));
+            g.setColour (Palette::text);
+            g.drawText (r.setting.replace ("/", U (" › ")), cols[0] + 14, 0, cols[1] - cols[0] - 18, height, juce::Justification::centredLeft, true);
+            auto cell = [&] (const Engine::TraceRow& t, int x0, int x1)
+            {
+                if (t.value.isEmpty()) { g.setColour (Palette::faint); g.drawText (U ("—"), x0, 0, x1 - x0, height, juce::Justification::centredLeft); return; }
+                drawBadge (g, juce::Rectangle<float> ((float) x0, (height - 18) * 0.5f, 20.0f, 18.0f), Engine::originLetter (t.origin));
+                g.setFont (juce::FontOptions (13.5f));
+                g.setColour (Palette::text);
+                g.drawText (t.value, x0 + 28, 0, x1 - x0 - 36, height, juce::Justification::centredLeft, true);
+            };
+            cell (r.a, cols[1], cols[2]);
+            cell (r.b, cols[2], cols[3]);
+            g.setFont (juce::FontOptions (13.5f));
+            g.setColour (r.level == 2 ? juce::Colour (0xfff5c542) : r.level == 1 ? juce::Colour (0xff3cc9a7) : Palette::faint);
+            g.drawText (r.warning, cols[3], 0, width - cols[3] - 6, height, juce::Justification::centredLeft, true);
+        }
+
+        juce::String getTooltipForRow (int index) override
+        {
+            if (! juce::isPositiveAndBelow (index, (int) lines.size()) || lines[(size_t) index].isHeader) return {};
+            const auto& r = *lines[(size_t) index].row;
+            return r.a.value + U (": ") + r.a.origin + (r.a.detail.isNotEmpty() ? " (" + r.a.detail + ")" : juce::String());
+        }
+
+        RhythmAIProcessor& proc;
+        juce::ComboBox genreA, genreB, mood, part, vary, variation, show;
+        juce::Label captions[7], footer;
+        juce::TextButton copy { "Copiar para Claude" }, exportCsv { "Exportar CSV" };
+        juce::ListBox list;
+        juce::Rectangle<int> sideArea, header;
+        std::vector<Engine::PatternRow> rows;
+        std::vector<Line> lines;
+        std::unique_ptr<juce::FileChooser> chooser;
+    };
+}
+
+void RhythmAIEditor::showPatterns()
+{
+    if (patternsWindow != nullptr) { patternsWindow->toFront (true); return; }
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new PatternsPanel (proc));
+    o.content->setSize (1280, 760);
+    o.dialogTitle = U ("Patrones por género");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.escapeKeyTriggersCloseButton = true;
+    patternsWindow = o.launchAsync();
+}
+
 void RhythmAIEditor::showSeedMenu()
 {
     const auto seed = proc.getLastSeed();
@@ -3724,7 +4046,8 @@ juce::String SettingsPanel::changelog()
               "• ¿Por qué suena así? (en el menú de la semilla): cada valor de la variación con quién lo decidió (estilo, emoción, parte, tú, descripción o azar) y botón para copiarlo como CSV.\n"
               "• Para Claude: un nombre por idea en ajustes_de_pista (relacion_kick, rol, voicing, forma, complejidad y relleno para todo el kit). Los nombres viejos siguen valiendo y avisan de que están obsoletos.\n"
               "• Botón Proyecto FL: ve los canales, el mixer, los patterns y el tempo de tu proyecto de FL, sin cambiar nada (necesita el script Claude Bridge v2). Conecta solo cuando lo pulsas, nunca mientras FL abre el proyecto. Claude puede leer lo mismo con fl_estado, fl_canales, fl_mixer y fl_patrones.\n"
-              "• Para Claude: el servidor atiende varias conexiones a la vez (Claude Desktop y Claude Code juntos sin esperas), habla las versiones de MCP de 2024 a 2026-07-28 y avisa con error de los valores no válidos o fuera de rango en vez de aplicarlos a medias. Borrar un preset funciona también sin papelera.\n\n"
+              "• Para Claude: el servidor atiende varias conexiones a la vez (Claude Desktop y Claude Code juntos sin esperas), habla las versiones de MCP de 2024 a 2026-07-28 y avisa con error de los valores no válidos o fuera de rango en vez de aplicarlos a medias. Borrar un preset funciona también sin papelera.\n"
+              "• Botón Patrones: la lista de patrones por género. El valor real de cada ajuste de cada instrumento, de dónde sale (G género, E emoción, P parte, U tú, D descripción, A azar) y comparado con otro género, con la emoción, la parte, Variar estilo y la variación que elijas. Avisos resaltados (al azar, pisado por la parte, igual en todos los géneros), Copiar para Claude y Exportar CSV.\n\n"
               "v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"
@@ -4232,6 +4555,8 @@ void RhythmAIEditor::resized()
     seedButton.setBounds (tools.removeFromRight (150).reduced (0, 2));
     tools.removeFromRight (6);
     flButton.setBounds (tools.removeFromRight (110).reduced (0, 2));
+    tools.removeFromRight (6);
+    patternsButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (12);
     densityArea = {};
     swingL.setBounds (tools.removeFromLeft (48));

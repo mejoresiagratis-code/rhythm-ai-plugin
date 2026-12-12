@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include <set>
 #include "Mood.h"
 #include "Rhythm.h"
 #include "Arrange.h"
@@ -298,18 +299,125 @@ std::vector<TraceRow> explain (const SongSettings& user, const Variation& v)
     return explainStages (stagesFor (user, v.seed, part, v.mood), &v, part);
 }
 
-std::vector<TraceRow> styleTable (const juce::String& style, const juce::String& mood)
+std::vector<TraceRow> styleTable (const juce::String& style, const juce::String& mood, int part, int vary, juce::int64 seed)
 {
     SongSettings s;
     s.style = style;
     s.bpm = genreFor (style).bpm;
     s.mood = mood;
+    s.vary = juce::jlimit (0, 2, vary);
     applyGenreTracks (s);
-    auto rows = explainStages (stagesFor (s, 1, Arrange::Groove, {}), nullptr, Arrange::Groove);
+    if (part == Arrange::Song) part = Arrange::Drop;   // Tema entero: los valores de su drop
+    s.part = part;
+    auto rows = explainStages (stagesFor (s, seed, part, {}), nullptr, part);
     for (auto& r : rows)
-        if (r.origin == juce::String (Origin::random)) r.detail = U ("depende de la semilla");
+    {
+        if (r.origin == juce::String (Origin::random) && r.detail.isEmpty()) r.detail = U ("depende de la semilla");
+        // Sin generar nadie ha tocado nada: lo que la traza llama "usuario" es el valor de fábrica.
+        if (r.origin == juce::String (Origin::user) && r.setting != "Parte" && r.setting != U ("Género")) r.origin = Origin::factory;
+    }
     rows.erase (std::remove_if (rows.begin(), rows.end(), [] (const TraceRow& r) { return r.setting == "Semilla"; }), rows.end());
     return rows;
+}
+
+juce::String originLetter (const juce::String& o)
+{
+    if (o == Origin::style) return "G";
+    if (o == Origin::mood) return "E";
+    if (o == Origin::part) return "P";
+    if (o == Origin::user) return "U";
+    if (o == Origin::description) return "D";
+    if (o == Origin::random) return "A";
+    if (o == "critico") return "C";
+    return juce::String::fromUTF8 ("\xc2\xb7");
+}
+
+std::vector<PatternRow> patternTable (const PatternQuery& q)
+{
+    const int part = q.part == Arrange::Song ? (int) Arrange::Drop : q.part;
+    const auto rowsA = q.variation != nullptr ? explain (q.generatedWith, *q.variation)
+                                              : styleTable (q.styleA, q.mood, part, q.vary, q.seed);
+    const juce::int64 seed = q.variation != nullptr ? q.variation->seed : q.seed;
+    const auto rowsB = styleTable (q.styleB, q.variation != nullptr ? q.generatedWith.mood : q.mood, part, q.vary, seed);
+    auto key = [] (const TraceRow& r) { return r.track + "\x01" + r.setting; };
+    std::map<juce::String, TraceRow> b;
+    for (auto& r : rowsB) b[key (r)] = r;
+
+    // ¿Sale igual en los 22 géneros (con la misma emoción, parte y semilla)? Entonces el género no lo toca.
+    std::map<juce::String, std::set<juce::String>> values;
+    std::map<juce::String, int> seen;
+    const int genres = (int) Style::genres().size();
+    for (auto& g : Style::genres())
+        for (auto& r : styleTable (g.profile.name, q.mood, part, q.vary, seed))
+        {
+            values[key (r)].insert (r.value);
+            ++seen[key (r)];
+        }
+
+    std::vector<PatternRow> out;
+    for (auto& r : rowsA)
+    {
+        // Semilla, género y parte ya están en los filtros de arriba.
+        if (r.track == "General" && (r.setting == "Semilla" || r.setting == U ("Género") || r.setting == "Parte")) continue;
+        PatternRow p;
+        p.track = r.track;
+        p.setting = r.setting;
+        p.a = r;
+        if (auto it = b.find (key (r)); it != b.end()) p.b = it->second;
+        const auto k = key (r);
+        p.sameEverywhere = r.track != "General" && seen[k] == genres && values[k].size() == 1;
+        if (r.origin == juce::String (Origin::random))
+        {
+            p.level = 2;
+            p.warning = U ("¡al azar! ") + r.detail;
+        }
+        else if (r.origin == juce::String (Origin::part))
+        {
+            p.level = 2;
+            p.warning = U ("¡pisado por la parte! (") + r.detail + ")";
+        }
+        else if (p.sameEverywhere && (r.origin == juce::String (Origin::style) || r.origin == juce::String (Origin::factory)))
+        {
+            p.level = 2;
+            p.warning = U ("igual en todos los géneros");
+        }
+        else if (p.b.value.isEmpty())
+        {
+            p.level = 1;
+            p.warning = U ("solo en ") + Style::find (q.styleA).profile.name;
+        }
+        else if (p.b.value == r.value)
+        {
+            p.level = 0;
+            p.warning = "igual";
+        }
+        else
+        {
+            p.level = 1;
+            p.warning = r.origin == juce::String (Origin::user) ? U ("tocado por ti")
+                      : r.origin == juce::String (Origin::mood) ? U ("cambia por emoción")
+                      : r.origin == juce::String (Origin::description) ? U ("de la descripción")
+                      : U ("cambia por género");
+        }
+        out.push_back (p);
+    }
+    return out;
+}
+
+juce::String patternText (const std::vector<PatternRow>& rows, const PatternQuery& q)
+{
+    const auto a = Style::find (q.styleA).profile.name, b = Style::find (q.styleB).profile.name;
+    juce::String t;
+    t << U ("Rhythm AI 2 · Patrones por género: ") << a << U (" comparado con ") << b
+      << U (" · emoción ") << (q.mood.isEmpty() ? U ("según género") : q.mood)
+      << U (" · parte ") << Arrange::name (q.part) << U (" · Variar estilo ") << q.vary
+      << U (" · semilla ") << (q.variation != nullptr ? q.variation->seed : q.seed) << "\n";
+    t << U ("Origen: G género, E emoción, P parte, U usuario, D descripción, A azar, C crítico, · de fábrica.\n\n");
+    t << U ("pista | ajuste | ") << a << " | " << b << U (" | aviso\n");
+    for (auto& r : rows)
+        t << r.track << " | " << r.setting << " | " << r.a.value << " (" << originLetter (r.a.origin) << ") | "
+          << (r.b.value.isEmpty() ? juce::String (U ("—")) : r.b.value + " (" + originLetter (r.b.origin) + ")") << " | " << r.warning << "\n";
+    return t;
 }
 
 juce::String toCsv (const std::vector<TraceRow>& rows, const CsvContext& c)

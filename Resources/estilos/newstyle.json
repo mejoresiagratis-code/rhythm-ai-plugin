@@ -233,6 +233,13 @@
       "Galope ("
     ]
   },
+  "decisiones": {
+    "fecha": "12 dic 2026",
+    "quien": "Pablo (issue #26)",
+    "lead": "Forma \"Pregunta y respuesta\", como Hardstyle (mas_extras lead 2 = 4). Es a propósito.",
+    "acordes": "Sin la quinta de los acordes que llevan Hardcore y Gabber 90s. Es a propósito.",
+    "nota": "Newstyle suena como ahora, a lo Hardstyle. Este bloque solo documenta; el plugin no lo lee."
+  },
   "reservado": {
     "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
     "progresiones": {

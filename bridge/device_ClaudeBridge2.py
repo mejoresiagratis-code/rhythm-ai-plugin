@@ -34,7 +34,7 @@
 import device
 import midi
 
-VERSION = "2.0-fase0.6"
+VERSION = "2.0-fase1.1"
 
 # Lo escribe el plugin (8 letras o cifras). Vacío = token de sesión.
 TOKEN_FIJO = ""
@@ -290,12 +290,19 @@ def _dump(what):
                 ch.isChannelMuted(i, True), ch.getTargetFxTrack(i, True)))
         return "\n".join(rows)
     if what == "mixer":
+        # Master, las pistas con nombre propio y las que usa algún canal
+        # (aunque se llamen "Insert N"): prueba de la Fase 1 en el FL de Pablo.
+        usadas = {}
+        if ch is not None:
+            for c in range(ch.channelCount(True)):
+                usadas.setdefault(ch.getTargetFxTrack(c, True), []).append(str(c))
         rows = []
         for i in range(mx.trackCount()):
             name = mx.getTrackName(i)
-            if i == 0 or not name.startswith("Insert "):
-                rows.append("%d|%s|vol=%.3f|pan=%.3f|mute=%s" % (
-                    i, name, mx.getTrackVolume(i), mx.getTrackPan(i), mx.isTrackMuted(i)))
+            if i == 0 or i in usadas or not name.startswith("Insert "):
+                rows.append("%d|%s|vol=%.3f|pan=%.3f|mute=%s|canales=%s" % (
+                    i, name, mx.getTrackVolume(i), mx.getTrackPan(i), mx.isTrackMuted(i),
+                    ",".join(usadas.get(i, [])) or "-"))
         return "\n".join(rows)
     if what == "patterns":
         rows = []

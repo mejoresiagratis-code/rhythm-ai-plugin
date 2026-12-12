@@ -116,6 +116,10 @@ def main():
     k, t, _ = pedir_todo(mod, 1, 7, token, "dump state")
     check("dump state con token", k == "O" and "tempo=150.0" in t, (k, t))
 
+    k, t, _ = pedir_todo(mod, 1, 30, token, "dump mixer")
+    check("dump mixer: Master y las pistas que usan los canales aunque se llamen Insert",
+          k == "O" and t.startswith("0|Master") and "1|Insert 1|" in t and "canales=0" in t, (k, t))
+
     k, t, _ = pedir_todo(mod, 1, 8, token, "eval 1+1")
     check("eval rechazado sin modo experto", k == "E" and "eval" in t, (k, t))
 

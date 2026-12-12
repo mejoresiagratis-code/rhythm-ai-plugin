@@ -95,8 +95,8 @@ compases 2 | tono La menor | acordes F G C C | swing 0.000 | emocion Alegre
 150 6 67 115
 156 6 72 116
 162 12 65 116
-174 12 76 116
-186 6 69 116
+174 12 72 116
+186 6 65 116
 [synth] 22 notas
 0 6 93 127
 12 6 94 119

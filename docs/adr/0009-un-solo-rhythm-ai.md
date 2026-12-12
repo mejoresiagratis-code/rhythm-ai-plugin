@@ -29,3 +29,7 @@ Se vuelve al plan original:
 ## Referencias
 
 ADR 0005; `docs/2.0/arquitectura.md` §2.6 y §4; `docs/2.0/calidad.md` A5; `Source/Identity.h`; `installer/RhythmAI.iss`
+
+## Nombre en FL (12 dic 2026, prueba en el FL de Pablo)
+
+Con la 2.0.22 instalada, la copia de un proyecto guardado con la 1.0.58 no encontraba el plugin: el identificador interno ya era el mismo (Pblo/Rhai), pero FL busca los plugins de un proyecto por su nombre y el VST3 se llamaba "Rhythm AI 2". Pablo eligió: **en FL se llama "Rhythm AI" (el nombre de la 1) y dentro del plugin se ve "Rhythm AI 2"** (`PRODUCT_NAME "Rhythm AI"`, `rai::kAppName = "Rhythm AI 2"`). El instalador pone `Rhythm AI.vst3` y borra el `Rhythm AI 2.vst3` que dejó la 2.0.22. Se aparta del plan solo en el nombre que muestra la lista de plugins de FL.

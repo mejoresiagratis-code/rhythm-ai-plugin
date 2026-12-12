@@ -72,7 +72,7 @@ jobs:
       - name: Poner RAIPuenteMidi.exe junto al plugin
         shell: pwsh
         run: |
-          Copy-Item "build\RAIPuenteMidi.exe" "build\RhythmAI_artefacts\Release\VST3\Rhythm AI 2.vst3\Contents\x86_64-win\" -Force
+          Copy-Item "build\RAIPuenteMidi.exe" "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3\Contents\x86_64-win\" -Force
           Copy-Item "build\RAIPuenteMidi.exe" "build\RhythmAI_artefacts\Release\Standalone\" -Force
 
       # Las pruebas del generador (todas las opciones, géneros, presets, MCP...). Si falla alguna,
@@ -102,7 +102,7 @@ jobs:
           $pv = Start-Process -FilePath "$env:RUNNER_TEMP\pluginval\pluginval.exe" -NoNewWindow -Wait -PassThru -ArgumentList @(
             "--strictness-level", "10", "--skip-gui-tests", "--validate-in-process",
             "--output-dir", "`"$env:RUNNER_TEMP\pluginval-log`"",
-            "--validate", "`"build\RhythmAI_artefacts\Release\VST3\Rhythm AI 2.vst3`"")
+            "--validate", "`"build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3`"")
           if ($pv.ExitCode -ne 0) { Write-Error "pluginval ha encontrado fallos: no se publica esta versión"; exit $pv.ExitCode }
 
       - name: Crear el instalador
@@ -116,7 +116,7 @@ jobs:
         shell: pwsh
         run: |
           # Solo la carpeta del plugin (sin los .exp y .lib que deja el enlazador).
-          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\Rhythm AI 2.vst3" -DestinationPath "installer\Output\RhythmAI2-$env:VERSION-VST3.zip" -Force
+          Compress-Archive -Path "build\RhythmAI_artefacts\Release\VST3\Rhythm AI.vst3" -DestinationPath "installer\Output\RhythmAI2-$env:VERSION-VST3.zip" -Force
 
       - name: Publicar en Releases
         if: github.ref == 'refs/heads/main'
@@ -137,7 +137,7 @@ jobs:
           # El zip que se descarga se llama como la versión; las ramas de prueba llevan "-prueba".
           name: RhythmAI2-${{ env.VERSION }}-Windows${{ github.ref != 'refs/heads/main' && '-prueba' || '' }}
           path: |
-            build/RhythmAI_artefacts/Release/VST3/Rhythm AI 2.vst3/
+            build/RhythmAI_artefacts/Release/VST3/Rhythm AI.vst3/
             build/RhythmAI_artefacts/Release/Standalone/
             installer/Output/*.exe
             installer/Output/*.zip

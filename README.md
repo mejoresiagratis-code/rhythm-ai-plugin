@@ -27,7 +27,7 @@ Genera ideas MIDI con IA para varios instrumentos a la vez (batería, bajo, acor
 ## 2. Instalar y actualizar
 
 **Con el instalador (recomendado):** en el repositorio, sección **Releases**, descarga el último `RhythmAI2-Setup-2.0.N.exe` y ábrelo. Instala:
-- el VST3 en `C:\Program Files\Common Files\VST3\Rhythm AI 2.vst3` (sustituye al `Rhythm AI.vst3` de la 1)
+- el VST3 en `C:\Program Files\Common Files\VST3\Rhythm AI.vst3` (el mismo nombre que la 1, para que FL encuentre el plugin en tus proyectos viejos; dentro se ve "Rhythm AI 2")
 - la versión independiente (Standalone, opcional) en `C:\Program Files\Rhythm AI`, con acceso en el menú Inicio.
 
 Cada versión nueva se instala **encima** de la anterior: no hay que borrar ni descomprimir nada. Si FL Studio tiene el plugin abierto, el instalador ofrece cerrarlo. La versión instalada se ve arriba a la izquierda del plugin ("Rhythm AI v1.0.N"). Se desinstala desde *Configuración > Aplicaciones*.

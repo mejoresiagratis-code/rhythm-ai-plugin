@@ -201,7 +201,7 @@
     {
       "pista": "lead",
       "extra": 2,
-      "valor": 4
+      "valor": 2
     }
   ],
   "emociones": [
@@ -236,8 +236,9 @@
   "decisiones": {
     "fecha": "12 dic 2026",
     "quien": "Pablo (issue #26)",
-    "genero": "Newstyle es un género propio, distinto de Hardstyle (Pablo, 12 dic).",
-    "hoy": "Por herencia del código antiguo comparte con Hardstyle el lead \"Pregunta y respuesta\" (mas_extras lead 2 = 4) y no lleva la quinta en los acordes. Pendiente de decidir sus reglas propias en #26.",
+    "genero": "Newstyle es un género propio, distinto de Hardstyle.",
+    "lead": "Forma AAAB: el pito repite su frase y cambia el último compás (la caída). mas_extras lead 2 = 2.",
+    "acordes": "Acordes completos y alegres, sin la quinta de power chord.",
     "nota": "Este bloque solo documenta; el plugin no lo lee."
   },
   "reservado": {

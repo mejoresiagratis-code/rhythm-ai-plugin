@@ -455,7 +455,7 @@ juce::var McpServer::dispatch (const juce::var& msg)
         r->setProperty ("capabilities", juce::var (caps));
         auto* info = new juce::DynamicObject();
         info->setProperty ("name", rai::kMcpName);
-        info->setProperty ("version", "2.0.0");
+        info->setProperty ("version", JucePlugin_VersionString);
         r->setProperty ("serverInfo", juce::var (info));
         r->setProperty ("instructions", serverInstructions());
         return rpcResult (id, juce::var (r));
@@ -694,7 +694,7 @@ namespace
         return dir.getChildFile (rai::kMcpScript).replaceWithText (juce::String (kBridgeScript).replace ("@@PORTS@@", portList()))
             && dir.getChildFile ("herramientas.json").replaceWithText (juce::JSON::toString (McpServer::toolList(), true))
             && dir.getChildFile ("inicio.json").replaceWithText (
-                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai\",\"version\":\"2.0.0\"},\"instructions\":")
+                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai\",\"version\":\"") + juce::String (JucePlugin_VersionString) + U ("\"},\"instructions\":")
                    + juce::JSON::toString (McpServer::serverInstructions()) + "}");
     }
 }

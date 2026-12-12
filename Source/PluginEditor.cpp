@@ -4276,7 +4276,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     // Acerca de
     nameL.setText (rai::kAppName, juce::dontSendNotification);
     nameL.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    versionL.setText (juce::String ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
+    versionL.setText (U ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
     versionL.setColour (juce::Label::textColourId, Palette::accent);
     versionL.setFont (juce::FontOptions (14.0f));
     infoL.setText (U ("Ideas MIDI con IA local para FL Studio.\n"

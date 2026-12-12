@@ -65,8 +65,15 @@ jobs:
         env:
           SCCACHE_GHA_ENABLED: "true"
         run: |
-          cmake --build build --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests RhythmAIHostQA
+          cmake --build build --target RhythmAI_VST3 RhythmAI_Standalone RhythmAITests RhythmAIHostQA RAIPuenteMidi
           sccache --show-stats
+
+      # FL Link (#28): el puente MIDI va dentro del .vst3 y junto al Standalone.
+      - name: Poner RAIPuenteMidi.exe junto al plugin
+        shell: pwsh
+        run: |
+          Copy-Item "build\RAIPuenteMidi.exe" "build\RhythmAI_artefacts\Release\VST3\Rhythm AI 2.vst3\Contents\x86_64-win\" -Force
+          Copy-Item "build\RAIPuenteMidi.exe" "build\RhythmAI_artefacts\Release\Standalone\" -Force
 
       # Las pruebas del generador (todas las opciones, géneros, presets, MCP...). Si falla alguna,
       # no se crea el instalador ni se publica nada en Releases.

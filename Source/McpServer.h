@@ -24,6 +24,11 @@ public:
 
     void start();
     void stop();
+
+    // Herramientas que se atienden en el hilo del servidor, sin pasar por el hilo de mensajes
+    // (las fl_*, que esperan a FL: ADR 0003). Devuelve void si la herramienta no es suya.
+    using DirectHandler = std::function<juce::var (const juce::String& tool, const juce::var& args)>;
+    void setDirectHandler (DirectHandler h) { const juce::ScopedLock sl (infoLock); direct = std::move (h); }
     bool isListening() const { return listening.load(); }
     int getPort() const { return port.load(); }                  // 0 = sin puerto todavía
     bool isPrimary() const { return port.load() == kFirstPort; }
@@ -74,6 +79,7 @@ private:
     juce::var forward (const juce::var& message, const juce::String& target);
 
     std::function<juce::var (const juce::var&)> handler;
+    DirectHandler direct;
     std::unique_ptr<juce::StreamingSocket> listener;
     std::atomic<bool> listening { false };
     std::atomic<int> port { 0 };

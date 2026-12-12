@@ -1163,7 +1163,7 @@ int main (int argc, char** argv)
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
     {
         const auto list = McpServer::toolList()["tools"];
-        CHECK (list.isArray() && list.size() == 18, U ("18 herramientas MCP (hay ") + juce::String (list.size()) + ")");
+        CHECK (list.isArray() && list.size() == 22, U ("22 herramientas MCP (18 + 4 de FL) (hay ") + juce::String (list.size()) + ")");
         std::set<juce::String> names;
         bool schemas = true;
         for (int i = 0; i < list.size(); ++i)

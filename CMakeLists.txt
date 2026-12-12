@@ -98,6 +98,9 @@ target_sources(RhythmAI PRIVATE
     Source/HostedPlugins.cpp
     Source/ProcessorMcp.cpp
     Source/FlpReader.cpp
+    Source/FlLink.cpp
+    Source/FlProject.cpp
+    Source/WinMidi.cpp
     Source/ClaudeBridge.cpp
     Source/AudioToMidi.cpp
     Source/AudioDecodeWin.cpp
@@ -107,6 +110,17 @@ target_sources(RhythmAI PRIVATE
 # El código fuente está en UTF-8 (textos en español).
 if(MSVC)
     target_compile_options(RhythmAI PRIVATE /utf-8)
+endif()
+
+# FL Link (#28): winmm para los puertos y RAIPuenteMidi.exe (fase0/Puente) cuando JUCE no puede
+# abrirlos porque FL ya los tiene. La CI lo copia dentro del .vst3 (Contents/x86_64-win).
+if(WIN32)
+    target_link_libraries(RhythmAI PRIVATE winmm)
+    add_executable(RAIPuenteMidi WIN32 fase0/Puente/PuenteMidi.cpp)
+    target_link_libraries(RAIPuenteMidi PRIVATE ws2_32 winmm)
+    if(MSVC)
+        target_compile_options(RAIPuenteMidi PRIVATE /utf-8 /W3)
+    endif()
 endif()
 
 # En Linux, JUCE usa libcurl para HTTP; en Windows usa WinINet (incluido en el sistema).

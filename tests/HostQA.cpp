@@ -5,6 +5,97 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 static juce::var cmd (const juce::String& json) { return juce::JSON::parse (json); }
 
+// A11 (#28): FL Link en solo lectura con un FL falso. Corre en otro hilo mientras el principal
+// atiende mensajes: así se ve que esperar a FL nunca para el hilo de mensajes.
+static int flLinkChecks (RhythmAIProcessor& proc)
+{
+    int fails = 0;
+    FlProject mute;                                          // FL que nunca contesta
+    mute.startTestMode ([] (const juce::MemoryBlock&) {}, 300);
+    FlProject talk;                                          // FL que contesta como el bridge v2
+    talk.startTestMode ([&talk] (const juce::MemoryBlock& body)
+    {
+        int client = 0, id = 0; char kind = 0; juce::String token, text;
+        if (! FlLink::decodeRequest (body, client, id, kind, token, text)) return;
+        juce::String out = "?";
+        if (text == "dump channels") out = "0|Kick|sampler|vol=0.780|pan=0.000|mute=False|mixer=1\n1|Serum 2 Lead|plugin|vol=0.500|pan=-0.200|mute=True|mixer=3\n2|808|sampler|vol=0.640|pan=0.000|mute=False|mixer=2";
+        if (text == "dump mixer") out = "0|Master|vol=0.800|pan=0.000|mute=False\n1|Kick|vol=0.700|pan=0.000|mute=False";
+        if (text == "dump patterns") out = "1|Drop|len=16\n2|Break|len=32";
+        if (text == "dump state") out = "playing=False|recording=False|tempo=150.0|songpos=0.0|mode=pattern|pattern=1|channels=3";
+        const auto reply = FlLink::encodeReply (client, id, 'O', out);
+        juce::MessageManager::callAsync ([&talk, reply] { talk.link().injectForTest (reply); });
+    }, 2000);
+
+    std::atomic<int> ticks { 0 };
+    struct Tick : juce::Timer { std::atomic<int>& n; explicit Tick (std::atomic<int>& t) : n (t) {} void timerCallback() override { ++n; } } tick (ticks);
+    tick.startTimer (20);
+
+    struct Worker : juce::Thread
+    {
+        Worker() : juce::Thread ("A11") {}
+        std::function<void()> body;
+        void run() override { body(); juce::MessageManager::getInstance()->stopDispatchLoop(); }
+    } worker;
+    juce::var silent, canales, mixer, patrones, estado, viaMcp;
+    double silentMs = 0, mcpMs = 0;
+    int ticksDuringWait = 0;
+    worker.body = [&]
+    {
+        const int before = ticks.load();
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        silent = mute.readBlocking ("canales", 300);
+        silentMs = juce::Time::getMillisecondCounterHiRes() - t0;
+        ticksDuringWait = ticks.load() - before;
+        canales = talk.readBlocking ("canales", 2000);
+        mixer = talk.readBlocking ("mixer", 2000);
+        patrones = talk.readBlocking ("patrones", 2000);
+        estado = talk.readBlocking ("estado", 2000);
+        // MCP de verdad: el plugin no tiene FL (no hay puertos FLStudioMCP aquí) → error claro y rápido.
+        juce::var call (new juce::DynamicObject());
+        call.getDynamicObject()->setProperty ("jsonrpc", "2.0");
+        call.getDynamicObject()->setProperty ("id", 7);
+        call.getDynamicObject()->setProperty ("method", "tools/call");
+        juce::var params (new juce::DynamicObject());
+        params.getDynamicObject()->setProperty ("name", "fl_canales");
+        params.getDynamicObject()->setProperty ("arguments", juce::var (new juce::DynamicObject()));
+        call.getDynamicObject()->setProperty ("params", params);
+        const auto t1 = juce::Time::getMillisecondCounterHiRes();
+        viaMcp = McpServer::postLocal (proc.getMcp().getPort(), call, 15000);
+        mcpMs = juce::Time::getMillisecondCounterHiRes() - t1;
+    };
+    worker.startThread();
+    juce::MessageManager::getInstance()->runDispatchLoop();
+    worker.stopThread (20000);
+    tick.stopTimer();
+
+    const bool silentOk = ! (bool) silent["ok"] && silentMs < 2500 && ticksDuringWait >= 5;
+    std::cout << "A11 FL que no responde: " << (silentOk ? "bien" : "MAL") << " (" << juce::roundToInt (silentMs) << " ms, "
+              << ticksDuringWait << " ticks del hilo de mensajes mientras, error \"" << silent["error"].toString() << "\")" << std::endl;
+    if (! silentOk) { ++fails; std::cout << "FALLO: A11 FL que no responde\n"; }
+
+    const auto* ch = canales["canales"].getArray();
+    const bool readOk = (bool) canales["ok"] && ch != nullptr && ch->size() == 3
+        && (*ch)[1]["nombre"].toString() == "Serum 2 Lead" && (*ch)[1]["tipo"].toString() == "plugin" && (bool) (*ch)[1]["mute"]
+        && (*ch)[2]["nombre"].toString() == "808" && (int) (*ch)[0]["mixer"] == 1
+        && mixer["mixer"].size() == 2 && mixer["mixer"][0]["nombre"].toString() == "Master"
+        && patrones["patrones"].size() == 2 && (int) patrones["patrones"][1]["len"] == 32
+        && std::abs ((double) estado["estado"]["tempo"] - 150.0) < 0.001 && estado["estado"]["mode"].toString() == "pattern";
+    std::cout << "A11 FL que responde: " << (readOk ? "bien" : "MAL") << " (canales " << (ch != nullptr ? ch->size() : -1)
+              << ", mixer " << mixer["mixer"].size() << ", patterns " << patrones["patrones"].size() << ", tempo " << estado["estado"]["tempo"].toString() << ")" << std::endl;
+    if (! readOk) { ++fails; std::cout << "FALLO: A11 lectura del FL falso\n" << juce::JSON::toString (canales) << "\n"; }
+
+    const auto text = viaMcp["result"]["content"][0]["text"].toString();
+    const bool mcpOk = (bool) viaMcp["result"]["isError"] && text.contains ("\"ok\": false") && mcpMs < 7000;
+    std::cout << "A11 MCP fl_canales sin FL: " << (mcpOk ? "bien" : "MAL") << " (" << juce::roundToInt (mcpMs) << " ms) " << text.replace ("\n", " ").substring (0, 160) << std::endl;
+    if (! mcpOk) { ++fails; std::cout << "FALLO: A11 MCP sin FL\n" << juce::JSON::toString (viaMcp) << "\n"; }
+
+    const auto tools = McpServer::toolList()["tools"];
+    int flTools = 0;
+    for (int i = 0; i < tools.size(); ++i) if (tools[i]["name"].toString().startsWith ("fl_")) ++flTools;
+    if (flTools != 4) { ++fails; std::cout << "FALLO: tools/list tiene " << flTools << " herramientas fl_* (deben ser 4)\n"; }
+    return fails;
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -118,6 +209,7 @@ int main()
         std::cout << "estado de la 1 (sin formato): " << (same ? "se carga igual" : "NO se carga igual") << std::endl;
         if (! same) { ++fails; std::cout << "FALLO: no se lee un estado de Rhythm AI 1\n"; }
     }
+    fails += flLinkChecks (*p);
     // Estado del plugin (guardar/cargar como hace FL al guardar el proyecto).
     juce::MemoryBlock state; p->getStateInformation (state);
     std::unique_ptr<RhythmAIProcessor> q (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));

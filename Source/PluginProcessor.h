@@ -10,6 +10,7 @@
 #include "Melody.h"
 #include "McpFormat.h"
 #include "McpServer.h"
+#include "FlProject.h"
 #include "SamplePlayer.h"
 #include "HostedPlugins.h"
 #include "FlpReader.h"
@@ -175,6 +176,7 @@ public:
     juce::var handleMcpCommand (const juce::var&);  // devuelve la respuesta
     juce::String mcpStatus() const { return mcp.statusText(); }
     McpServer& getMcp() { return mcp; }
+    FlProject& getFl() { return flProject; }   // FL Link en solo lectura (#28)
     // Nombre de esta instancia para Claude (vacío = el del canal de FL o "Rhythm AI N"); se guarda con el proyecto.
     void setInstanceName (const juce::String& name) { mcp.setInstanceName (name); }
     void updateTrackProperties (const TrackProperties& props) override { mcp.setHostName (props.name); }
@@ -351,6 +353,9 @@ private:
     juce::Random rng;
     juce::int64 lastSeed = 0, fixedSeed = 0, nextSeed = 0;
     SongSettings generatedWith;      // ajustes del último Generar (para explicar sus variaciones)
+
+    // Antes que mcp: el servidor (que lo usa desde su hilo) se destruye primero.
+    FlProject flProject;
 
     // El último miembro: se destruye el primero y deja de atender a Claude antes que nada.
     McpServer mcp { [this] (const juce::var& cmd) { return handleMcpCommand (cmd); } };

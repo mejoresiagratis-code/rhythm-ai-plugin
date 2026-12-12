@@ -17,6 +17,14 @@ RhythmAIProcessor::RhythmAIProcessor()
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
     startTimerHz (10);
+    // fl_estado, fl_canales, fl_mixer, fl_patrones: en el hilo del servidor, nunca en el de mensajes (ADR 0003).
+    mcp.setDirectHandler ([this] (const juce::String& tool, const juce::var&) -> juce::var
+    {
+        static const juce::StringArray tools { "fl_estado", "fl_canales", "fl_mixer", "fl_patrones" };
+        static const juce::StringArray what { "estado", "canales", "mixer", "patrones" };
+        const int k = tools.indexOf (tool);
+        return k < 0 ? juce::var() : flProject.readBlocking (what[k]);
+    });
     mcp.start();
 }
 

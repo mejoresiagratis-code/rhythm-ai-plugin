@@ -2717,6 +2717,9 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     addAndMakeVisible (undoButton);
     seedButton.onClick = [this] { showSeedMenu(); };
     addAndMakeVisible (seedButton);
+    flButton.onClick = [this] { showFlProject(); };
+    flButton.setTooltip (U ("Ver lo que hay en tu proyecto de FL (canales, mixer, patterns), sin cambiar nada."));
+    addAndMakeVisible (flButton);
     soloButton.setClickingTogglesState (true);
     soloButton.setTooltip ("Escuchar solo la pista elegida.");
     soloButton.onClick = [this]
@@ -2968,6 +2971,7 @@ void GuideOverlay::paint (juce::Graphics& g)
 RhythmAIEditor::~RhythmAIEditor()
 {
     proc.removeChangeListener (this);
+    if (flWindow != nullptr) delete flWindow.getComponent();   // usa el FlProject del procesador
     if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     tooltips.reset();
     setLookAndFeel (nullptr);
@@ -3381,6 +3385,147 @@ namespace
     };
 }
 
+// ----------------------------------------------------------------------------- Proyecto FL (#28)
+
+namespace
+{
+    // Lo que hay en el proyecto de FL abierto, en solo lectura. Nunca espera a FL: cada lectura
+    // avisa al terminar (ADR 0003), y una orden a la vez (ADR 0008).
+    class FlProjectPanel : public juce::Component
+    {
+    public:
+        explicit FlProjectPanel (FlProject& f) : fl (f)
+        {
+            state.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            state.setColour (juce::Label::textColourId, Palette::text);
+            addAndMakeVisible (state);
+            note.setText (U ("Solo lectura: Rhythm AI 2 mira tu proyecto y no cambia nada en FL. Necesita el script "
+                             "\"Claude Bridge v2\" en la entrada FLStudioMCP RX. No conecta solo al abrir el proyecto: "
+                             "pulsa Conectar cuando FL haya terminado de cargarlo."), juce::dontSendNotification);
+            note.setColour (juce::Label::textColourId, Palette::text.withAlpha (0.7f));
+            note.setFont (juce::FontOptions (13.0f));
+            addAndMakeVisible (note);
+            connect.onClick = [this] { fl.connect(); refreshState(); };
+            update.onClick = [this] { readAll(); };
+            addAndMakeVisible (connect);
+            addAndMakeVisible (update);
+            list.setMultiLine (true);
+            list.setReadOnly (true);
+            list.setScrollbarsShown (true);
+            list.setFont (juce::FontOptions (14.0f));
+            list.setColour (juce::TextEditor::backgroundColourId, Palette::panel);
+            list.setColour (juce::TextEditor::textColourId, Palette::text);
+            addAndMakeVisible (list);
+            fl.onChange = [safe = juce::Component::SafePointer<FlProjectPanel> (this)] { if (safe != nullptr) safe->refreshState(); };
+            fl.setWatching (true);
+            refreshState();
+            showCached();
+        }
+        ~FlProjectPanel() override
+        {
+            fl.setWatching (false);
+            fl.onChange = nullptr;
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto top = r.removeFromTop (30);
+            update.setBounds (top.removeFromRight (110).reduced (0, 2));
+            top.removeFromRight (6);
+            connect.setBounds (top.removeFromRight (110).reduced (0, 2));
+            state.setBounds (top);
+            note.setBounds (r.removeFromTop (48));
+            r.removeFromTop (6);
+            list.setBounds (r);
+        }
+    private:
+        void refreshState()
+        {
+            const auto s = fl.getState();
+            auto text = FlProject::stateText (s);
+            if (s == FlProject::State::NoScript || s == FlProject::State::Disconnected)
+                if (const auto d = fl.getDetail(); d.isNotEmpty()) text << " (" << d.substring (0, 90) << ")";
+            state.setText (text, juce::dontSendNotification);
+            const bool linked = s == FlProject::State::Ready || s == FlProject::State::ReadyNoPyscript || s == FlProject::State::Busy;
+            connect.setButtonText (linked ? U ("Reconectar") : U ("Conectar"));
+            update.setEnabled (s != FlProject::State::Disconnected);
+        }
+        void readAll()
+        {
+            // En serie: la siguiente lectura sale cuando llega la anterior (o vence su plazo).
+            auto safe = juce::Component::SafePointer<FlProjectPanel> (this);
+            static const juce::StringArray order { "estado", "canales", "mixer", "patrones" };
+            auto stepPtr = std::make_shared<std::function<void (int)>>();
+            *stepPtr = [safe, stepPtr] (int k)
+            {
+                if (safe == nullptr || k >= order.size()) { if (safe != nullptr) safe->showCached(); return; }
+                safe->fl.read (order[k], [safe, stepPtr, k] (bool ok, const juce::var&, const juce::String& error)
+                {
+                    if (safe == nullptr) return;
+                    if (! ok) { safe->list.setText (U ("FL no ha respondido: ") + error, false); safe->refreshState(); return; }
+                    (*stepPtr) (k + 1);
+                });
+            };
+            list.setText (U ("Leyendo de FL..."), false);
+            (*stepPtr) (0);
+        }
+        void showCached()
+        {
+            juce::String t;
+            const auto st = fl.lastRead ("estado");
+            if (st.isObject())
+                t << "PROYECTO\n  Tempo " << st["tempo"].toString() << " BPM · " << ((bool) st["playing"] ? "sonando" : "parado")
+                  << U (" · modo ") << (st["mode"].toString() == "song" ? U ("canción") : U ("pattern"))
+                  << U (" · pattern ") << st["pattern"].toString() << "\n\n";
+            auto section = [&t] (const juce::String& title, const juce::var& rows, std::function<juce::String (const juce::var&)> line)
+            {
+                if (auto* a = rows.getArray())
+                {
+                    t << title << " (" << a->size() << ")\n";
+                    for (auto& r : *a) t << "  " << line (r) << "\n";
+                    t << "\n";
+                }
+            };
+            auto pct = [] (const juce::var& v) { return juce::String (juce::roundToInt ((double) v * 100.0)) + " %"; };
+            section ("CANALES", fl.lastRead ("canales"), [pct] (const juce::var& r)
+            {
+                return juce::String ((int) r["indice"] + 1) + ". " + r["nombre"].toString() + "  (" + r["tipo"].toString() + U (") · vol ")
+                     + pct (r["vol"]) + U (" · mixer ") + r["mixer"].toString() + ((bool) r["mute"] ? U (" · mute") : juce::String());
+            });
+            section ("MIXER", fl.lastRead ("mixer"), [pct] (const juce::var& r)
+            {
+                return juce::String ((int) r["indice"] == 0 ? "Master" : r["indice"].toString() + ". " + r["nombre"].toString())
+                     + U (" · vol ") + pct (r["vol"]) + ((bool) r["mute"] ? U (" · mute") : juce::String());
+            });
+            section ("PATTERNS", fl.lastRead ("patrones"), [] (const juce::var& r)
+            {
+                return r["indice"].toString() + ". " + r["nombre"].toString() + U (" · ") + r["len"].toString() + U (" pasos");
+            });
+            list.setText (t.isEmpty() ? U ("Pulsa Conectar y luego Actualizar para ver canales, mixer y patterns.") : t, false);
+        }
+
+        FlProject& fl;
+        juce::Label state, note;
+        juce::TextButton connect { "Conectar" }, update { "Actualizar" };
+        juce::TextEditor list;
+    };
+}
+
+void RhythmAIEditor::showFlProject()
+{
+    if (flWindow != nullptr) { flWindow->toFront (true); return; }
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new FlProjectPanel (proc.getFl()));
+    o.content->setSize (620, 560);
+    o.dialogTitle = U ("Proyecto FL");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.escapeKeyTriggersCloseButton = true;
+    flWindow = o.launchAsync();
+}
+
 void RhythmAIEditor::showSeedMenu()
 {
     const auto seed = proc.getLastSeed();
@@ -3577,7 +3722,8 @@ juce::String SettingsPanel::changelog()
               "• Los 22 géneros y las 20 emociones están ahora en archivos de estilo dentro del plugin, con los mismos valores: suenan igual que en la 1.\n"
               "• Semilla visible junto a Deshacer: cópiala, fíjala (cambia la emoción y Generar repite la idea con otro color) o genera con una que guardaste. Con la misma semilla y los mismos ajustes salen las mismas variaciones.\n"
               "• ¿Por qué suena así? (en el menú de la semilla): cada valor de la variación con quién lo decidió (estilo, emoción, parte, tú, descripción o azar) y botón para copiarlo como CSV.\n"
-              "• Para Claude: un nombre por idea en ajustes_de_pista (relacion_kick, rol, voicing, forma, complejidad y relleno para todo el kit). Los nombres viejos siguen valiendo y avisan de que están obsoletos.\n\n"
+              "• Para Claude: un nombre por idea en ajustes_de_pista (relacion_kick, rol, voicing, forma, complejidad y relleno para todo el kit). Los nombres viejos siguen valiendo y avisan de que están obsoletos.\n"
+              "• Botón Proyecto FL: ve los canales, el mixer, los patterns y el tempo de tu proyecto de FL, sin cambiar nada (necesita el script Claude Bridge v2). Conecta solo cuando lo pulsas, nunca mientras FL abre el proyecto. Claude puede leer lo mismo con fl_estado, fl_canales, fl_mixer y fl_patrones.\n\n"
               "v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"
@@ -4083,6 +4229,8 @@ void RhythmAIEditor::resized()
     undoButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (6);
     seedButton.setBounds (tools.removeFromRight (150).reduced (0, 2));
+    tools.removeFromRight (6);
+    flButton.setBounds (tools.removeFromRight (110).reduced (0, 2));
     tools.removeFromRight (12);
     densityArea = {};
     swingL.setBounds (tools.removeFromLeft (48));

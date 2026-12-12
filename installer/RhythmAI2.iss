@@ -44,6 +44,8 @@ Type: filesandordirs; Name: "{commoncf64}\VST3\Rhythm AI 2.vst3"
 [Files]
 Source: "{#BuildDir}\VST3\Rhythm AI 2.vst3\*"; DestDir: "{commoncf64}\VST3\Rhythm AI 2.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#BuildDir}\Standalone\Rhythm AI 2.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Puente MIDI de FL Link (#28): el plugin lo arranca si FL ya tiene abiertos los puertos FLStudioMCP.
+Source: "{#BuildDir}\Standalone\RAIPuenteMidi.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; ONNX Runtime para pasar audio a MIDI (Basic Pitch); el VST3 lleva su copia dentro de la carpeta .vst3.
 Source: "{#BuildDir}\Standalone\RhythmAI-onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
 

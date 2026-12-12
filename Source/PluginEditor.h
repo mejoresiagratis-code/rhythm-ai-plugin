@@ -682,6 +682,8 @@ private:
     void showSettings();
     void showSeedMenu();       // semilla: copiar, fijar, repetir otra y "¿Por qué suena así?"
     void showExplain();
+    void showFlProject();      // Proyecto FL (#28): lo que hay en FL, en solo lectura
+    juce::Component::SafePointer<juce::DialogWindow> flWindow;
     void showPresetMenu();
     void presetChosen (int result, const juce::Array<juce::File>& files);
     void loadPresetFile (const juce::File&);
@@ -723,7 +725,7 @@ private:
     void fillMoodBox (const juce::String& style, const juce::String& current);
     void showIdeasMenu();
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, seedButton, newButton { "Nuevo" },
+                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, seedButton, flButton { "Proyecto FL" }, newButton { "Nuevo" },
                      presetButton { "Presets" };
 
     juce::Label densityL, swingL;

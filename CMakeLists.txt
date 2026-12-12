@@ -58,7 +58,7 @@ endif()
 
 # Modelo de Basic Pitch (Spotify, Apache 2.0) y archivos de estilo (un JSON por género, #22) dentro del plugin.
 file(GLOB RHYTHMAI_ESTILOS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/estilos/*.json)
-juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx ${RHYTHMAI_ESTILOS})
+juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx Resources/mcp/herramientas.json ${RHYTHMAI_ESTILOS})
 if(UNIX)
     set_target_properties(RhythmAIData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()

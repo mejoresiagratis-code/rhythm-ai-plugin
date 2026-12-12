@@ -1679,6 +1679,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
             for (auto& prop : e->getProperties()) reply->setProperty (prop.name, prop.value);
     }
 
+    if (! errors.isEmpty()) ok = false;   // F6: un valor no válido es un error (lo demás se aplica y sale en "hecho")
     reply->setProperty ("ok", ok);
     if (! done.isEmpty()) reply->setProperty ("hecho", done.joinIntoString ("\n"));
     if (! errors.isEmpty()) reply->setProperty ("avisos", errors.joinIntoString ("\n"));

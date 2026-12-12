@@ -5,6 +5,26 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 static juce::var cmd (const juce::String& json) { return juce::JSON::parse (json); }
 
+namespace juce::detail { bool dispatchNextMessageOnSystemQueue (bool returnIfNoPendingMessages); }   // de JUCE (juce_events)
+
+// Corre body en otro hilo mientras el principal atiende mensajes (como el servidor MCP en FL).
+// Sin runDispatchLoop/stopDispatchLoop: tras parar el bucle una vez, JUCE no deja volver a arrancarlo.
+static void onWorker (std::function<void()> body)
+{
+    std::atomic<bool> done { false };
+    struct Worker : juce::Thread
+    {
+        Worker() : juce::Thread ("QA") {}
+        std::function<void()> body;
+        void run() override { body(); }
+    } worker;
+    worker.body = [&] { body(); done = true; };
+    worker.startThread();
+    while (! done.load())
+        if (! juce::detail::dispatchNextMessageOnSystemQueue (true)) juce::Thread::sleep (1);
+    worker.stopThread (30000);
+}
+
 // A11 (#28): FL Link en solo lectura con un FL falso. Corre en otro hilo mientras el principal
 // atiende mensajes: así se ve que esperar a FL nunca para el hilo de mensajes.
 static int flLinkChecks (RhythmAIProcessor& proc)
@@ -30,16 +50,10 @@ static int flLinkChecks (RhythmAIProcessor& proc)
     struct Tick : juce::Timer { std::atomic<int>& n; explicit Tick (std::atomic<int>& t) : n (t) {} void timerCallback() override { ++n; } } tick (ticks);
     tick.startTimer (20);
 
-    struct Worker : juce::Thread
-    {
-        Worker() : juce::Thread ("A11") {}
-        std::function<void()> body;
-        void run() override { body(); juce::MessageManager::getInstance()->stopDispatchLoop(); }
-    } worker;
     juce::var silent, canales, mixer, patrones, estado, viaMcp;
     double silentMs = 0, mcpMs = 0;
     int ticksDuringWait = 0;
-    worker.body = [&]
+    auto body = [&]
     {
         const int before = ticks.load();
         const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -63,9 +77,7 @@ static int flLinkChecks (RhythmAIProcessor& proc)
         viaMcp = McpServer::postLocal (proc.getMcp().getPort(), call, 15000);
         mcpMs = juce::Time::getMillisecondCounterHiRes() - t1;
     };
-    worker.startThread();
-    juce::MessageManager::getInstance()->runDispatchLoop();
-    worker.stopThread (20000);
+    onWorker (body);
     tick.stopTimer();
 
     const bool silentOk = ! (bool) silent["ok"] && silentMs < 2500 && ticksDuringWait >= 5;
@@ -93,6 +105,117 @@ static int flLinkChecks (RhythmAIProcessor& proc)
     int flTools = 0;
     for (int i = 0; i < tools.size(); ++i) if (tools[i]["name"].toString().startsWith ("fl_")) ++flTools;
     if (flTools != 4) { ++fails; std::cout << "FALLO: tools/list tiene " << flTools << " herramientas fl_* (deben ser 4)\n"; }
+    return fails;
+}
+
+static juce::var rpc (const juce::String& method, const juce::var& params, int id = 1)
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("jsonrpc", "2.0");
+    o->setProperty ("id", id);
+    o->setProperty ("method", method);
+    o->setProperty ("params", params);
+    return juce::var (o);
+}
+
+static juce::var toolCall (int port, const juce::String& tool, const juce::String& argsJson, double& ms)
+{
+    auto* params = new juce::DynamicObject();
+    params->setProperty ("name", tool);
+    params->setProperty ("arguments", juce::JSON::parse (argsJson));
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    auto r = McpServer::postLocal (port, rpc ("tools/call", juce::var (params)), 20000);
+    ms = juce::Time::getMillisecondCounterHiRes() - t0;
+    return r;
+}
+
+// A7 (#27): servidor MCP 2.0. Dos clientes a la vez, respuestas de menos de 1 s (salvo fl_*),
+// versión de protocolo (F3), lotes (F4), valores fuera de rango o no válidos (F5, F6) y borrar preset (F2).
+static int mcpChecks (RhythmAIProcessor& proc)
+{
+    int fails = 0;
+    auto fail = [&fails] (const juce::String& what) { ++fails; std::cout << "FALLO: " << what << "\n"; };
+    const int port = proc.getMcp().getPort();
+    proc.getFl().startTestMode ([] (const juce::MemoryBlock&) {}, 3000);   // FL que tarda: fl_canales espera 3 s
+
+    onWorker ([&]
+    {
+        // Dos clientes: uno espera a FL y el otro no tiene que esperar a ese.
+        double slowMs = 0, fastMs = 0;
+        juce::var slow;
+        struct Slow : juce::Thread
+        {
+            Slow (int p, juce::var& r, double& m) : juce::Thread ("cliente lento"), port (p), result (r), ms (m) {}
+            void run() override { result = toolCall (port, "fl_canales", "{}", ms); }
+            int port; juce::var& result; double& ms;
+        } slowClient (port, slow, slowMs);
+        slowClient.startThread();
+        juce::Thread::sleep (150);
+        const auto fast = toolCall (port, "estado_rhythm_ai", R"({"con_notas":false})", fastMs);
+        slowClient.stopThread (15000);
+        const bool both = ! (bool) fast["result"]["isError"] && fastMs < 1000 && slowMs > 2500 && slow["result"].isObject();
+        std::cout << "A7 dos clientes a la vez: " << (both ? "bien" : "MAL") << " (estado en " << juce::roundToInt (fastMs)
+                  << " ms mientras fl_canales esperaba a FL " << juce::roundToInt (slowMs) << " ms)" << std::endl;
+        if (! both) fail ("A7 dos clientes a la vez");
+
+        // Cada herramienta del plugin responde en menos de 1 s.
+        const std::vector<std::pair<juce::String, juce::String>> calls {
+            { "estado_rhythm_ai", "{}" }, { "cambiar_ajustes", R"({"ajustes":{"genero":"Techno"}})" },
+            { "generar_en_plugin", R"({"semilla":77})" }, { "elegir_variacion", R"({"indice":1})" },
+            { "describir_opciones", R"({"pista":"bajo"})" }, { "ajustes_de_pista", R"({"pista":"bajo","densidad":60})" },
+            { "ajustes_en_vivo", R"({"pista":"kick","densidad":1})" }, { "escuchar", R"({"ver":"todas"})" },
+            { "sonido_de_pista", "{}" }, { "presets", R"({"accion":"lista"})" }, { "peticion_pendiente", "{}" },
+            { "editar_notas", R"({"pista":"kick","cambios":[{"accion":"poner","paso":3}]})" },
+            { "deshacer_o_nuevo", R"({"accion":"deshacer"})" }, { "instancias", "{}" } };
+        double worst = 0; juce::String worstTool;
+        for (auto& [tool, args] : calls)
+        {
+            double ms = 0;
+            const auto r = toolCall (port, tool, args, ms);
+            if (! r["result"].isObject()) fail ("A7 " + tool + " sin respuesta");
+            if (ms > worst) { worst = ms; worstTool = tool; }
+        }
+        std::cout << "A7 respuestas: la más lenta " << worstTool << " " << juce::roundToInt (worst) << " ms" << std::endl;
+        if (worst >= 1000) fail ("A7 una respuesta tarda 1 s o más: " + worstTool);
+
+        // F3: versión de protocolo.
+        auto init = [port] (const juce::String& v)
+        {
+            auto* p = new juce::DynamicObject();
+            p->setProperty ("protocolVersion", v);
+            return McpServer::postLocal (port, rpc ("initialize", juce::var (p)), 5000)["result"]["protocolVersion"].toString();
+        };
+        const auto weird = init ("1999-01-01"), known = init ("2025-06-18");
+        std::cout << "F3 versión: 1999-01-01 -> " << weird << ", 2025-06-18 -> " << known << std::endl;
+        if (weird != "2026-07-28" || known != "2025-06-18") fail ("F3 versión de protocolo");
+
+        // F4: un lote → -32600.
+        juce::Array<juce::var> batch { rpc ("ping", juce::var (new juce::DynamicObject()), 1), rpc ("ping", juce::var (new juce::DynamicObject()), 2) };
+        const auto b = McpServer::postLocal (port, batch, 5000);
+        std::cout << "F4 lote: " << b["error"]["code"].toString() << std::endl;
+        if ((int) b["error"]["code"] != -32600) fail ("F4 lote");
+
+        // F5 y F6: fuera de rango o no válido → isError y no se aplica.
+        double ms = 0;
+        auto isError = [] (const juce::var& r) { return (bool) r["result"]["isError"]; };
+        const auto bpmBefore = proc.settings.bpm;
+        const bool f5a = isError (toolCall (port, "ajustes_de_pista", R"({"pista":"bajo","densidad":500})", ms));
+        const bool f5b = isError (toolCall (port, "ajustes_de_pista", R"({"pista":"bajo","octava":9})", ms));
+        const bool f5c = isError (toolCall (port, "cambiar_ajustes", R"({"ajustes":{"bpm":-5}})", ms)) && std::abs (proc.settings.bpm - bpmBefore) < 0.001;
+        const bool f6 = isError (toolCall (port, "ajustes_de_pista", R"({"pista":"bajo","opcion_b":"Valor inventado"})", ms));
+        const bool density = juce::roundToInt (proc.settings.instruments[(size_t) Instrument::Bass].density * 100.0f) == 60;
+        std::cout << "F5/F6 valores no válidos: densidad 500 " << f5a << ", octava 9 " << f5b << ", bpm -5 " << f5c << ", opcion_b inventada " << f6
+                  << ", densidad sin tocar " << density << std::endl;
+        if (! (f5a && f5b && f5c && f6 && density)) fail ("F5/F6 valores no válidos");
+
+        // F2: borrar un preset.
+        toolCall (port, "presets", R"({"accion":"guardar","nombre":"qa-borrar"})", ms);
+        const auto del = toolCall (port, "presets", R"({"accion":"borrar","nombre":"qa-borrar"})", ms);
+        const auto missing = toolCall (port, "presets", R"({"accion":"borrar","nombre":"qa-no-existe"})", ms);
+        const bool f2 = ! isError (del) && isError (missing);
+        std::cout << "F2 borrar preset: " << (f2 ? "bien" : "MAL") << std::endl;
+        if (! f2) fail ("F2 borrar preset");
+    });
     return fails;
 }
 
@@ -210,6 +333,7 @@ int main()
         if (! same) { ++fails; std::cout << "FALLO: no se lee un estado de Rhythm AI 1\n"; }
     }
     fails += flLinkChecks (*p);
+    fails += mcpChecks (*p);
     // Estado del plugin (guardar/cargar como hace FL al guardar el proyecto).
     juce::MemoryBlock state; p->getStateInformation (state);
     std::unique_ptr<RhythmAIProcessor> q (dynamic_cast<RhythmAIProcessor*> (createPluginFilter()));

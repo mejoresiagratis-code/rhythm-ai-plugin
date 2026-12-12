@@ -2,6 +2,7 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <functional>
+#include <vector>
 
 // ============================================================================
 // Servidor MCP dentro del plugin: escucha en 127.0.0.1 (HTTP, JSON-RPC) y
@@ -88,7 +89,9 @@ private:
     Activity activity;
     std::shared_ptr<std::atomic<bool>> alive;
     juce::CriticalSection pendingLock;
-    std::shared_ptr<juce::WaitableEvent> pending;
+    std::vector<std::shared_ptr<juce::WaitableEvent>> pending;   // órdenes esperando al plugin (una por conexión)
+    void wakeAll();                                              // al parar: nadie se queda esperando
+    static constexpr int kConnections = 8;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (McpServer)
 };

@@ -554,7 +554,12 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             auto& c = settings.pieces[(size_t) ref.piece];
             if (cmd.hasProperty ("activa"))    { c.enabled = (bool) cmd["activa"]; changed.add (c.enabled ? "activa" : "apagada"); }
             if (cmd.hasProperty ("bloqueada")) { c.locked = (bool) cmd["bloqueada"]; changed.add (c.locked ? "bloqueada" : "desbloqueada"); }
-            if (cmd.hasProperty ("densidad"))  { c.density = juce::jlimit (0.0f, 1.0f, (float) (double) cmd["densidad"] / 100.0f); changed.add ("densidad " + cmd["densidad"].toString() + " %"); }
+            if (cmd.hasProperty ("densidad"))
+            {
+                const double d = (double) cmd["densidad"];
+                if (d < 0.0 || d > 100.0) errors.add (U ("densidad fuera de rango (0-100 %): ") + cmd["densidad"].toString());
+                else { c.density = (float) (d / 100.0); changed.add ("densidad " + juce::String (juce::roundToInt (d)) + " %"); }
+            }
             const bool isKick = juce::String (DrumMap::all()[(size_t) ref.piece].id) == "kick";
             const juce::StringArray complexity { U ("Según género"), "Simple", "Complejo" };
             if (cmd.hasProperty ("complejidad"))
@@ -593,8 +598,18 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             const auto& info = infoFor (ref.type);
             if (cmd.hasProperty ("activa"))    { c.enabled = (bool) cmd["activa"]; changed.add (c.enabled ? "activa" : "apagada"); }
             if (cmd.hasProperty ("bloqueada")) { c.locked = (bool) cmd["bloqueada"]; changed.add (c.locked ? "bloqueada" : "desbloqueada"); }
-            if (cmd.hasProperty ("densidad"))  { c.density = juce::jlimit (0.0f, 1.0f, (float) (double) cmd["densidad"] / 100.0f); changed.add ("densidad " + cmd["densidad"].toString() + " %"); }
-            if (cmd.hasProperty ("octava"))    { c.octave = juce::jlimit (-2, 2, (int) cmd["octava"]); changed.add ("octava " + juce::String (c.octave)); }
+            if (cmd.hasProperty ("densidad"))
+            {
+                const double d = (double) cmd["densidad"];
+                if (d < 0.0 || d > 100.0) errors.add (U ("densidad fuera de rango (0-100 %): ") + cmd["densidad"].toString());
+                else { c.density = (float) (d / 100.0); changed.add ("densidad " + juce::String (juce::roundToInt (d)) + " %"); }
+            }
+            if (cmd.hasProperty ("octava"))
+            {
+                const int o = (int) cmd["octava"];
+                if (o < -2 || o > 2) errors.add (U ("octava fuera de rango (-2 a +2): ") + cmd["octava"].toString());
+                else { c.octave = o; changed.add ("octava " + juce::String (c.octave)); }
+            }
             if (cmd.hasProperty ("relacion_kick"))
             {
                 const int v = ref.type == Instrument::Bass ? matchValue (cmd["relacion_kick"], kickRelationValues()) : -1;
@@ -669,9 +684,13 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         if (cmd.hasProperty ("densidad"))
         {
             if (! needTrack()) return outVar;
-            const int d = juce::jlimit (-2, 2, (int) cmd["densidad"]);
-            if (ref.piece >= 0) setLivePieceDensity (ref.piece, d); else setLiveDensity (ref.type, d);
-            done.add (U ("Densidad en vivo de ") + trackId (ref) + ": " + juce::String (d));
+            const int d = (int) cmd["densidad"];
+            if (d < -2 || d > 2) errors.add (U ("densidad en vivo fuera de rango (-2 a +2): ") + cmd["densidad"].toString());
+            else
+            {
+                if (ref.piece >= 0) setLivePieceDensity (ref.piece, d); else setLiveDensity (ref.type, d);
+                done.add (U ("Densidad en vivo de ") + trackId (ref) + ": " + juce::String (d));
+            }
         }
         if (cmd.hasProperty ("swing"))
         {
@@ -881,8 +900,11 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         else if (what == "borrar")
         {
             auto f = findPreset();
-            if (f.existsAsFile() && f.hasFileExtension ("rhythmai") && f.moveToTrash()) done.add (U ("Preset a la papelera: ") + f.getFileName());
-            else { ok = false; errors.add (U ("no encuentro el preset ") + name); }
+            // F2: si no hay papelera (o falla), se borra; y el mensaje dice lo que pasó de verdad.
+            if (! f.existsAsFile() || ! f.hasFileExtension ("rhythmai")) { ok = false; errors.add (U ("no encuentro el preset ") + name); }
+            else if (f.moveToTrash()) done.add (U ("Preset a la papelera: ") + f.getFileName());
+            else if (f.deleteFile()) done.add (U ("Preset borrado (no se pudo mandar a la papelera): ") + f.getFileName());
+            else { ok = false; errors.add (U ("el preset existe pero no se puede borrar: ") + f.getFullPathName()); }
         }
         else if (what != "lista") { ok = false; errors.add (U ("accion debe ser lista, guardar, cargar o borrar")); }
         juce::StringArray names;

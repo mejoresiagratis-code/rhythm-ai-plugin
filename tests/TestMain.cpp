@@ -20,6 +20,7 @@
 #include "../Source/AudioToMidi.h"
 #include "../Source/Style.h"
 #include "../Source/Engine.h"
+#include "../Source/Compose.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -153,10 +154,64 @@ static int audioToMidiCli (int argc, char** argv)
     return 0;
 }
 
+// A9: escribe N casos aleatorios de compose (con su resultado de C++) para que tools/qa/compose_ref.py los recalcule.
+static int composeDump (const juce::String& path, int count, juce::int64 seed)
+{
+    juce::Random r (seed);
+    auto randomClip = [&r] (int ppq)
+    {
+        Engine::Clip c; c.track = "bajo"; c.ppq = ppq; c.bars = 1 + r.nextInt (4);
+        const int n = r.nextInt (12);
+        for (int i = 0; i < n; ++i)
+        {
+            Engine::ClipNote m;
+            m.tick = r.nextInt (c.bars * ppq * 4);
+            m.length = 1 + r.nextInt (ppq * 2);
+            m.pitch = 24 + r.nextInt (60);
+            m.velocity = 1 + r.nextInt (127);
+            c.notes.push_back (m);
+        }
+        return c;
+    };
+    auto toVar = [] (const Engine::Clip& c)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("ppq", c.ppq); o->setProperty ("bars", c.bars);
+        juce::Array<juce::var> notes;
+        for (auto& n : c.notes) notes.add (juce::Array<juce::var> { n.tick, n.length, n.pitch, n.velocity });
+        o->setProperty ("notes", notes);
+        return juce::var (o);
+    };
+    juce::Array<juce::var> cases;
+    const char* modes[] = { "replace", "after", "before", "at" };
+    for (int i = 0; i < count; ++i)
+    {
+        const auto cur = randomClip (96), inc = randomClip (r.nextInt (6) == 0 ? 480 : 96);
+        Compose::SendOp op;
+        const int m = r.nextInt (4);
+        op.mode = (Compose::Mode) m;
+        op.bar = 1 + r.nextInt (6);
+        op.toPhrase = r.nextBool();
+        op.phraseBars = 2 + r.nextInt (3) * 2;
+        op.replaceSpan = r.nextBool();
+        const auto res = Compose::compose (cur, inc, op);
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("current", toVar (cur)); o->setProperty ("incoming", toVar (inc));
+        auto* po = new juce::DynamicObject();
+        po->setProperty ("mode", modes[m]); po->setProperty ("bar", op.bar); po->setProperty ("toPhrase", op.toPhrase);
+        po->setProperty ("phrase", op.phraseBars); po->setProperty ("replaceSpan", op.replaceSpan);
+        o->setProperty ("op", juce::var (po));
+        o->setProperty ("result", toVar (res));
+        cases.add (juce::var (o));
+    }
+    return juce::File (path).replaceWithText (juce::JSON::toString (juce::var (cases), true)) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
+    if (argc > 4 && juce::String (argv[1]) == "--compose-dump") return composeDump (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getLargeIntValue());
     if (argc > 2 && juce::String (argv[1]) == "--tabla")
     {
         // Tabla de valores de un género (y emoción) con su origen, en CSV: RhythmAITests --tabla "Gabber 90s" [Oscuro]
@@ -1926,6 +1981,83 @@ int main (int argc, char** argv)
             SongSettings k; k.fromVar (j.toVar());
             CHECK (k.part == Arrange::Outro, U ("la parte no se guarda en el proyecto"));
         }
+    }
+
+    // ---- Fase 2 #31: compose, slice, isStepGrid y diff
+    {
+        using Engine::Clip; using Engine::ClipNote;
+        auto mk = [] (int bars, std::initializer_list<ClipNote> notes) { Clip c; c.track = "bajo"; c.bars = bars; c.notes = notes; return c; };
+        const Clip cur = mk (2, { { 0, 96, 36, 100 }, { 600, 100, 40, 90 } });            // termina en 700 -> compás 2 (384..767)
+        const Clip inc = mk (1, { { 0, 48, 50, 80 }, { 192, 48, 52, 80 } });
+        Compose::SendOp op;
+        CHECK (Compose::compose (cur, inc, op).notes == inc.notes, "compose sustituir");
+        op.mode = Compose::Mode::After;
+        auto a = Compose::compose (cur, inc, op);
+        CHECK (a.notes.size() == 4 && a.notes[2].tick == 768 && a.bars == 3, "compose detrás: al siguiente compás");
+        op.toPhrase = true;
+        a = Compose::compose (cur, inc, op);
+        CHECK (a.notes[2].tick == 1536 && a.bars == 5, "compose detrás: a la frase de 4 compases");
+        op.mode = Compose::Mode::Before; op.toPhrase = false;
+        a = Compose::compose (cur, inc, op);
+        CHECK (a.notes.size() == 4 && a.notes[0].tick == 0 && a.notes[2].tick == 384 && a.notes[3].tick == 984 && a.bars == 3, "compose delante");
+        op.mode = Compose::Mode::At; op.bar = 2; op.replaceSpan = true;
+        Clip wide = mk (2, { { 300, 200, 36, 100 }, { 400, 10, 38, 100 } });                // la primera entra sonando al compás 2; la segunda empieza dentro
+        a = Compose::compose (wide, inc, op);
+        CHECK (a.notes.size() == 3 && a.notes[0].length == 84 && a.notes[1].tick == 384, "compose en el compás 2 sustituyendo el tramo");
+        CHECK (Compose::compose (Clip(), inc, Compose::SendOp { Compose::Mode::After }).notes == inc.notes, "compose detrás en canal vacío = sustituir");
+
+        Compose::SliceOp so; so.size = "1/4"; so.kind = Compose::SliceKind::Reorder; so.pattern = "2-1";
+        const Clip two = mk (1, { { 0, 24, 36, 100 }, { 96, 24, 38, 100 }, { 192, 24, 40, 100 }, { 288, 24, 42, 100 } });
+        auto sl = Compose::slice (two, so);
+        CHECK (sl.notes.size() == 4 && sl.notes[0].pitch == 38 && sl.notes[1].pitch == 36 && sl.notes[2].pitch == 42, "slice reordenar 2-1");
+        so.pattern = "inverso"; sl = Compose::slice (two, so);
+        CHECK (sl.notes[0].pitch == 42 && sl.notes[3].pitch == 36, "slice inverso");
+        so.pattern = "azar"; so.seed = 7;
+        const auto r1 = Compose::slice (two, so), r2 = Compose::slice (two, so);
+        CHECK (r1.notes == r2.notes && r1.notes.size() == 4, "slice azar con la misma semilla");
+        so.kind = Compose::SliceKind::Gaps; so.pattern = "1-0";
+        sl = Compose::slice (two, so);
+        CHECK (sl.notes.size() == 2 && sl.notes[1].pitch == 40, "slice huecos");
+        so.kind = Compose::SliceKind::Stutter; so.repeats = 4;
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 } }), so);
+        CHECK (sl.notes.size() == 4 && sl.notes[1].tick == 24 && sl.notes[3].velocity < sl.notes[0].velocity, "slice stutter x4");
+        so.kind = Compose::SliceKind::Gate; so.size = "1/1";
+        sl = Compose::slice (mk (1, { { 0, 96, 36, 100 } }), so);
+        CHECK (sl.notes.size() == 4 && sl.notes[3].velocity < sl.notes[0].velocity, "slice gate en semicorcheas");
+        so.kind = Compose::SliceKind::Reverse; so.size = "1/4";
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 }, { 48, 24, 38, 100 } }), so);
+        CHECK (sl.notes.size() == 2 && sl.notes[0].tick == 24 && sl.notes[1].tick == 72, "slice reverse");
+        so.kind = Compose::SliceKind::Double;
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 } }), so);
+        CHECK (sl.notes.size() == 2 && sl.notes[1].tick == 48 && sl.notes[0].length == 12, "slice doble tiempo");
+        so.kind = Compose::SliceKind::Half;
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 }, { 60, 24, 38, 100 } }), so);
+        CHECK (sl.notes.size() == 1 && sl.notes[0].length == 48, "slice medio tiempo");
+        so.kind = Compose::SliceKind::Reorder; so.pattern = "1-2"; so.size = "1/2";
+        const Clip held = mk (1, { { 0, 384, 36, 100 } });                                   // una nota larga atraviesa los cortes
+        CHECK (Compose::slice (held, so).notes.size() == 1, "slice sin re-atacar: la nota queda en su trozo");
+        so.reattack = true;
+        CHECK (Compose::slice (held, so).notes.size() == 2, "slice con re-atacar: la nota vuelve a sonar");
+        CHECK (Compose::pieces (held, so).size() == 2, "slice: trozos por separado");
+        Compose::SliceOp bad; bad.size = "1/3";
+        CHECK (Compose::slice (two, bad).notes == two.notes, "slice con tamaño inválido devuelve el original");
+        CHECK (Compose::sliceLabel (so).contains ("1/2"), "slice: etiqueta con el tamaño");
+
+        CHECK (Compose::isStepGrid (mk (1, { { 0, 24, 36, 100 }, { 24, 24, 38, 100 } })), "isStepGrid: en rejilla");
+        CHECK (! Compose::isStepGrid (mk (1, { { 5, 24, 36, 100 } })), "isStepGrid: microtiempo");
+        CHECK (! Compose::isStepGrid (mk (1, { { 0, 24, 36, 100 }, { 0, 10, 36, 90 } })), "isStepGrid: dos notas iguales en un paso");
+        const auto df = Compose::diff (two, mk (1, { { 0, 24, 36, 100 }, { 96, 12, 38, 100 }, { 192, 24, 41, 100 } }));
+        CHECK (df.added.size() == 1 && df.removed.size() == 2 && df.changed.size() == 1 && ! df.same(), "diff: añadida, quitadas y cambiada");
+        CHECK (Compose::diff (two, two).same(), "diff de un clip consigo mismo");
+
+        // Reproducible: con toClips de una variación real, trocear todas las pistas con la misma semilla mantiene su número de compases.
+        SongSettings ss; ss.bars = 4;
+        const auto clips = Engine::toClips (Engine::generate (ss, 1, 42).front());
+        Compose::SliceOp ao; ao.size = "1/4"; ao.pattern = "azar"; ao.seed = 11;
+        const auto cut = Compose::sliceAll (clips, ao);
+        CHECK (cut.size() == clips.size(), "sliceAll: una pista por pista");
+        for (size_t i = 0; i < cut.size(); ++i)
+            CHECK (cut[i].bars == clips[i].bars && cut[i].track == clips[i].track, "sliceAll conserva compases y nombre");
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

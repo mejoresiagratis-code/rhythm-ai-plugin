@@ -115,8 +115,8 @@ footer{color:var(--faint);font-size:13px}
 
 <header class="band hero">
 <div class="in">
-<h1>Rhythm AI 2: estamos al principio de la Fase 1</h1>
-<p class="lead">La versión 1 quedó cerrada en <b>v1.0.58</b> y la Fase 0 se probó entera en tu FL. Ahora empieza la <b>Fase 1 · Base y verdad</b>, que se compila como <b>v2.0.0</b> con el nombre <b>Rhythm AI 2</b>. Esta página junta todo el plan, lo hecho y las skills de música que harán más ricas las partes de cada instrumento.</p>
+<h1>Rhythm AI 2: la Fase 1 tiene el código hecho</h1>
+<p class="lead">La versión 1 quedó cerrada en <b>v1.0.58</b> y la Fase 0 se probó entera en tu FL. La <b>Fase 1 · Base y verdad</b> (v2.0.N, <b>Rhythm AI 2</b>) tiene el código hecho en el PR 54  (Newstyle ya con reglas propias) y probada en tu FL el 12 dic: espera tu "súbelo". Esta página junta todo el plan, lo hecho y las skills de música que harán más ricas las partes de cada instrumento.</p>
 
 <div class="pl" aria-label="Fases como lista de reproducción">
 <div class="ruler"><div></div><div id="rul"></div></div>
@@ -134,7 +134,7 @@ footer{color:var(--faint);font-size:13px}
 <div class="fig"><b class="g">13 de 45</b><span>issues cerrados (#7-#19)</span></div>
 <div class="fig"><b>v1.0.58</b><span>última versión 1 (PR 49, 11 dic)</span></div>
 <div class="fig"><b class="g">9</b><span>pruebas de FL respondidas en la Fase 0</span></div>
-<div class="fig"><b class="o">11</b><span>issues abiertos en la Fase 1</span></div>
+<div class="fig"><b class="o">9 de 11</b><span>issues de la Fase 1 con el código hecho (PR 54)</span></div>
 <div class="fig"><b>8</b><span>skills de música útiles de 32</span></div>
 </div>
 </div>
@@ -221,7 +221,7 @@ footer{color:var(--faint);font-size:13px}
 </div></section>
 
 <section class="band alt" id="fases"><div class="in">
-<h2>Fases e issues: dos fases cerradas, la Fase 1 empieza</h2>
+<h2>Fases e issues: dos fases cerradas, la Fase 1 con el código hecho</h2>
 <p>Unas 9-11 semanas sin contar la fase opcional. Cada fase es un hito en GitHub y cada tarea un issue asignado a ti. La Fase 2 ya tiene su <a href="https://claude.ai/artifact/WUbvvkFw2krUzK2TWbSnFo">plan semana a semana</a>.</p>
 <div class="ph" id="ph"></div>
 </div></section>
@@ -237,7 +237,7 @@ footer{color:var(--faint);font-size:13px}
 <section class="band next" id="siguiente"><div class="in">
 <h2>Siguiente paso: la base de la Fase 1, en una rama nueva desde main</h2>
 <ul>
-<li>Orden propuesto: #20 modelo con deshacer y estado formato 2 → #21 motor como librería → #22 estilo como datos → #23 traza y semilla → #24 y #25 datos muertos y duplicados → #27 MCP → #28 FL Link en solo lectura → #29 pestaña Patrones → #30 pruebas en la CI. #26 (Newstyle) espera tu decisión.</li>
+<li>Orden propuesto: #20 modelo con deshacer y estado formato 2 → #21 motor como librería → #22 estilo como datos → #23 traza y semilla → #24 y #25 datos muertos y duplicados → #27 MCP → #28 FL Link en solo lectura → #29 pestaña Patrones → #30 pruebas en la CI. #26 (Newstyle): género propio, lead AAAB (el pito repite y cae).</li>
 <li>En #22 se reservan los campos que piden las skills: progresiones por género, emoción y parte; registro por rol; forma de la frase y del tema. Sin cambiar el sonido todavía.</li>
 <li>Al compilar, el instalador sale como <b>Rhythm AI 2 v2.0.0</b>. Las versiones 1.x.x ya no se tocan.</li>
 </ul>
@@ -341,7 +341,7 @@ document.getElementById('inst').innerHTML=ins.map(i=>`<div class="ins" style="--
 const F=[
  {n:'Ya · v1 estable',st:'d',m:'Hecha el 11 dic · v1.0.58 (PR 49)',i:[['#7','Fallo F1: getStateInformation lee memoria liberada',1],['#8','pluginval obligatorio en la compilación de Windows',1],['#9','M2 en FL: guardar, cerrar y abrir el proyecto',1]]},
  {n:'Fase 0 · Pruebas en FL',st:'d',m:'Hecha el 11 dic · kit RAI-Fase0-0.1.12',i:[['#10','Plugin mínimo de prueba (FL Link PoC)',1],['#11','Bridge v2: lista blanca, token y troceo con id',1],['#12','P-01: el VST abre loopMIDI dentro de FL',1],['#13','P-03: el script del piano roll lee y escribe',1],['#14','P-04: Ctrl+Alt+Y desde el plugin',1],['#15','P-05: abrir el piano roll pedido',1],['#16','P-06: pasos de batería por API',1],['#17','P-08: audio del mixer',1],['#18','P-02, P-09, P-11, P-12, P-13',1],['#19','Tabla de capacidades con los resultados',1]]},
- {n:'Fase 1 · Base y verdad',st:'n',m:'Ahora · 2-3 semanas · v2.0.0 "Rhythm AI 2"',i:[['#20','Modelo 2.0: ValueTree + UndoManager y estado JSON formato 2'],['#21','Motor como librería: generate/vary/explain/styleTable'],['#22','Estilo como datos: un archivo por género','skills: reservar campos'],['#23','Traza del origen de cada valor y semilla visible'],['#24','Arreglar datos muertos y pisados'],['#25','Unificar duplicados en datos y MCP (con alias)'],['#26','Decidir Newstyle (F9)','espera tu decisión'],['#27','Servidor MCP 2.0 y arreglos F2-F8'],['#28','FL Link en solo lectura'],['#29','Pestaña Patrones por género y CSV'],['#30','CI: golden files MIDI, host simulado y sanitizadores','melody_to_midi.py']]},
+ {n:'Fase 1 · Base y verdad',st:'n',m:'Ahora · código hecho en el PR 54 (12 dic) · v2.0.N "Rhythm AI 2"',i:[['#20','Modelo 2.0: estado formato 2, deshacer, aviso a FL y presets de la 1',1],['#21','Motor como librería: generate/explain/styleTable',1],['#22','Estilo como datos: un archivo por género',1],['#23','Traza del origen de cada valor y semilla visible',1],['#24','Arreglar datos muertos y pisados (recetas → Fase 2, #36)',1],['#25','Unificar duplicados en datos y MCP (con alias)',1],['#26','Newstyle con reglas propias: el pito repite y cae',1],['#27','Servidor MCP 2.0 y arreglos F2-F8',1],['#28','FL Link en solo lectura (botón Proyecto FL)',1],['#29','Patrones por género y CSV',1],['#30','CI: golden files MIDI, host simulado y sanitizadores',1]]},
  {n:'Fase 2 · Envío y mejor música',st:'',m:'4 semanas · plan detallado listo (docs/2.0/fase-2.md) · versión propuesta 2.1.0',i:[['#31','compose y slice'],['#32','Enviar a FL: pasos, script, mapa pista → canal'],['#33','Editar en vivo: mixer, canales, tempo'],['#34','Valores por género y emoción en batería y swing','mood-to-music, acordes'],['#35','Capas, motivos y crítico 32 → 8','melody, hook, instrumentos'],['#36','Variaciones por distancia','arrangement'],['#37','Interfaz 2.0 completa'],['#38','Modo Fácil'],['#39','Revisión por instrumento','acordes, instrumentos'],['#51','Reglas musicales por instrumento','music-skills'],['#52','Pruebas M3-M7 y M9 en tu FL'],['#53','Comparativa a ciegas v1 / 2.0 en 5 géneros']]},
  {n:'Fase 3 · Vuelta y mixer',st:'',m:'2 semanas',i:[['#40','Traer desde FL con comparación'],['#41','Picos en vivo y efecto Oído'],['#42','Curvas de energía y groove de tus MIDIs','arrangement, structure'],['#43','Ollama como intérprete de texto','genre-translator']]},
  {n:'Fase 4 · Instalador y skill',st:'',m:'1 semana',i:[['#44','Instalador 2.0: bridge v2, scripts y Oído'],['#45','Skill fl-studio-claude v2 y asistente','+ 3 music-skills'],['#46','Pruebas M1-M15 en tu FL']]},

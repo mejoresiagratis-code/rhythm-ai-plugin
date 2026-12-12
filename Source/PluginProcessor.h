@@ -10,6 +10,7 @@
 #include "Melody.h"
 #include "McpFormat.h"
 #include "McpServer.h"
+#include "FlProject.h"
 #include "SamplePlayer.h"
 #include "HostedPlugins.h"
 #include "FlpReader.h"
@@ -17,6 +18,7 @@
 #include "Description.h"
 #include "ClaudeBridge.h"
 #include "AudioToMidi.h"
+#include "Engine.h"
 #include <map>
 
 class RhythmAIProcessor : public juce::AudioProcessor,
@@ -99,6 +101,18 @@ public:
     bool undo();                                    // deshace la última edición manual de la variación elegida
     bool canUndo() const { return ! undoStack.empty(); }
 
+    // Semilla (#23): la del último Generar con el motor de reglas. Fija = todos los Generar usan esa.
+    juce::int64 getLastSeed() const { return lastSeed; }
+    juce::int64 getFixedSeed() const { return fixedSeed; }
+    void setFixedSeed (juce::int64 seed) { fixedSeed = juce::jlimit ((juce::int64) 0, Engine::kMaxSeed, seed); sendChangeMessage(); }
+    void generateWithSeed (juce::int64 seed) { nextSeed = seed; generate (false); }   // una vez, sin fijarla
+    // "¿Por qué suena así?": valores de la variación elegida y quién los decidió (vacío si no es del motor).
+    std::vector<Engine::TraceRow> explainSelected() const;
+    juce::String explainSelectedCsv() const;
+    const SongSettings& getGeneratedWith() const { return generatedWith; }   // ajustes del último Generar (Patrones por género)
+    juce::String undoName() const;   // "Generar", "Editar notas"... (vacío si no hay nada que deshacer)
+    void pushUndo (const juce::String& name);
+
     // Para arrastrar al DAW (percusión: un elemento → su .mid en C5; varios → un .mid, una nota por elemento).
     // piece >= 0: solo esa pieza de percusión (kick, snare...), en su nota de salida (C5 por defecto).
     juce::File exportTrackToTemp (Instrument, int piece = -1) const;
@@ -163,6 +177,7 @@ public:
     juce::var handleMcpCommand (const juce::var&);  // devuelve la respuesta
     juce::String mcpStatus() const { return mcp.statusText(); }
     McpServer& getMcp() { return mcp; }
+    FlProject& getFl() { return flProject; }   // FL Link en solo lectura (#28)
     // Nombre de esta instancia para Claude (vacío = el del canal de FL o "Rhythm AI N"); se guarda con el proyecto.
     void setInstanceName (const juce::String& name) { mcp.setInstanceName (name); }
     void updateTrackProperties (const TrackProperties& props) override { mcp.setHostName (props.name); }
@@ -229,6 +244,11 @@ public:
 
 private:
     void timerCallback() override;
+    // Aviso a FL de cambios sin guardar (#20).
+    juce::int64 stateHash();
+    void checkUnsavedChanges();
+    juce::int64 knownStateHash = 0;
+    int dirtyTicks = 0;
     juce::var soundsToVar() const;                  // fuentes, samples y VST3 (con su preset)
     void soundsFromVar (const juce::var&, juce::StringArray& missing);
     juce::var handleMcpTool (const juce::var& cmd, juce::StringArray& done, juce::StringArray& errors, bool& ok);   // herramientas v1.0.23
@@ -275,7 +295,16 @@ private:
     std::vector<Variation> variations;     // tal como se generaron (+ ajustes en vivo guardados)
     int selected = -1;
     Variation selectedView;
-    std::vector<Variation> undoStack;      // ediciones manuales de la variación elegida                // la elegida con los ajustes aplicados
+    // Deshacer por transacciones con nombre (#20): cada paso guarda las variaciones y la elegida.
+    struct UndoStep
+    {
+        juce::String name;
+        std::vector<Variation> variations;
+        int selected = -1;
+        juce::int64 seed = 0;
+        SongSettings generatedWith;
+    };
+    std::vector<UndoStep> undoStack;
 
     struct Playback
     {
@@ -323,6 +352,11 @@ private:
     double internalPpq = 0.0;
     bool wasPlaying = false;
     juce::Random rng;
+    juce::int64 lastSeed = 0, fixedSeed = 0, nextSeed = 0;
+    SongSettings generatedWith;      // ajustes del último Generar (para explicar sus variaciones)
+
+    // Antes que mcp: el servidor (que lo usa desde su hilo) se destruye primero.
+    FlProject flProject;
 
     // El último miembro: se destruye el primero y deja de atender a Claude antes que nada.
     McpServer mcp { [this] (const juce::var& cmd) { return handleMcpCommand (cmd); } };

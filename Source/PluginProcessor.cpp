@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Identity.h"
 #include "PluginEditor.h"
 #include <thread>
 
@@ -6,9 +7,9 @@ RhythmAIProcessor::RhythmAIProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
     juce::PropertiesFile::Options o;
-    o.applicationName = "RhythmAI";
+    o.applicationName = rai::kDataFolder;
     o.filenameSuffix = ".settings";
-    o.folderName = "RhythmAI";
+    o.folderName = rai::kDataFolder;
     o.osxLibrarySubFolder = "Application Support";
     userSettings = std::make_unique<juce::PropertiesFile> (o);
     for (auto& r : sampleRoot) r = 60;
@@ -16,6 +17,14 @@ RhythmAIProcessor::RhythmAIProcessor()
 
     generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
     startTimerHz (10);
+    // fl_estado, fl_canales, fl_mixer, fl_patrones: en el hilo del servidor, nunca en el de mensajes (ADR 0003).
+    mcp.setDirectHandler ([this] (const juce::String& tool, const juce::var&) -> juce::var
+    {
+        static const juce::StringArray tools { "fl_estado", "fl_canales", "fl_mixer", "fl_patrones" };
+        static const juce::StringArray what { "estado", "canales", "mixer", "patrones" };
+        const int k = tools.indexOf (tool);
+        return k < 0 ? juce::var() : flProject.readBlocking (what[k]);
+    });
     mcp.start();
 }
 
@@ -49,13 +58,17 @@ void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->se
 
 void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
 {
-    variations.clear();
-    undoStack.clear();
     const int count = juce::jlimit (1, 8, settings.variations);
-    const auto moods = Mood::plan (settings, count, rng);   // "Al azar": una emoción distinta en cada variación
-    for (int i = 0; i < count; ++i)
-        variations.push_back (RuleGenerator::generateVariation (settings, i, rng, locked ? &*locked : nullptr, moods[i]));
-    selected = variations.empty() ? -1 : 0;
+    // Semilla: la pedida una vez (MCP, "Repetir semilla"), la fija o una nueva. Con la misma semilla y los
+    // mismos ajustes salen las mismas variaciones.
+    const juce::int64 seed = nextSeed > 0 ? nextSeed : fixedSeed > 0 ? fixedSeed : Engine::newSeed (rng);
+    nextSeed = 0;
+    lastSeed = seed;
+    generatedWith = settings;
+    const int previous = selected;
+    variations = Engine::generate (settings, count, seed, locked ? &*locked : nullptr);
+    // Se queda en la misma posición que tenía elegida (antes volvía siempre a la 1).
+    selected = variations.empty() ? -1 : juce::jlimit (0, (int) variations.size() - 1, juce::jmax (0, previous));
     statusText = status;
     publishSelected();
     sendChangeMessage();
@@ -161,6 +174,7 @@ juce::var RhythmAIProcessor::takeClaudeRequest()
 
 void RhythmAIProcessor::generate (bool useAI)
 {
+    pushUndo (U ("Generar"));
     std::optional<Variation> locked;
     if (auto* v = getSelected()) locked = *v;
 
@@ -195,7 +209,6 @@ void RhythmAIProcessor::generate (bool useAI)
     }
 
     variations.clear();
-    undoStack.clear();
     selected = -1;
     publishSelected();
 
@@ -296,7 +309,6 @@ int RhythmAIProcessor::getLiveSwing() const
 
 void RhythmAIProcessor::select (int index)
 {
-    if (index != selected) undoStack.clear();
     selected = juce::isPositiveAndBelow (index, (int) variations.size()) ? index : -1;
     publishSelected();
     sendChangeMessage();
@@ -363,8 +375,7 @@ void RhythmAIProcessor::beginEdit()
     if (! juce::isPositiveAndBelow (selected, (int) variations.size())) return;
     stopForEdit();
     auto& v = variations[(size_t) selected];
-    undoStack.push_back (v);
-    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+    pushUndo (U ("Editar notas"));
 
     // Editar a mano fija la densidad en vivo: se parte de lo que se está viendo.
     bool hasDensity = false;
@@ -438,15 +449,47 @@ void RhythmAIProcessor::setNoteLength (Instrument type, int step, int pitch, int
         }
 }
 
+void RhythmAIProcessor::pushUndo (const juce::String& name)
+{
+    // Transacción con nombre: guarda las variaciones y la elegida tal como están ahora.
+    if (variations.empty()) return;
+    undoStack.push_back ({ name, variations, selected, lastSeed, generatedWith });
+    if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+}
+
+juce::String RhythmAIProcessor::undoName() const
+{
+    return undoStack.empty() ? juce::String() : undoStack.back().name;
+}
+
 bool RhythmAIProcessor::undo()
 {
-    if (undoStack.empty() || ! juce::isPositiveAndBelow (selected, (int) variations.size())) return false;
+    if (undoStack.empty()) return false;
     stopForEdit();
-    variations[(size_t) selected] = std::move (undoStack.back());
+    auto step = std::move (undoStack.back());
     undoStack.pop_back();
+    variations = std::move (step.variations);
+    selected = juce::jlimit (-1, (int) variations.size() - 1, step.selected);
+    lastSeed = step.seed;
+    generatedWith = step.generatedWith;
+    statusText = U ("Deshecho: ") + step.name + ".";
     publishSelected();
     sendChangeMessage();
     return true;
+}
+
+std::vector<Engine::TraceRow> RhythmAIProcessor::explainSelected() const
+{
+    auto* v = getSelected();
+    return v != nullptr ? Engine::explain (generatedWith, *v) : std::vector<Engine::TraceRow>();
+}
+
+juce::String RhythmAIProcessor::explainSelectedCsv() const
+{
+    auto* v = getSelected();
+    if (v == nullptr || v->seed == 0) return {};
+    const auto& g = genreFor (generatedWith.style);
+    return Engine::toCsv (explainSelected(), { g.family, g.name, v->mood, Arrange::name (v->part), lastSeed, selected + 1 });
 }
 
 bool RhythmAIProcessor::isMuted (Instrument t, int piece) const
@@ -599,7 +642,7 @@ juce::File RhythmAIProcessor::exportTrackToTemp (Instrument type, int piece) con
     auto* t = v->find (type);
     if (t == nullptr) return {};
 
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("RhythmAI");
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (rai::kDataFolder);
     dir.createDirectory();
 
     if (type == Instrument::Drums)
@@ -702,7 +745,7 @@ bool RhythmAIProcessor::loadMelodyFromFlp (const juce::File& file, int pattern, 
         if ((pattern < 0 || p.pattern == pattern) && (channel < 0 || p.channel == channel)) { chosen = &p; break; }
     if (chosen == nullptr) return fail (U ("ese pattern no tiene notas en ese canal"));
 
-    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-flp.mid");
+    auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rhythm-ai-2-flp.mid");
     {
         temp.deleteFile();
         juce::FileOutputStream out (temp);
@@ -748,8 +791,8 @@ void RhythmAIProcessor::createMelodyVariations()
         return;
     }
     enableTracksIn (vs);
+    pushUndo (U ("Tu melodía"));
     variations = std::move (vs);
-    undoStack.clear();
     selected = 0;
     statusText = U ("Variaciones de ") + melody.name + U (" (") + a.key.toString() + U (", ") + Theory::toText (a.chords)
                + U ("). Escúchalas y arrastra cada pista a su canal.");
@@ -1006,8 +1049,8 @@ void RhythmAIProcessor::applyAudioConversion (AudioToMidi::Conversion c, const A
         detected = detectAudioSettings (window, options, vs.front().bars, bpm);
     }
     enableTracksIn (vs);
+    pushUndo (U ("Desde audio"));
     variations = std::move (vs);
-    undoStack.clear();
     selected = 0;
     publishSelected();
     int counts[3] = {};
@@ -1173,6 +1216,28 @@ void RhythmAIProcessor::timerCallback()
     if (recordArmed.load() && recHostStopped.load()) finishRecording();
     if (pendingSince != 0 && juce::Time::getMillisecondCounter() - pendingSince >= 150) regenerateTracksNow();
     if (enabledMask() != publishedMask) publishSelected();   // se encendió o apagó una pista: suena al momento como está
+    if (++dirtyTicks >= 5) { dirtyTicks = 0; checkUnsavedChanges(); }
+}
+
+juce::int64 RhythmAIProcessor::stateHash()
+{
+    juce::MemoryBlock mb;
+    getStateInformation (mb);
+    return juce::DefaultHashFunctions::generateHash (juce::String::fromUTF8 ((const char*) mb.getData(), (int) mb.getSize()), std::numeric_limits<int>::max())
+           ^ (juce::int64) mb.getSize() << 32;
+}
+
+void RhythmAIProcessor::checkUnsavedChanges()
+{
+    // Cada medio segundo: si el estado que guardaría FL cambió (generar, elegir variación, editar...),
+    // se le avisa para que el proyecto quede "con cambios sin guardar" y pregunte al cerrar (VST3 setDirty).
+    const auto h = stateHash();
+    if (knownStateHash == 0) { knownStateHash = h; return; }
+    if (h != knownStateHash)
+    {
+        knownStateHash = h;
+        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    }
 }
 
 void RhythmAIProcessor::trackSettingsChanged (Instrument type, int piece, bool switchOnly)
@@ -1198,8 +1263,7 @@ int RhythmAIProcessor::regenerateTracksNow()
     // sonando igual y lo que suena de la pista apagada se corta al momento. Cambiar sus ajustes sí la para.
     if (switchOnly && juce::isPositiveAndBelow (selected, (int) variations.size()))
     {
-        undoStack.push_back (variations[(size_t) selected]);
-        if (undoStack.size() > 50) undoStack.erase (undoStack.begin());
+        pushUndo (U ("Cambiar pistas"));
     }
     else
         beginEdit();
@@ -1444,6 +1508,8 @@ juce::var RhythmAIProcessor::stateForMcp (bool withSelectedNotes) const
     for (auto& v : variations) list.add (McpFormat::variationToVar (v, false));
     o->setProperty ("variaciones", list);
     o->setProperty ("seleccionada", selected);
+    o->setProperty ("semilla", lastSeed);
+    if (fixedSeed > 0) o->setProperty ("semilla_fija", fixedSeed);
     if (auto* v = getSelected(); v != nullptr && withSelectedNotes) o->setProperty ("variacion_seleccionada", McpFormat::variationToVar (*v, true));
     if (! melody.empty())
     {
@@ -1490,7 +1556,9 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
     {
         applySettings();
         const bool ai = (bool) cmd.getProperty ("usar_ia", false);
+        if (! ai && (juce::int64) cmd.getProperty ("semilla", 0) > 0) nextSeed = (juce::int64) cmd["semilla"];
         generate (ai);
+        if (! ai) reply->setProperty ("semilla", lastSeed);
         done.add (ai ? U ("Generando con la IA local (Ollama); las variaciones irán apareciendo.") : statusText);
     }
     else if (action == "variaciones")
@@ -1509,8 +1577,8 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         {
             const bool replace = (bool) cmd.getProperty ("reemplazar", true);
             enableTracksIn (parsed);
+            pushUndo (U ("Variaciones de Claude"));
             if (replace) variations.clear();
-    undoStack.clear();
             const int first = (int) variations.size();
             for (auto& v : parsed) variations.push_back (std::move (v));
             selected = first;
@@ -1611,6 +1679,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
             for (auto& prop : e->getProperties()) reply->setProperty (prop.name, prop.value);
     }
 
+    if (! errors.isEmpty()) ok = false;   // F6: un valor no válido es un error (lo demás se aplica y sale en "hecho")
     reply->setProperty ("ok", ok);
     if (! done.isEmpty()) reply->setProperty ("hecho", done.joinIntoString ("\n"));
     if (! errors.isEmpty()) reply->setProperty ("avisos", errors.joinIntoString ("\n"));
@@ -1890,11 +1959,16 @@ void RhythmAIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto* root = new juce::DynamicObject();
+    // Formato 2 = Rhythm AI 2. Los estados de la 1 (sin "formato") se leen igual: mismas claves.
+    root->setProperty ("formato", 2);
     root->setProperty ("ajustes", settings.toVar());
     juce::Array<juce::var> arr;
     for (auto& v : variations) arr.add (v.toVar());
     root->setProperty ("variaciones", arr);
     root->setProperty ("seleccion", selected);
+    root->setProperty ("semilla", lastSeed);
+    root->setProperty ("semillaFija", fixedSeed);
+    root->setProperty ("ajustesGeneracion", generatedWith.toVar());
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
     // Guardar el var en una variable: si es un temporal, se destruye antes del cuerpo del if
@@ -1936,6 +2010,11 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto* arr = root["variaciones"].getArray())
         for (auto& v : *arr) variations.push_back (Variation::fromVar (v));
     selected = juce::jlimit (-1, (int) variations.size() - 1, (int) root.getProperty ("seleccion", 0));
+    lastSeed = (juce::int64) root.getProperty ("semilla", 0);
+    fixedSeed = (juce::int64) root.getProperty ("semillaFija", 0);
+    generatedWith = settings;
+    if (root["ajustesGeneracion"].isObject()) generatedWith.fromVar (root["ajustesGeneracion"]);
+    knownStateHash = 0;   // lo recién cargado no cuenta como cambio
     statusText = missing.isEmpty() ? U ("Sesión restaurada.")
                                    : U ("Sesión restaurada. No encuentro estos archivos o plugins: ") + missing.joinIntoString (", ");
     publishSelected();

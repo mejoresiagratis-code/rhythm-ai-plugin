@@ -117,6 +117,120 @@ namespace
         }
     }
 
+    // ------------------------------------------------------------------ nombres unificados (#25)
+    // Los datos no cambian (mismos presets y estados): solo hay un nombre para cada idea. Los nombres
+    // viejos siguen funcionando igual y la respuesta avisa en "obsoleto".
+
+    // Bajo: Seguir kick (interruptor) + Evitar el kick (extra 2) = "Relación con el kick", como en el panel.
+    const juce::StringArray& kickRelationValues()
+    {
+        static const juce::StringArray v { U ("Según género"), U ("Sigue al kick"), U ("Evita el kick"), U ("Libre") };
+        return v;
+    }
+    int kickRelationOf (const InstrumentConfig& c)
+    {
+        if (c.extra[2] == 0) return 0;
+        if (c.extra[2] == 2) return 2;
+        return c.toggle ? 1 : 3;
+    }
+    void setKickRelation (InstrumentConfig& c, int v)
+    {
+        static const int ex[] = { 0, 1, 2, 1 };
+        static const bool tg[] = { true, true, false, false };
+        c.extra[2] = ex[juce::jlimit (0, 3, v)];
+        c.toggle = tg[juce::jlimit (0, 3, v)];
+    }
+
+    // Acordes (Voicing) y synth (Rol): la lista de arriba + la de su extra, como en el panel.
+    juce::StringArray mergedValues (Instrument t)
+    {
+        juce::StringArray items;
+        if (t == Instrument::Chords) items.add (U ("Según género"));
+        items.addArray (infoFor (t).optionA);
+        const auto& extra = RhythmOptions::extrasForInstrument (t)[0].values;
+        for (int i = 2; i < extra.size(); ++i) items.add (extra[i]);
+        return items;
+    }
+    int mergedOf (Instrument t, const InstrumentConfig& c)
+    {
+        const int base = t == Instrument::Chords ? 1 : 0;
+        const int countA = infoFor (t).optionA.size();
+        if (c.extra[0] >= 2) return base + countA + c.extra[0] - 2;
+        if (t == Instrument::Chords && c.extra[0] == 0 && c.optionA == 0) return 0;
+        return base + c.optionA;
+    }
+    void setMerged (Instrument t, InstrumentConfig& c, int index)
+    {
+        const int base = t == Instrument::Chords ? 1 : 0;
+        const int countA = infoFor (t).optionA.size();
+        if (t == Instrument::Chords && index == 0) { c.optionA = 0; c.extra[0] = 0; return; }
+        if (index - base < countA)
+        {
+            c.optionA = index - base;
+            c.extra[0] = (t == Instrument::Synth && c.optionA == 0) ? 0 : 1;
+            return;
+        }
+        c.optionA = 0;
+        c.extra[0] = index - base - countA + 2;
+    }
+
+    // Batería: un solo "Relleno de fin de frase" para el interruptor Redobles del kit, el redoble del kick,
+    // el build-up de snare y clap y el fill del tom.
+    const juce::StringArray& fillValues()
+    {
+        static const juce::StringArray v { U ("Según género"), "No", "Fin de frase", "Build-up" };
+        return v;
+    }
+    int pieceIndex (const char* id) { return DrumMap::indexForNote (DrumMap::noteFor (id)); }
+    int fillOf (const SongSettings& s)
+    {
+        const bool kit = s.instruments[(size_t) Instrument::Drums].toggle;
+        const int kick = s.pieces[(size_t) pieceIndex ("kick")].extra[2], snare = s.pieces[(size_t) pieceIndex ("snare")].extra[2];
+        if (! kit && kick == 0 && snare == 0) return 0;
+        if (! kit && kick <= 1 && snare <= 1) return 1;
+        return snare == 3 ? 3 : 2;
+    }
+    void setFill (SongSettings& s, int v)
+    {
+        static const bool kit[] = { false, false, true, true };
+        static const int kick[] = { 0, 1, 2, 2 }, snare[] = { 0, 1, 2, 3 }, tom[] = { 0, 1, 2, 2 };
+        v = juce::jlimit (0, 3, v);
+        s.instruments[(size_t) Instrument::Drums].toggle = kit[v];
+        s.pieces[(size_t) pieceIndex ("kick")].extra[2] = kick[v];
+        s.pieces[(size_t) pieceIndex ("snare")].extra[2] = snare[v];
+        s.pieces[(size_t) pieceIndex ("clap")].extra[2] = snare[v];
+        s.pieces[(size_t) pieceIndex ("tom")].extra[0] = tom[v];
+    }
+
+    // Cambia los nombres nuevos de "ritmo"/"extras" por los internos y apunta los viejos como obsoletos.
+    juce::var translateBlock (const juce::var& block, bool extras, int piece, Instrument type, juce::StringArray& obsolete)
+    {
+        auto* obj = block.getDynamicObject();
+        if (obj == nullptr) return block;
+        auto* out = new juce::DynamicObject();
+        const juce::String pieceId = piece >= 0 ? juce::String (DrumMap::all()[(size_t) piece].id) : juce::String();
+        for (auto& prop : obj->getProperties())
+        {
+            auto name = prop.name.toString();
+            if (! extras && name.equalsIgnoreCase ("Desplazamiento")) name = U ("Posición");
+            else if (extras && name.equalsIgnoreCase (U ("Dónde cae"))) name = U ("Posición");
+            else if (name.equalsIgnoreCase (U ("Posición")))
+                obsolete.add (extras ? U ("extras.Posición → usa \"Dónde cae\"") : U ("ritmo.Posición → usa \"Desplazamiento\""));
+            if (extras)
+            {
+                if (type == Instrument::Bass && name.containsIgnoreCase ("Evitar")) obsolete.add (U ("extras.Evitar el kick → usa relacion_kick"));
+                if (type == Instrument::Synth && name.containsIgnoreCase ("Rol")) obsolete.add (U ("extras.Rol extra → usa rol"));
+                if (type == Instrument::Chords && name.containsIgnoreCase ("Voicing")) obsolete.add (U ("extras.Voicing extra → usa voicing"));
+                if (type == Instrument::Lead && name.equalsIgnoreCase ("Forma")) obsolete.add (U ("extras.Forma → usa forma (la Frase de ritmo)"));
+                if ((pieceId == "kick" && name.containsIgnoreCase ("Redoble")) || ((pieceId == "snare" || pieceId == "clap") && name.containsIgnoreCase ("Build"))
+                    || (pieceId == "tom" && name.containsIgnoreCase ("Fill")))
+                    obsolete.add (name + U (" → usa relleno en la pista bateria"));
+            }
+            out->setProperty (name, prop.value);
+        }
+        return juce::var (out);
+    }
+
     juce::String presetSafeName (const juce::String& name)
     {
         return juce::File::createLegalFileName (name.trim()).trim();
@@ -144,13 +258,20 @@ bool RhythmAIProcessor::savePreset (const juce::String& name, juce::File& writte
     auto* root = new juce::DynamicObject();
     juce::var rootVar (root);
     root->setProperty ("tipo", "rhythm-ai-preset");
-    root->setProperty ("version", 1);
+    // version 2 (Rhythm AI 2): los mismos campos que la 1, así Rhythm AI 1 también los abre.
+    root->setProperty ("version", 2);
     root->setProperty ("plugin", JucePlugin_VersionString);
     root->setProperty ("nombre", name.trim());
     root->setProperty ("ajustes", settings.toVar());
     root->setProperty ("sonidos_de_pista", soundsToVar());
     presetFolder().createDirectory();
     written = presetFolder().getChildFile (safe + ".rhythmai");
+    // Un preset de Rhythm AI 1 que se va a sobrescribir se guarda antes como .v1.bak (una vez).
+    if (written.existsAsFile() && (int) juce::JSON::parse (written.loadFileAsString()).getProperty ("version", 1) < 2)
+    {
+        const auto bak = written.getSiblingFile (written.getFileName() + ".v1.bak");
+        if (! bak.existsAsFile()) written.copyFileTo (bak);
+    }
     if (! written.replaceWithText (juce::JSON::toString (rootVar, false)))
     {
         error = U ("no se pudo escribir ") + written.getFullPathName();
@@ -170,12 +291,14 @@ bool RhythmAIProcessor::loadPreset (const juce::File& file, juce::String& error)
                                     : U ("no existe ") + file.getFullPathName();
         return false;
     }
-    settings.fromVar (root["ajustes"]);
+    const int version = (int) root.getProperty ("version", 1);
+    settings.fromVar (root["ajustes"]);   // la 1 y la 2 guardan los mismos campos: se leen igual
     juce::StringArray missing;
     soundsFromVar (root["sonidos_de_pista"], missing);
     ++settingsVersion;
     publishSelected();
     statusText = U ("Preset cargado: ") + file.getFileNameWithoutExtension()
+               + (version < 2 ? U (" (de Rhythm AI 1)") : version > 2 ? U (" (de una versión más nueva: puede faltar algo)") : juce::String())
                + (missing.isEmpty() ? juce::String() : U (". No encuentro: ") + missing.joinIntoString (", "));
     sendChangeMessage();
     return true;
@@ -271,7 +394,7 @@ bool RhythmAIProcessor::applyNoteEdits (Instrument type, int piece, const juce::
         ++applied;
     }
     std::sort (t->notes.begin(), t->notes.end(), [] (const Note& a, const Note& b) { return a.step != b.step ? a.step < b.step : a.pitch < b.pitch; });
-    if (applied == 0) { undoStack.pop_back(); return false; }
+    if (applied == 0) { if (! undoStack.empty()) undoStack.pop_back(); return false; }
     publishSelected();
     sendChangeMessage();
     done.add (juce::String (applied) + U (" cambios en ") + (piece >= 0 ? DrumMap::all()[(size_t) piece].label : infoFor (type).label)
@@ -354,6 +477,30 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             d->setProperty ("ritmo", rhythm);
             d->setProperty ("extras", extras);
         }
+        // Nombres unificados (#25): un control por idea, como en el panel.
+        {
+            auto* u = new juce::DynamicObject();
+            if (isKit) u->setProperty ("relleno", listChoice (U ("Relleno de fin de frase"), fillValues(), fillOf (settings)));
+            else if (isPiece)
+            {
+                const auto& c = settings.pieces[(size_t) r.piece];
+                u->setProperty ("complejidad", listChoice ("Complejidad", { U ("Según género"), "Simple", "Complejo" }, juce::jlimit (0, 2, c.pattern)));
+                if (juce::String (DrumMap::all()[(size_t) r.piece].id) == "kick")
+                    u->setProperty ("patron", listChoice (U ("Patrón"), RhythmOptions::extrasForPiece (r.piece)[0].values, c.extra[0]));
+            }
+            else
+            {
+                const auto& c = settings.instruments[(size_t) r.type];
+                if (r.type == Instrument::Bass) u->setProperty ("relacion_kick", listChoice (U ("Relación con el kick"), kickRelationValues(), kickRelationOf (c)));
+                if (r.type == Instrument::Synth) u->setProperty ("rol", listChoice ("Rol", mergedValues (r.type), mergedOf (r.type, c)));
+                if (r.type == Instrument::Chords) u->setProperty ("voicing", listChoice ("Voicing", mergedValues (r.type), mergedOf (r.type, c)));
+                if (r.type == Instrument::Lead || r.type == Instrument::Pluck || r.type == Instrument::Synth)
+                    u->setProperty ("forma", listChoice ("Forma", RhythmOptions::common()[(size_t) RPhrase].values, c.rhythm[(size_t) RPhrase]));
+            }
+            u->setProperty ("nota", U ("Usa estos nombres en ajustes_de_pista. Los viejos (interruptor del bajo, Rol extra, Voicing extra, Forma del lead, "
+                                       "patron como complejidad, Posición, redobles por pieza) siguen valiendo, pero están obsoletos."));
+            d->setProperty ("unificado", juce::var (u));
+        }
         auto* live = new juce::DynamicObject();
         live->setProperty ("densidad", isPiece ? getLivePieceDensity (r.piece) : getLiveDensity (r.type));
         live->setProperty ("densidad_valores", U ("-2 a +2 (") + LiveTweaks::densityLabels().joinIntoString (", ") + ")");
@@ -384,7 +531,12 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
     else if (action == "ajustes_de_pista")
     {
         if (! needTrack()) return outVar;
-        juce::StringArray changed;
+        juce::StringArray changed, obsolete;
+        auto reportObsolete = [&out, &obsolete]
+        {
+            obsolete.removeDuplicates (false);
+            if (! obsolete.isEmpty()) out->setProperty ("obsoleto", obsolete.joinIntoString ("; "));
+        };
         const bool isPiece = ref.piece >= 0;
         const bool isKit = ref.type == Instrument::Drums && ! isPiece;
         if (isKit)
@@ -397,6 +549,12 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
                     for (auto* id : { "kick", "snare", "hat" }) settings.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor (id))].enabled = true;
                 changed.add (on ? U ("percusión activa") : U ("percusión apagada"));
             }
+            if (cmd.hasProperty ("relleno"))
+            {
+                const int v = matchValue (cmd["relleno"], fillValues());
+                if (v < 0) errors.add (U ("relleno no válido (") + fillValues().joinIntoString (", ") + ")");
+                else { setFill (settings, v); changed.add (U ("relleno de fin de frase = ") + fillValues()[v]); }
+            }
             for (auto* k : { "ritmo", "extras", "patron", "nota_salida", "densidad", "octava" })
                 if (cmd.hasProperty (k)) errors.add (juce::String (k) + U (": en percusión va por pieza (kick, snare...)"));
         }
@@ -405,11 +563,31 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             auto& c = settings.pieces[(size_t) ref.piece];
             if (cmd.hasProperty ("activa"))    { c.enabled = (bool) cmd["activa"]; changed.add (c.enabled ? "activa" : "apagada"); }
             if (cmd.hasProperty ("bloqueada")) { c.locked = (bool) cmd["bloqueada"]; changed.add (c.locked ? "bloqueada" : "desbloqueada"); }
-            if (cmd.hasProperty ("densidad"))  { c.density = juce::jlimit (0.0f, 1.0f, (float) (double) cmd["densidad"] / 100.0f); changed.add ("densidad " + cmd["densidad"].toString() + " %"); }
+            if (cmd.hasProperty ("densidad"))
+            {
+                const double d = (double) cmd["densidad"];
+                if (d < 0.0 || d > 100.0) errors.add (U ("densidad fuera de rango (0-100 %): ") + cmd["densidad"].toString());
+                else { c.density = (float) (d / 100.0); changed.add ("densidad " + juce::String (juce::roundToInt (d)) + " %"); }
+            }
+            const bool isKick = juce::String (DrumMap::all()[(size_t) ref.piece].id) == "kick";
+            const juce::StringArray complexity { U ("Según género"), "Simple", "Complejo" };
+            if (cmd.hasProperty ("complejidad"))
+            {
+                const int v = matchValue (cmd["complejidad"], complexity);
+                if (v < 0) errors.add (U ("complejidad no válida (Según género, Simple, Complejo)")); else { c.pattern = v; changed.add (U ("complejidad ") + complexity[v]); }
+            }
             if (cmd.hasProperty ("patron"))
             {
-                const int v = matchValue (cmd["patron"], { U ("Según género"), "Simple", "Complejo" });
-                if (v < 0) errors.add (U ("patrón no válido (Según género, Simple, Complejo)")); else { c.pattern = v; changed.add (U ("patrón ") + juce::String (v)); }
+                const auto& kickStyles = RhythmOptions::extrasForPiece (ref.piece);
+                const bool text = ! (cmd["patron"].isInt() || cmd["patron"].isDouble() || cmd["patron"].toString().containsOnly ("0123456789"));
+                const int asStyle = isKick && text ? matchValue (cmd["patron"], kickStyles[0].values) : -1;
+                if (asStyle > 0) { c.extra[0] = asStyle; changed.add (U ("patrón = ") + kickStyles[0].values[asStyle]); }
+                else
+                {
+                    const int v = matchValue (cmd["patron"], complexity);
+                    if (v < 0) errors.add (U ("patrón no válido (Según género, Simple, Complejo)")); else { c.pattern = v; changed.add (U ("complejidad ") + complexity[v]); }
+                    obsolete.add (U ("patron como Simple/Complejo → usa complejidad") + (isKick ? U (" (en el kick, patron es el estilo: Cuatro al suelo, Galope...)") : juce::String()));
+                }
             }
             if (cmd.hasProperty ("nota_salida"))
             {
@@ -420,8 +598,8 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             }
             if (cmd.hasProperty ("octava") || cmd.hasProperty ("opcion_a") || cmd.hasProperty ("opcion_b") || cmd.hasProperty ("interruptor"))
                 errors.add (U ("octava, opcion_a, opcion_b e interruptor son de los instrumentos melódicos"));
-            applyOptionBlock (cmd["ritmo"], RhythmOptions::common(), c.rhythm, changed, errors);
-            applyOptionBlock (cmd["extras"], RhythmOptions::extrasForPiece (ref.piece), c.extra, changed, errors);
+            applyOptionBlock (translateBlock (cmd["ritmo"], false, ref.piece, Instrument::Drums, obsolete), RhythmOptions::common(), c.rhythm, changed, errors);
+            applyOptionBlock (translateBlock (cmd["extras"], true, ref.piece, Instrument::Drums, obsolete), RhythmOptions::extrasForPiece (ref.piece), c.extra, changed, errors);
         }
         else
         {
@@ -429,8 +607,42 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             const auto& info = infoFor (ref.type);
             if (cmd.hasProperty ("activa"))    { c.enabled = (bool) cmd["activa"]; changed.add (c.enabled ? "activa" : "apagada"); }
             if (cmd.hasProperty ("bloqueada")) { c.locked = (bool) cmd["bloqueada"]; changed.add (c.locked ? "bloqueada" : "desbloqueada"); }
-            if (cmd.hasProperty ("densidad"))  { c.density = juce::jlimit (0.0f, 1.0f, (float) (double) cmd["densidad"] / 100.0f); changed.add ("densidad " + cmd["densidad"].toString() + " %"); }
-            if (cmd.hasProperty ("octava"))    { c.octave = juce::jlimit (-2, 2, (int) cmd["octava"]); changed.add ("octava " + juce::String (c.octave)); }
+            if (cmd.hasProperty ("densidad"))
+            {
+                const double d = (double) cmd["densidad"];
+                if (d < 0.0 || d > 100.0) errors.add (U ("densidad fuera de rango (0-100 %): ") + cmd["densidad"].toString());
+                else { c.density = (float) (d / 100.0); changed.add ("densidad " + juce::String (juce::roundToInt (d)) + " %"); }
+            }
+            if (cmd.hasProperty ("octava"))
+            {
+                const int o = (int) cmd["octava"];
+                if (o < -2 || o > 2) errors.add (U ("octava fuera de rango (-2 a +2): ") + cmd["octava"].toString());
+                else { c.octave = o; changed.add ("octava " + juce::String (c.octave)); }
+            }
+            if (cmd.hasProperty ("relacion_kick"))
+            {
+                const int v = ref.type == Instrument::Bass ? matchValue (cmd["relacion_kick"], kickRelationValues()) : -1;
+                if (v < 0) errors.add (U ("relacion_kick es del bajo: ") + kickRelationValues().joinIntoString (", "));
+                else { setKickRelation (c, v); changed.add (U ("relación con el kick = ") + kickRelationValues()[v]); }
+            }
+            for (auto* key : { "rol", "voicing" })
+                if (cmd.hasProperty (key))
+                {
+                    const auto want = juce::String (key) == "rol" ? Instrument::Synth : Instrument::Chords;
+                    const int v = ref.type == want ? matchValue (cmd[key], mergedValues (want)) : -1;
+                    if (v < 0) errors.add (juce::String (key) + U (" es de ") + infoFor (want).id + ": " + mergedValues (want).joinIntoString (", "));
+                    else { setMerged (want, c, v); changed.add (juce::String (key) + " = " + mergedValues (want)[v]); }
+                }
+            if (cmd.hasProperty ("forma"))
+            {
+                const auto& phrase = RhythmOptions::common()[(size_t) RPhrase].values;
+                const int v = ref.type == Instrument::Lead || ref.type == Instrument::Pluck || ref.type == Instrument::Synth ? matchValue (cmd["forma"], phrase) : -1;
+                if (v < 0) errors.add (U ("forma es de lead, pluck o synth: ") + phrase.joinIntoString (", "));
+                else { c.rhythm[(size_t) RPhrase] = v; changed.add ("forma = " + phrase[v]); }
+            }
+            if (cmd.hasProperty ("opcion_a") && (ref.type == Instrument::Synth || ref.type == Instrument::Chords))
+                obsolete.add (U ("opcion_a → usa ") + (ref.type == Instrument::Synth ? "rol" : "voicing"));
+            if (cmd.hasProperty ("interruptor") && ref.type == Instrument::Bass) obsolete.add (U ("interruptor (Seguir kick) → usa relacion_kick"));
             if (cmd.hasProperty ("opcion_a"))
             {
                 const int v = matchValue (cmd["opcion_a"], info.optionA);
@@ -447,8 +659,8 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
                 else { c.toggle = (bool) cmd["interruptor"]; changed.add (info.toggleName + (c.toggle ? U (": sí") : U (": no"))); }
             }
             if (cmd.hasProperty ("patron") || cmd.hasProperty ("nota_salida")) errors.add (U ("patron y nota_salida son de las piezas de percusión"));
-            applyOptionBlock (cmd["ritmo"], RhythmOptions::common(), c.rhythm, changed, errors);
-            applyOptionBlock (cmd["extras"], RhythmOptions::extrasForInstrument (ref.type), c.extra, changed, errors);
+            applyOptionBlock (translateBlock (cmd["ritmo"], false, -1, ref.type, obsolete), RhythmOptions::common(), c.rhythm, changed, errors);
+            applyOptionBlock (translateBlock (cmd["extras"], true, -1, ref.type, obsolete), RhythmOptions::extrasForInstrument (ref.type), c.extra, changed, errors);
         }
         if (! changed.isEmpty())
         {
@@ -472,6 +684,7 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
             }
         }
         sendChangeMessage();
+        reportObsolete();
         out->setProperty ("pista", describe (ref));
     }
     else if (action == "ajustes_en_vivo")
@@ -480,9 +693,13 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         if (cmd.hasProperty ("densidad"))
         {
             if (! needTrack()) return outVar;
-            const int d = juce::jlimit (-2, 2, (int) cmd["densidad"]);
-            if (ref.piece >= 0) setLivePieceDensity (ref.piece, d); else setLiveDensity (ref.type, d);
-            done.add (U ("Densidad en vivo de ") + trackId (ref) + ": " + juce::String (d));
+            const int d = (int) cmd["densidad"];
+            if (d < -2 || d > 2) errors.add (U ("densidad en vivo fuera de rango (-2 a +2): ") + cmd["densidad"].toString());
+            else
+            {
+                if (ref.piece >= 0) setLivePieceDensity (ref.piece, d); else setLiveDensity (ref.type, d);
+                done.add (U ("Densidad en vivo de ") + trackId (ref) + ": " + juce::String (d));
+            }
         }
         if (cmd.hasProperty ("swing"))
         {
@@ -514,7 +731,8 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         const auto what = cmd["que"].toString();
         if (what == "deshacer")
         {
-            if (undo()) done.add (U ("Deshecha la última edición."));
+            const auto name = undoName();
+            if (undo()) done.add (U ("Deshecho: ") + name + ".");
             else { ok = false; errors.add (U ("no hay nada que deshacer")); }
         }
         else if (what == "nuevo")
@@ -691,8 +909,11 @@ juce::var RhythmAIProcessor::handleMcpTool (const juce::var& cmd, juce::StringAr
         else if (what == "borrar")
         {
             auto f = findPreset();
-            if (f.existsAsFile() && f.hasFileExtension ("rhythmai") && f.moveToTrash()) done.add (U ("Preset a la papelera: ") + f.getFileName());
-            else { ok = false; errors.add (U ("no encuentro el preset ") + name); }
+            // F2: si no hay papelera (o falla), se borra; y el mensaje dice lo que pasó de verdad.
+            if (! f.existsAsFile() || ! f.hasFileExtension ("rhythmai")) { ok = false; errors.add (U ("no encuentro el preset ") + name); }
+            else if (f.moveToTrash()) done.add (U ("Preset a la papelera: ") + f.getFileName());
+            else if (f.deleteFile()) done.add (U ("Preset borrado (no se pudo mandar a la papelera): ") + f.getFileName());
+            else { ok = false; errors.add (U ("el preset existe pero no se puede borrar: ") + f.getFullPathName()); }
         }
         else if (what != "lista") { ok = false; errors.add (U ("accion debe ser lista, guardar, cargar o borrar")); }
         juce::StringArray names;

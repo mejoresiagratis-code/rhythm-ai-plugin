@@ -1,4 +1,6 @@
 #include "PluginEditor.h"
+#include "Identity.h"
+#include "Style.h"
 
 namespace Palette
 {
@@ -2711,9 +2713,17 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         playButton.setButtonText (playButton.getToggleState() ? "Parar" : "Escuchar");
     };
     undoButton.setButtonText ("Deshacer");
-    undoButton.setTooltip (U ("Deshace la última edición a mano (Ctrl+Z)."));
+    undoButton.setTooltip (U ("Deshace el último paso: generar, editar notas, cambiar pistas... (Ctrl+Z)."));
     undoButton.onClick = [this] { proc.undo(); };
     addAndMakeVisible (undoButton);
+    seedButton.onClick = [this] { showSeedMenu(); };
+    addAndMakeVisible (seedButton);
+    flButton.onClick = [this] { showFlProject(); };
+    flButton.setTooltip (U ("Ver lo que hay en tu proyecto de FL (canales, mixer, patterns), sin cambiar nada."));
+    addAndMakeVisible (flButton);
+    patternsButton.onClick = [this] { showPatterns(); };
+    patternsButton.setTooltip (U ("Lista de patrones por género: el valor real de cada ajuste, de dónde sale y comparado con otro género."));
+    addAndMakeVisible (patternsButton);
     soloButton.setClickingTogglesState (true);
     soloButton.setTooltip ("Escuchar solo la pista elegida.");
     soloButton.onClick = [this]
@@ -2794,7 +2804,9 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelpOnly (melodyButton, U ("Carga un .mid tuyo (o arrástralo a la ventana) o grábalo con el teclado, y saca 8 variaciones de él."));
     setHelpOnly (playButton, U ("Escucha dentro del plugin (también con la barra espaciadora). El play de FL no lo hace sonar."));
     setHelpOnly (saveAllButton, U ("Guarda la variación elegida: pistas separadas, un .mid multipista o las dos cosas. El multipista lleva una pista por instrumento y por pieza, y FL la abre en un canal por pista."));
-    setHelpOnly (undoButton, U ("Deshace la última nota que pusiste, moviste o borraste (Ctrl+Z)."));
+    setHelpOnly (undoButton, U ("Deshace el último paso: una generación, una nota que pusiste, moviste o borraste, o un cambio de pistas (Ctrl+Z)."));
+    setHelpOnly (seedButton, U ("Semilla del último Generar: con la misma semilla y los mismos ajustes salen las mismas variaciones. "
+                                "Fíjala y cambia la emoción para la misma idea con otro color. Aquí también: ¿Por qué suena así?"));
     setHelpOnly (soloButton, U ("Escucha solo la pista elegida."));
     setHelpOnly (muteButton, U ("Mute de la pista elegida: deja de sonar al escuchar, sin tocar sus notas. Varias a la vez con la M de cada pista en la lista."));
     setHelpOnly (monoButton, U ("Mono (una voz): cada nota corta la anterior, como Mono en FL. Apagado: las notas largas se solapan con las siguientes. Cambia lo que suena y los .mid."));
@@ -2963,6 +2975,8 @@ void GuideOverlay::paint (juce::Graphics& g)
 RhythmAIEditor::~RhythmAIEditor()
 {
     proc.removeChangeListener (this);
+    if (flWindow != nullptr) delete flWindow.getComponent();   // usa el FlProject del procesador
+    if (patternsWindow != nullptr) delete patternsWindow.getComponent();
     if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     tooltips.reset();
     setLookAndFeel (nullptr);
@@ -3227,6 +3241,16 @@ void RhythmAIEditor::refreshLiveButtons()
     const juce::String trackName = ft == Instrument::Drums ? (fp >= 0 ? DrumMap::all()[(size_t) fp].label : U ("kit")) : infoFor (ft).label;
     densityL.setText (eyes.size() > 1 || fp >= 0 ? U ("Densidad ") + trackName : juce::String ("Densidad"), juce::dontSendNotification);
     undoButton.setEnabled (proc.canUndo());
+    undoButton.setTooltip (proc.canUndo() ? U ("Deshacer: ") + proc.undoName() + " (Ctrl+Z)" : U ("No hay nada que deshacer."));
+    {
+        const auto* sel = proc.getSelected();
+        const bool fromEngine = sel != nullptr && sel->seed != 0 && proc.getLastSeed() > 0;
+        juce::String t = fromEngine ? U ("Semilla ") + juce::String (proc.getLastSeed()) : U ("Semilla —");
+        if (proc.getFixedSeed() > 0) t = U ("Semilla ") + juce::String (proc.getFixedSeed()) + U (" · fija");
+        seedButton.setButtonText (t);
+        seedButton.setTooltip (fromEngine ? U ("Copiar, fijar o repetir la semilla. ¿Por qué suena así?")
+                                          : U ("Esta variación no viene del motor de reglas (IA, Claude, Tu melodía o Desde audio)."));
+    }
     const bool has = proc.getSelected() != nullptr;
     const int d = (fp >= 0 ? proc.getLivePieceDensity (fp) : proc.getLiveDensity (ft)) + 2;
     for (int i = 0; i < densityButtons.size(); ++i)
@@ -3285,6 +3309,7 @@ void RhythmAIEditor::timerCallback()
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());
+    undoButton.setTooltip (proc.canUndo() ? U ("Deshacer: ") + proc.undoName() + " (Ctrl+Z)" : U ("No hay nada que deshacer."));
     updateHelpBar();
     if (playButton.getToggleState() != proc.internalPlay.load())
     {
@@ -3309,6 +3334,578 @@ void RhythmAIEditor::showSettings()
     o.componentToCentreAround = this;
     o.useNativeTitleBar = false;
     o.resizable = false;
+    o.escapeKeyTriggersCloseButton = true;
+    o.launchAsync();
+}
+
+// ----------------------------------------------------------------------------- Semilla y traza
+
+namespace
+{
+    // "¿Por qué suena así?": cada valor de la variación elegida y quién lo decidió.
+    class ExplainPanel : public juce::Component
+    {
+    public:
+        ExplainPanel (const std::vector<Engine::TraceRow>& rows, juce::String csvText)
+            : csv (std::move (csvText))
+        {
+            static const std::map<juce::String, juce::String> names {
+                { "estilo", U ("estilo") }, { "emocion", U ("emoción") }, { "parte", "parte" }, { "usuario", U ("tú") },
+                { "descripcion", U ("descripción") }, { "azar", "azar" }, { "fabrica", U ("de fábrica") } };
+            juce::String text, last;
+            int hidden = 0;
+            for (auto& r : rows)
+            {
+                if ((r.origin == "estilo" && r.detail == U ("valor neutro")) || r.origin == "fabrica") { ++hidden; continue; }
+                if (r.track != last) { text << (last.isEmpty() ? "" : "\n") << r.track.toUpperCase() << "\n"; last = r.track; }
+                const auto it = names.find (r.origin);
+                text << "  " << r.setting << ": " << r.value << "   (" << (it != names.end() ? it->second : r.origin);
+                if (r.detail.isNotEmpty()) text << ", " << r.detail;
+                text << ")\n";
+            }
+            text << "\n" << juce::String (hidden) << U (" valores neutros o de fábrica no se muestran; el CSV los lleva todos.");
+            editor.setMultiLine (true);
+            editor.setReadOnly (true);
+            editor.setScrollbarsShown (true);
+            editor.setFont (juce::FontOptions (14.0f));
+            editor.setColour (juce::TextEditor::backgroundColourId, Palette::panel);
+            editor.setColour (juce::TextEditor::textColourId, Palette::text);
+            editor.setText (text, false);
+            addAndMakeVisible (editor);
+            copy.setButtonText ("Copiar como CSV");
+            copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (csv); copy.setButtonText ("Copiado"); };
+            addAndMakeVisible (copy);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (10);
+            copy.setBounds (r.removeFromBottom (30).removeFromRight (160));
+            r.removeFromBottom (8);
+            editor.setBounds (r);
+        }
+    private:
+        juce::String csv;
+        juce::TextEditor editor;
+        juce::TextButton copy;
+    };
+}
+
+// ----------------------------------------------------------------------------- Proyecto FL (#28)
+
+namespace
+{
+    // Lo que hay en el proyecto de FL abierto, en solo lectura. Nunca espera a FL: cada lectura
+    // avisa al terminar (ADR 0003), y una orden a la vez (ADR 0008).
+    class FlProjectPanel : public juce::Component
+    {
+    public:
+        explicit FlProjectPanel (FlProject& f) : fl (f)
+        {
+            state.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            state.setColour (juce::Label::textColourId, Palette::text);
+            addAndMakeVisible (state);
+            note.setText (U ("Solo lectura: Rhythm AI 2 mira tu proyecto y no cambia nada en FL. Necesita el script "
+                             "\"Claude Bridge v2\" en la entrada FLStudioMCP RX. No conecta solo al abrir el proyecto: "
+                             "pulsa Conectar cuando FL haya terminado de cargarlo."), juce::dontSendNotification);
+            note.setColour (juce::Label::textColourId, Palette::text.withAlpha (0.7f));
+            note.setFont (juce::FontOptions (13.0f));
+            addAndMakeVisible (note);
+            connect.onClick = [this] { fl.connect(); refreshState(); };
+            update.onClick = [this] { readAll(); };
+            addAndMakeVisible (connect);
+            addAndMakeVisible (update);
+            list.setMultiLine (true);
+            list.setReadOnly (true);
+            list.setScrollbarsShown (true);
+            list.setFont (juce::FontOptions (14.0f));
+            list.setColour (juce::TextEditor::backgroundColourId, Palette::panel);
+            list.setColour (juce::TextEditor::textColourId, Palette::text);
+            addAndMakeVisible (list);
+            fl.onChange = [safe = juce::Component::SafePointer<FlProjectPanel> (this)] { if (safe != nullptr) safe->refreshState(); };
+            fl.setWatching (true);
+            refreshState();
+            showCached();
+        }
+        ~FlProjectPanel() override
+        {
+            fl.setWatching (false);
+            fl.onChange = nullptr;
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto top = r.removeFromTop (30);
+            update.setBounds (top.removeFromRight (110).reduced (0, 2));
+            top.removeFromRight (6);
+            connect.setBounds (top.removeFromRight (110).reduced (0, 2));
+            state.setBounds (top);
+            note.setBounds (r.removeFromTop (48));
+            r.removeFromTop (6);
+            list.setBounds (r);
+        }
+    private:
+        void refreshState()
+        {
+            const auto s = fl.getState();
+            auto text = FlProject::stateText (s);
+            if (s == FlProject::State::NoScript || s == FlProject::State::Disconnected)
+                if (const auto d = fl.getDetail(); d.isNotEmpty()) text << " (" << d.substring (0, 90) << ")";
+            state.setText (text, juce::dontSendNotification);
+            const bool linked = s == FlProject::State::Ready || s == FlProject::State::ReadyNoPyscript || s == FlProject::State::Busy;
+            connect.setButtonText (linked ? U ("Reconectar") : U ("Conectar"));
+            update.setEnabled (s != FlProject::State::Disconnected);
+        }
+        void readAll()
+        {
+            // En serie: la siguiente lectura sale cuando llega la anterior (o vence su plazo).
+            auto safe = juce::Component::SafePointer<FlProjectPanel> (this);
+            static const juce::StringArray order { "estado", "canales", "mixer", "patrones" };
+            auto stepPtr = std::make_shared<std::function<void (int)>>();
+            *stepPtr = [safe, stepPtr] (int k)
+            {
+                if (safe == nullptr || k >= order.size()) { if (safe != nullptr) safe->showCached(); return; }
+                safe->fl.read (order[k], [safe, stepPtr, k] (bool ok, const juce::var&, const juce::String& error)
+                {
+                    if (safe == nullptr) return;
+                    if (! ok) { safe->list.setText (U ("FL no ha respondido: ") + error, false); safe->refreshState(); return; }
+                    (*stepPtr) (k + 1);
+                });
+            };
+            list.setText (U ("Leyendo de FL..."), false);
+            (*stepPtr) (0);
+        }
+        void showCached()
+        {
+            juce::String t;
+            const auto st = fl.lastRead ("estado");
+            if (st.isObject())
+                t << "PROYECTO\n  Tempo " << st["tempo"].toString() << " BPM · " << ((bool) st["playing"] ? "sonando" : "parado")
+                  << U (" · modo ") << (st["mode"].toString() == "song" ? U ("canción") : U ("pattern"))
+                  << U (" · pattern ") << st["pattern"].toString() << "\n\n";
+            auto section = [&t] (const juce::String& title, const juce::var& rows, std::function<juce::String (const juce::var&)> line)
+            {
+                if (auto* a = rows.getArray())
+                {
+                    t << title << " (" << a->size() << ")\n";
+                    for (auto& r : *a) t << "  " << line (r) << "\n";
+                    t << "\n";
+                }
+            };
+            auto pct = [] (const juce::var& v) { return juce::String (juce::roundToInt ((double) v * 100.0)) + " %"; };
+            section ("CANALES", fl.lastRead ("canales"), [pct] (const juce::var& r)
+            {
+                return juce::String ((int) r["indice"] + 1) + ". " + r["nombre"].toString() + "  (" + r["tipo"].toString() + U (") · vol ")
+                     + pct (r["vol"]) + U (" · mixer ") + r["mixer"].toString() + ((bool) r["mute"] ? U (" · mute") : juce::String());
+            });
+            section ("MIXER", fl.lastRead ("mixer"), [pct] (const juce::var& r)
+            {
+                return juce::String ((int) r["indice"] == 0 ? "Master" : r["indice"].toString() + ". " + r["nombre"].toString())
+                     + U (" · vol ") + pct (r["vol"]) + ((bool) r["mute"] ? U (" · mute") : juce::String());
+            });
+            section ("PATTERNS", fl.lastRead ("patrones"), [] (const juce::var& r)
+            {
+                return r["indice"].toString() + ". " + r["nombre"].toString() + U (" · ") + r["len"].toString() + U (" pasos");
+            });
+            list.setText (t.isEmpty() ? U ("Pulsa Conectar y luego Actualizar para ver canales, mixer y patterns.") : t, false);
+        }
+
+        FlProject& fl;
+        juce::Label state, note;
+        juce::TextButton connect { "Conectar" }, update { "Actualizar" };
+        juce::TextEditor list;
+    };
+}
+
+void RhythmAIEditor::showFlProject()
+{
+    if (flWindow != nullptr) { flWindow->toFront (true); return; }
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new FlProjectPanel (proc.getFl()));
+    o.content->setSize (620, 560);
+    o.dialogTitle = U ("Proyecto FL");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.escapeKeyTriggersCloseButton = true;
+    flWindow = o.launchAsync();
+}
+
+// ----------------------------------------------------------------------------- Patrones por género (#29)
+
+namespace
+{
+    juce::Colour originColour (const juce::String& letter)
+    {
+        if (letter == "G") return juce::Colour (0xff4aa8ff);
+        if (letter == "E") return juce::Colour (0xffb18cff);
+        if (letter == "P") return juce::Colour (0xff8b919b);
+        if (letter == "U") return juce::Colour (0xff3cc9a7);
+        if (letter == "D") return juce::Colour (0xffff6fa8);
+        if (letter == "A") return juce::Colour (0xfff5c542);
+        if (letter == "C") return juce::Colour (0xffff9a5c);
+        return juce::Colour (0xff4a4f57);
+    }
+
+    void drawBadge (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& letter)
+    {
+        g.setColour (originColour (letter));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (letter == "A" ? juce::Colours::black : juce::Colours::white);
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        g.drawText (letter, r, juce::Justification::centred);
+    }
+
+    // Lista de patrones por género: valor real de cada ajuste en el género A y en el B, de dónde sale y aviso.
+    // Ventana aparte en la Fase 1; en la interfaz 2.0 (#37) pasa a ser la pestaña "Patrones por género".
+    class PatternsPanel : public juce::Component, private juce::ListBoxModel
+    {
+    public:
+        explicit PatternsPanel (RhythmAIProcessor& p) : proc (p)
+        {
+            for (auto& g : Style::genres()) { genreA.addItem (g.profile.name, genreA.getNumItems() + 1); genreB.addItem (g.profile.name, genreB.getNumItems() + 1); }
+            const auto current = Style::find (proc.settings.style).profile.name;
+            genreA.setText (current, juce::dontSendNotification);
+            genreB.setText (current == "Hardstyle" ? "Gabber 90s" : "Hardstyle", juce::dontSendNotification);
+            mood.addItem (U ("Según género"), 1);
+            for (auto& m : Mood::all()) mood.addItem (m.name, mood.getNumItems() + 1);
+            mood.addItem (Mood::randomName(), mood.getNumItems() + 1);
+            mood.setText (proc.settings.mood.isEmpty() ? U ("Según género") : proc.settings.mood, juce::dontSendNotification);
+            for (int k : Arrange::menuOrder()) part.addItem (Arrange::name (k), k + 1);
+            part.setSelectedId (proc.settings.part + 1, juce::dontSendNotification);
+            vary.addItemList ({ "No", "Un poco", "Mucho" }, 1);
+            vary.setSelectedId (proc.settings.vary + 1, juce::dontSendNotification);
+            show.addItemList ({ "Todos", "Solo avisos", "Solo lo que cambia" }, 1);
+            show.setSelectedId (1, juce::dontSendNotification);
+            fillVariations();
+            for (auto* c : { &genreA, &genreB, &mood, &part, &vary, &variation, &show })
+            {
+                c->onChange = [this] { rebuild(); };
+                addAndMakeVisible (*c);
+            }
+            genreA.onChange = [this] { fillVariations(); rebuild(); };
+            const juce::String names[] = { U ("Género"), "Comparar con", U ("Emoción"), "Parte", "Variar estilo", U ("Variación"), "Mostrar" };
+            for (int i = 0; i < 7; ++i)
+            {
+                captions[i].setText (names[i], juce::dontSendNotification);
+                captions[i].setColour (juce::Label::textColourId, Palette::dim);
+                captions[i].setFont (juce::FontOptions (12.0f));
+                addAndMakeVisible (captions[i]);
+            }
+            copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (Engine::patternText (rows, query())); copy.setButtonText ("Copiado"); };
+            exportCsv.onClick = [this] { saveCsv(); };
+            addAndMakeVisible (copy);
+            addAndMakeVisible (exportCsv);
+            list.setModel (this);
+            list.setRowHeight (26);
+            list.setColour (juce::ListBox::backgroundColourId, Palette::panel);
+            addAndMakeVisible (list);
+            footer.setText (U ("El valor que usó de verdad el motor, no el nombre del menú. Si dos géneros salen iguales en todo, algo no se aplica."),
+                            juce::dontSendNotification);
+            footer.setColour (juce::Label::textColourId, Palette::dim);
+            footer.setFont (juce::FontOptions (12.5f));
+            addAndMakeVisible (footer);
+            rebuild();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (Palette::bg);
+            auto side = sideArea;
+            g.setColour (Palette::panel);
+            g.fillRoundedRectangle (side.toFloat(), 6.0f);
+            side = side.reduced (14);
+            g.setColour (Palette::dim);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (U ("DE DÓNDE SALE CADA VALOR"), side.removeFromTop (22), juce::Justification::centredLeft);
+            static const char* const legend[][2] = { { "G", "del género (estilo)" }, { "E", "de la emoción" }, { "P", "de la parte (Drop, Groove...)" },
+                                                     { "U", "lo cambiaste tú" }, { "D", "de la descripción o Claude" }, { "A", "salió al azar (con semilla)" },
+                                                     { "C", "lo eligió el crítico interno (Fase 2)" }, { "\xc2\xb7", "de fábrica: nadie lo cambia" } };
+            g.setFont (juce::FontOptions (13.0f));
+            for (auto& l : legend)
+            {
+                auto r = side.removeFromTop (24);
+                drawBadge (g, r.removeFromLeft (20).withSizeKeepingCentre (20, 18).toFloat(), juce::String::fromUTF8 (l[0]));
+                g.setColour (Palette::text);
+                g.drawText (juce::String::fromUTF8 (l[1]), r.withTrimmedLeft (8), juce::Justification::centredLeft);
+            }
+            side.removeFromTop (14);
+            g.setColour (Palette::dim);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (U ("RESUMEN"), side.removeFromTop (22), juce::Justification::centredLeft);
+            std::map<juce::String, int> count;
+            int warnings = 0, same = 0;
+            for (auto& r : rows) { ++count[Engine::originLetter (r.a.origin)]; warnings += r.level == 2; same += r.level == 0; }
+            const std::vector<std::pair<juce::String, int>> summary {
+                { U ("Ajustes mirados"), (int) rows.size() }, { U ("Del género"), count["G"] }, { U ("De la emoción"), count["E"] },
+                { U ("De la parte"), count["P"] }, { U ("Tuyos"), count["U"] }, { U ("De la descripción"), count["D"] },
+                { U ("Al azar"), count["A"] }, { U ("De fábrica"), count[Engine::originLetter ("fabrica")] },
+                { U ("Avisos"), warnings }, { U ("Iguales que ") + Style::find (genreB.getText()).profile.name, same } };
+            g.setFont (juce::FontOptions (13.5f));
+            for (auto& [label, n] : summary)
+            {
+                auto r = side.removeFromTop (22);
+                const bool hot = (label == U ("Al azar") || label == U ("Avisos")) && n > 0;
+                g.setColour (hot ? juce::Colour (0xfff5c542) : Palette::text);
+                g.drawText (label, r, juce::Justification::centredLeft);
+                g.drawText (juce::String (n), r, juce::Justification::centredRight);
+            }
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto filters = r.removeFromTop (50);
+            exportCsv.setBounds (filters.removeFromRight (120).removeFromBottom (30));
+            filters.removeFromRight (8);
+            copy.setBounds (filters.removeFromRight (150).removeFromBottom (30));
+            filters.removeFromRight (12);
+            juce::ComboBox* boxes[] = { &genreA, &genreB, &mood, &part, &vary, &variation, &show };
+            const int w = filters.getWidth() / 7;
+            for (int i = 0; i < 7; ++i)
+            {
+                auto col = filters.removeFromLeft (w).reduced (3, 0);
+                captions[i].setBounds (col.removeFromTop (18));
+                boxes[i]->setBounds (col.removeFromTop (30));
+            }
+            footer.setBounds (r.removeFromBottom (24));
+            r.removeFromTop (10);
+            sideArea = r.removeFromRight (280);
+            r.removeFromRight (10);
+            header = r.removeFromTop (26);
+            list.setBounds (r);
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            g.setColour (Palette::dim);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            auto h = header;
+            const auto cols = columns (h.getWidth());
+            const auto a = Style::find (genreA.getText()).profile.name, b = Style::find (genreB.getText()).profile.name;
+            g.drawText ("Ajuste", h.withX (h.getX() + cols[0]).withWidth (cols[1] - cols[0]), juce::Justification::centredLeft);
+            g.drawText (a, h.withX (h.getX() + cols[1]).withWidth (cols[2] - cols[1]), juce::Justification::centredLeft);
+            g.drawText (b, h.withX (h.getX() + cols[2]).withWidth (cols[3] - cols[2]), juce::Justification::centredLeft);
+            g.drawText ("Aviso", h.withX (h.getX() + cols[3]).withWidth (h.getWidth() - cols[3]), juce::Justification::centredLeft);
+        }
+
+    private:
+        struct Line { bool isHeader = false; juce::String track; const Engine::PatternRow* row = nullptr; };
+
+        static std::array<int, 4> columns (int width)
+        {
+            return { 12, juce::roundToInt (width * 0.27), juce::roundToInt (width * 0.52), juce::roundToInt (width * 0.77) };
+        }
+
+        Engine::PatternQuery query() const
+        {
+            Engine::PatternQuery q;
+            q.styleA = genreA.getText();
+            q.styleB = genreB.getText();
+            q.mood = mood.getSelectedId() <= 1 ? juce::String() : mood.getText();
+            q.part = juce::jmax (0, part.getSelectedId() - 1);
+            q.vary = juce::jmax (0, vary.getSelectedId() - 1);
+            q.seed = proc.getLastSeed() > 0 ? proc.getLastSeed() : 1;
+            const int v = variation.getSelectedId() - 2;   // 1 = sin generar; 2.. = variación 1..
+            const auto& vars = proc.getVariations();
+            if (v >= 0 && v < (int) vars.size() && vars[(size_t) v].seed != 0)
+            {
+                q.variation = &vars[(size_t) v];
+                q.generatedWith = proc.getGeneratedWith();
+                q.mood = q.generatedWith.mood;
+                q.part = vars[(size_t) v].part;
+                q.vary = q.generatedWith.vary;
+            }
+            return q;
+        }
+
+        void fillVariations()
+        {
+            variation.clear (juce::dontSendNotification);
+            variation.addItem (U ("Sin generar · semilla ") + juce::String (proc.getLastSeed() > 0 ? proc.getLastSeed() : 1), 1);
+            const bool sameGenre = Style::find (proc.getGeneratedWith().style).profile.name == Style::find (genreA.getText()).profile.name;
+            const auto& vars = proc.getVariations();
+            for (size_t i = 0; i < vars.size(); ++i)
+                if (sameGenre && vars[i].seed != 0)
+                    variation.addItem (juce::String ((int) i + 1) + U (" · semilla ") + juce::String (vars[i].seed), (int) i + 2);
+            variation.setSelectedId (1, juce::dontSendNotification);
+        }
+
+        void rebuild()
+        {
+            const bool fromVariation = variation.getSelectedId() > 1;
+            mood.setEnabled (! fromVariation);
+            part.setEnabled (! fromVariation);
+            vary.setEnabled (! fromVariation);
+            rows = Engine::patternTable (query());
+            lines.clear();
+            juce::String last;
+            const int mode = show.getSelectedId();
+            for (auto& r : rows)
+            {
+                if (mode == 2 && r.level < 2) continue;
+                if (mode == 3 && r.level == 0) continue;
+                if (r.track != last) { lines.push_back ({ true, r.track, nullptr }); last = r.track; }
+                lines.push_back ({ false, r.track, &r });
+            }
+            copy.setButtonText ("Copiar para Claude");
+            list.updateContent();
+            list.repaint();
+            repaint();
+        }
+
+        void saveCsv()
+        {
+            const auto q = query();
+            const auto a = Style::find (q.styleA).profile, b = Style::find (q.styleB).profile;
+            const auto seed = q.variation != nullptr ? q.variation->seed : q.seed;
+            std::vector<Engine::TraceRow> ra, rb;
+            for (auto& r : rows) { ra.push_back (r.a); if (r.b.value.isNotEmpty()) rb.push_back (r.b); }
+            const int v = variation.getSelectedId() - 1;
+            auto csv = Engine::toCsv (ra, { a.family, a.name, q.mood, Arrange::name (q.part), seed, juce::jmax (0, v) });
+            csv << Engine::toCsv (rb, { b.family, b.name, q.mood, Arrange::name (q.part), seed, 0 }).fromFirstOccurrenceOf ("\n", false, false);
+            const auto name = "patrones-" + a.name + "-vs-" + b.name + ".csv";
+            chooser = std::make_unique<juce::FileChooser> (U ("Exportar CSV"),
+                juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name), "*.csv");
+            auto safe = juce::Component::SafePointer<PatternsPanel> (this);
+            chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                [safe, csv] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (safe == nullptr || f == juce::File()) return;
+                    const bool ok = f.withFileExtension ("csv").replaceWithText (csv, false, false, "\r\n");
+                    safe->exportCsv.setButtonText (ok ? U ("Guardado") : U ("No se pudo"));
+                });
+        }
+
+        int getNumRows() override { return (int) lines.size(); }
+
+        void paintListBoxItem (int index, juce::Graphics& g, int width, int height, bool) override
+        {
+            if (! juce::isPositiveAndBelow (index, (int) lines.size())) return;
+            const auto& l = lines[(size_t) index];
+            const auto cols = columns (width);
+            if (l.isHeader)
+            {
+                g.setColour (Palette::text);
+                g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+                g.drawText (l.track, cols[0], 0, width, height, juce::Justification::centredLeft);
+                return;
+            }
+            const auto& r = *l.row;
+            if (r.level == 2) { g.setColour (juce::Colour (0x33f5c542)); g.fillRect (0, 0, width, height); }
+            g.setColour (Palette::line);
+            g.drawHorizontalLine (height - 1, 0.0f, (float) width);
+            g.setFont (juce::FontOptions (13.5f));
+            g.setColour (Palette::text);
+            g.drawText (r.setting.replace ("/", U (" › ")), cols[0] + 14, 0, cols[1] - cols[0] - 18, height, juce::Justification::centredLeft, true);
+            auto cell = [&] (const Engine::TraceRow& t, int x0, int x1)
+            {
+                if (t.value.isEmpty()) { g.setColour (Palette::faint); g.drawText (U ("—"), x0, 0, x1 - x0, height, juce::Justification::centredLeft); return; }
+                drawBadge (g, juce::Rectangle<float> ((float) x0, (height - 18) * 0.5f, 20.0f, 18.0f), Engine::originLetter (t.origin));
+                g.setFont (juce::FontOptions (13.5f));
+                g.setColour (Palette::text);
+                g.drawText (t.value, x0 + 28, 0, x1 - x0 - 36, height, juce::Justification::centredLeft, true);
+            };
+            cell (r.a, cols[1], cols[2]);
+            cell (r.b, cols[2], cols[3]);
+            g.setFont (juce::FontOptions (13.5f));
+            g.setColour (r.level == 2 ? juce::Colour (0xfff5c542) : r.level == 1 ? juce::Colour (0xff3cc9a7) : Palette::faint);
+            g.drawText (r.warning, cols[3], 0, width - cols[3] - 6, height, juce::Justification::centredLeft, true);
+        }
+
+        juce::String getTooltipForRow (int index) override
+        {
+            if (! juce::isPositiveAndBelow (index, (int) lines.size()) || lines[(size_t) index].isHeader) return {};
+            const auto& r = *lines[(size_t) index].row;
+            return r.a.value + U (": ") + r.a.origin + (r.a.detail.isNotEmpty() ? " (" + r.a.detail + ")" : juce::String());
+        }
+
+        RhythmAIProcessor& proc;
+        juce::ComboBox genreA, genreB, mood, part, vary, variation, show;
+        juce::Label captions[7], footer;
+        juce::TextButton copy { "Copiar para Claude" }, exportCsv { "Exportar CSV" };
+        juce::ListBox list;
+        juce::Rectangle<int> sideArea, header;
+        std::vector<Engine::PatternRow> rows;
+        std::vector<Line> lines;
+        std::unique_ptr<juce::FileChooser> chooser;
+    };
+}
+
+void RhythmAIEditor::showPatterns()
+{
+    if (patternsWindow != nullptr) { patternsWindow->toFront (true); return; }
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new PatternsPanel (proc));
+    o.content->setSize (1280, 760);
+    o.dialogTitle = U ("Patrones por género");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.escapeKeyTriggersCloseButton = true;
+    patternsWindow = o.launchAsync();
+}
+
+void RhythmAIEditor::showSeedMenu()
+{
+    const auto seed = proc.getLastSeed();
+    const auto* sel = proc.getSelected();
+    const bool fromEngine = sel != nullptr && sel->seed != 0 && seed > 0;
+    juce::PopupMenu m;
+    m.addItem (1, U ("Copiar la semilla ") + juce::String (seed), fromEngine);
+    if (proc.getFixedSeed() > 0)
+        m.addItem (2, U ("Soltar la semilla ") + juce::String (proc.getFixedSeed()) + U (" (una nueva en cada Generar)"));
+    else
+        m.addItem (3, U ("Fijar la semilla ") + juce::String (seed) + U (" (Generar repite la idea)"), fromEngine);
+    m.addItem (4, U ("Generar con la semilla..."));
+    m.addSeparator();
+    m.addItem (5, U ("¿Por qué suena así?"), fromEngine);
+    auto safe = juce::Component::SafePointer<RhythmAIEditor> (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&seedButton), [safe, seed] (int r)
+    {
+        if (safe == nullptr) return;
+        auto& p = safe->proc;
+        if (r == 1) { juce::SystemClipboard::copyTextToClipboard (juce::String (seed)); p.statusText = U ("Semilla ") + juce::String (seed) + U (" copiada."); }
+        if (r == 2) { p.setFixedSeed (0); p.statusText = U ("Semilla suelta: cada Generar sortea una nueva."); }
+        if (r == 3) { p.setFixedSeed (seed); p.statusText = U ("Semilla ") + juce::String (seed) + U (" fija: cambia la emoción o la parte y Generar repite la idea con otro color."); }
+        if (r == 5) { safe->showExplain(); return; }
+        if (r == 4)
+        {
+            auto* w = new juce::AlertWindow (U ("Generar con una semilla"), U ("Número de 1 a 999999 (por ejemplo, uno que copiaste antes)."),
+                                             juce::MessageBoxIconType::NoIcon, safe.getComponent());
+            w->addTextEditor ("semilla", juce::String (seed > 0 ? seed : 1));
+            w->addButton ("Generar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int res)
+            {
+                if (res != 1 || safe == nullptr) return;
+                const auto value = w->getTextEditorContents ("semilla").trim().getLargeIntValue();
+                if (value < 1 || value > Engine::kMaxSeed) { safe->proc.statusText = U ("La semilla va de 1 a 999999."); safe->refresh(); return; }
+                safe->readGlobals();
+                safe->proc.generateWithSeed (value);
+                safe->refresh();
+            }), true);
+            return;
+        }
+        safe->refresh();
+    });
+}
+
+void RhythmAIEditor::showExplain()
+{
+    const auto rows = proc.explainSelected();
+    if (rows.empty()) return;
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new ExplainPanel (rows, proc.explainSelectedCsv()));
+    o.content->setSize (640, 560);
+    auto* v = proc.getSelected();
+    o.dialogTitle = U ("¿Por qué suena así? · ") + (v != nullptr ? v->name : juce::String());
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
     o.escapeKeyTriggersCloseButton = true;
     o.launchAsync();
 }
@@ -3439,7 +4036,20 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
+    return U ("v2.0.21 · 12 dic 2026 · Rhythm AI 2 (Fase 1)\n"
+              "• Rhythm AI 2 es un plugin aparte: convive con Rhythm AI 1, que sigue abriendo tus proyectos viejos. Tiene su propia carpeta de datos (RhythmAI2) y su propio servidor para Claude (rhythm-ai-2).\n"
+              "• Al generar o elegir otra variación, FL marca el proyecto con cambios sin guardar y pregunta al cerrar (antes se podía perder lo generado).\n"
+              "• Generar mantiene la variación elegida en la misma posición (antes volvía a la 1).\n"
+              "• Deshacer (Ctrl+Z) ahora deshace también una generación, un cambio de pistas o lo que llegue de Tu melodía, Desde audio o Claude, no solo las notas editadas. El botón dice qué va a deshacer.\n"
+              "• Los 22 géneros y las 20 emociones están ahora en archivos de estilo dentro del plugin, con los mismos valores: suenan igual que en la 1.\n"
+              "• Semilla visible junto a Deshacer: cópiala, fíjala (cambia la emoción y Generar repite la idea con otro color) o genera con una que guardaste. Con la misma semilla y los mismos ajustes salen las mismas variaciones.\n"
+              "• ¿Por qué suena así? (en el menú de la semilla): cada valor de la variación con quién lo decidió (estilo, emoción, parte, tú, descripción o azar) y botón para copiarlo como CSV.\n"
+              "• Para Claude: un nombre por idea en ajustes_de_pista (relacion_kick, rol, voicing, forma, complejidad y relleno para todo el kit). Los nombres viejos siguen valiendo y avisan de que están obsoletos.\n"
+              "• Botón Proyecto FL: ve los canales, el mixer, los patterns y el tempo de tu proyecto de FL, sin cambiar nada (necesita el script Claude Bridge v2). Conecta solo cuando lo pulsas, nunca mientras FL abre el proyecto. Claude puede leer lo mismo con fl_estado, fl_canales, fl_mixer y fl_patrones.\n"
+              "• Para Claude: el servidor atiende varias conexiones a la vez (Claude Desktop y Claude Code juntos sin esperas), habla las versiones de MCP de 2024 a 2026-07-28 y avisa con error de los valores no válidos o fuera de rango en vez de aplicarlos a medias. Borrar un preset funciona también sin papelera.\n"
+              "• Botón Patrones: la lista de patrones por género. El valor real de cada ajuste de cada instrumento, de dónde sale (G género, E emoción, P parte, U tú, D descripción, A azar) y comparado con otro género, con la emoción, la parte, Variar estilo y la variación que elijas. Avisos resaltados (al azar, pisado por la parte, igual en todos los géneros), Copiar para Claude y Exportar CSV.\n"
+              "• Newstyle con reglas propias, distinto de Hardstyle: el pito (lead) repite su frase y cae en el último compás (forma AAAB), con acordes completos sin power chord.\n\n"
+              "v1.0.58 · 11 dic 2026 · Guardar sin fallos (última versión 1)\n"
               "• Arreglado un fallo al guardar el estado del plugin (lo que hace FL al guardar el proyecto, en el autoguardado y al abrir el plugin): podía leer memoria ya liberada y cerrar FL.\n"
               "• Cada versión pasa ahora pluginval, el validador de plugins que abre el VST3 como un DAW, antes de crear el instalador.\n\n"
               "v1.0.51 · 9 dic 2026 · Notas mantenidas\n"
@@ -3660,7 +4270,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     news.addAndMakeVisible (newsText);
 
     // Acerca de
-    nameL.setText ("Rhythm AI", juce::dontSendNotification);
+    nameL.setText (rai::kAppName, juce::dontSendNotification);
     nameL.setFont (juce::FontOptions (24.0f, juce::Font::bold));
     versionL.setText (juce::String ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
     versionL.setColour (juce::Label::textColourId, Palette::accent);
@@ -3942,6 +4552,12 @@ void RhythmAIEditor::resized()
     soloButton.setBounds (tools.removeFromRight (56).reduced (0, 2));
     tools.removeFromRight (6);
     undoButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
+    tools.removeFromRight (6);
+    seedButton.setBounds (tools.removeFromRight (150).reduced (0, 2));
+    tools.removeFromRight (6);
+    flButton.setBounds (tools.removeFromRight (110).reduced (0, 2));
+    tools.removeFromRight (6);
+    patternsButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (12);
     densityArea = {};
     swingL.setBounds (tools.removeFromLeft (48));
@@ -4211,7 +4827,7 @@ void ClaudePanel::apply (const Result& r)
     details[0].setText (mcp.statusText() + (mcp.isListening() && ! r.ping ? U (". No responde a la prueba: algo del PC bloquea 127.0.0.1.") : juce::String()),
                         juce::dontSendNotification);
 
-    // 2. Claude Desktop: entrada "rhythm-ai" en su configuración y el puente en su sitio.
+    // 2. Claude Desktop: entrada "rhythm-ai-2" en su configuración y el puente en su sitio.
     checks[1].state = r.config.configured && r.config.bridgeOk ? 1 : 2;
     details[1].setText (r.config.detail, juce::dontSendNotification);
 

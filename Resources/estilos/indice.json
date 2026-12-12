@@ -1,0 +1,88 @@
+{
+  "formato": 1,
+  "nota": "Orden de la lista. El primer género con batería es el que usa un estilo que no tiene batería propia. \"Libre\" sortea entre todos los que tienen batería.",
+  "generos": [
+    "boom-bap.json",
+    "lo-fi.json",
+    "trap.json",
+    "drill.json",
+    "reggaeton.json",
+    "house.json",
+    "techno.json",
+    "hard-techno.json",
+    "melodic-techno.json",
+    "progressive-techno.json",
+    "acid-techno.json",
+    "drum-and-bass.json",
+    "afrobeat.json",
+    "funk.json",
+    "pop.json",
+    "rock.json",
+    "hardcore.json",
+    "gabber-90s.json",
+    "hardstyle.json",
+    "uptempo-hardcore.json",
+    "newstyle.json",
+    "libre.json"
+  ],
+  "alias": [
+    [
+      "hardtechno",
+      "Hard techno"
+    ],
+    [
+      "hip",
+      "Boom Bap"
+    ],
+    [
+      "lofi",
+      "Lo-fi"
+    ],
+    [
+      "reggaet",
+      "Reggaeton"
+    ],
+    [
+      "dembow",
+      "Reggaeton"
+    ],
+    [
+      "dnb",
+      "Drum & Bass"
+    ],
+    [
+      "uptempo",
+      "Uptempo hardcore"
+    ],
+    [
+      "pitos",
+      "Newstyle"
+    ],
+    [
+      "masia",
+      "Newstyle"
+    ],
+    [
+      "masía",
+      "Newstyle"
+    ],
+    [
+      "rawstyle",
+      "Hardstyle"
+    ],
+    [
+      "euphoric",
+      "Hardstyle"
+    ],
+    [
+      "gabber",
+      "Gabber 90s"
+    ],
+    [
+      "hardcore",
+      "Gabber 90s"
+    ]
+  ],
+  "por_defecto": "Libre",
+  "emociones": "emociones.json"
+}

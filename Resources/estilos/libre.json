@@ -1,0 +1,72 @@
+{
+  "formato": 1,
+  "nombre": "Libre",
+  "familia": "Otros",
+  "tempo": 110.0,
+  "menor": true,
+  "descripcion_ia": "Estilo libre: sigue la descripción del usuario.",
+  "pistas": [],
+  "segun_genero": {
+    "bajo_movimiento": 0,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 0,
+    "lead_estilo": 0,
+    "pluck_patron": 0,
+    "synth_rol": 0
+  },
+  "mas_ritmo": [],
+  "mas_extras": [],
+  "emociones": [],
+  "variar": {
+    "bajo": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "lead": [
+      0,
+      1,
+      2
+    ],
+    "acordes": [
+      0,
+      1,
+      2
+    ],
+    "pluck": [
+      0,
+      1
+    ],
+    "synth": [
+      0,
+      1,
+      2
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Galope (",
+      "Síncopa",
+      "Contratiempo",
+      "Anticipación",
+      "Dembow"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

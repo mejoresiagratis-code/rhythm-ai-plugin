@@ -1,0 +1,192 @@
+{
+  "formato": 1,
+  "nombre": "Afrobeat",
+  "familia": "Hip-hop y urbano",
+  "tempo": 105.0,
+  "menor": true,
+  "descripcion_ia": "Afrobeats: percusión sincopada con shaker y hits, bajo melódico con groove, acordes cortos, plucks rítmicos.",
+  "pistas": [
+    "kick",
+    "snare",
+    "hat",
+    "hit",
+    "shaker",
+    "tom",
+    "bajo",
+    "acordes",
+    "lead",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 2,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 0,
+    "pluck_patron": 1,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.1,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 112,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.7,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 100,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 85,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "shaker",
+        "vel": 60,
+        "prob": [
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6
+        ]
+      },
+      {
+        "pieza": "tom_alto",
+        "vel": 85,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.3
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [],
+  "emociones": [
+    "Alegre",
+    "Sensual",
+    "Festivo",
+    "Groovy",
+    "Soñador"
+  ],
+  "variar": {
+    "bajo": [
+      2,
+      3,
+      0
+    ],
+    "lead": [
+      0,
+      1
+    ],
+    "acordes": [
+      1,
+      2
+    ],
+    "pluck": [
+      1,
+      0
+    ],
+    "synth": [
+      0
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Clave son 3-2",
+      "Cinquillo",
+      "Síncopa"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

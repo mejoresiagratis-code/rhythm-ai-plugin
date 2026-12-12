@@ -1,6 +1,7 @@
 // Pruebas de consola: generan variaciones con todos los instrumentos y estilos,
 // comprueban que las notas son válidas y prueban el parser de respuestas de Ollama.
 #include <juce_core/juce_core.h>
+#include "Golden.h"
 #include <set>
 #include <map>
 #include <juce_events/juce_events.h>
@@ -17,6 +18,8 @@
 #include "../Source/Description.h"
 #include "../Source/Arrange.h"
 #include "../Source/AudioToMidi.h"
+#include "../Source/Style.h"
+#include "../Source/Engine.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -154,6 +157,16 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
+    if (argc > 2 && juce::String (argv[1]) == "--tabla")
+    {
+        // Tabla de valores de un género (y emoción) con su origen, en CSV: RhythmAITests --tabla "Gabber 90s" [Oscuro]
+        const juce::String style (argv[2]), mood (argc > 3 ? argv[3] : "");
+        std::cout << Engine::toCsv (Engine::styleTable (style, mood), { genreFor (style).family, genreFor (style).name, mood, "Groove", 0, 0 }).toStdString();
+        return 0;
+    }
+    if (argc > 2 && juce::String (argv[1]) == "--golden")
+        return goldenCli (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])),
+                          argc > 3 && juce::String (argv[3]) == "actualizar");
     if (argc > 3 && juce::String (argv[1]) == "--alinear")
     {
         std::vector<float> a, b; double ra = 0, rb = 0; juce::String e;
@@ -167,6 +180,150 @@ int main (int argc, char** argv)
     juce::Random rng (42);
     auto outDir = juce::File (argc > 1 ? argv[1] : "/tmp/rhythmai-test");
     outDir.createDirectory();
+
+    // 0. Archivos de estilo (#22): se leen todos, 22 géneros y 20 emociones, y lo que nombran existe.
+    {
+        CHECK (Style::loadErrors().isEmpty(), "estilos con errores: " << Style::loadErrors().joinIntoString ("; "));
+        CHECK (Style::genres().size() == 22, "estilos: " << (int) Style::genres().size() << " géneros");
+        CHECK (Mood::all().size() == 20, "emociones: " << (int) Mood::all().size());
+        juce::StringArray tracks { "kit", "melodicas", "*" };
+        for (auto& p : DrumMap::all()) tracks.add (p.id);
+        for (auto& info : allInstruments()) tracks.add (info.id);
+        for (auto& g : Style::genres())
+        {
+            const auto ctx = "estilo " + g.file + ": ";
+            CHECK (g.profile.name.isNotEmpty() && g.profile.bpm >= 50 && g.profile.bpm <= 300, ctx << "nombre o tempo");
+            CHECK (&Style::find (g.profile.name) == &g, ctx << "no se encuentra por su nombre");
+            for (auto& l : g.drums.lanes)
+            {
+                CHECK (DrumMap::noteFor (l.piece) >= 0, ctx << "pieza " << l.piece);
+                // El cymbal y el riser tienen su propio código: una línea suya en la plantilla no sonaría (#24).
+                CHECK (DrumMap::noteFor (l.piece) != DrumMap::noteFor ("cymbal") && DrumMap::noteFor (l.piece) != DrumMap::kRiserNote,
+                       ctx << "línea de batería que no suena: " << l.piece);
+            }
+            for (auto& m : g.moods) CHECK (Mood::find (m) != nullptr, ctx << "emoción " << m);
+            for (auto* rs : { &g.rhythm, &g.extras })
+                for (auto& r : *rs) CHECK (tracks.contains (r.track), ctx << "pista " << r.track);
+            for (auto& u : juce::StringArray::fromTokens (g.profile.uses, " ", {})) CHECK (tracks.contains (u), ctx << "pista usada " << u);
+        }
+    }
+
+    // 0b. Motor como librería (#21) y traza/semilla (#23).
+    {
+        SongSettings s;
+        s.style = "Gabber 90s";
+        s.mood = Mood::randomName();
+        applyGenreTracks (s);
+        auto notesOf = [] (const std::vector<Variation>& vs)
+        {
+            juce::String t;
+            for (auto& v : vs) for (auto& tr : v.tracks) for (auto& n : tr.notes) t << n.step << ":" << n.pitch << ":" << n.velocity << " ";
+            return t;
+        };
+        const auto a = Engine::generate (s, 8, 48213), b = Engine::generate (s, 8, 48213), c = Engine::generate (s, 8, 48214);
+        CHECK (a.size() == 8, "motor: 8 variaciones");
+        CHECK (notesOf (a) == notesOf (b), "motor: misma semilla, mismas notas");
+        CHECK (notesOf (a) != notesOf (c), "motor: otra semilla, otras notas");
+        juce::Random seeds (7);
+        for (int i = 0; i < 200; ++i) { const auto x = Engine::newSeed (seeds); CHECK (x >= 1 && x <= Engine::kMaxSeed, "semilla fuera de rango " << x); }
+
+        // Misma semilla + otra emoción = otra idea de color (cambian las notas, no la tonalidad elegida).
+        auto dark = s; dark.mood = "Oscuro";
+        auto happy = s; happy.mood = "Festivo";
+        CHECK (notesOf (Engine::generate (dark, 2, 5)) != notesOf (Engine::generate (happy, 2, 5)), "misma semilla, emociones distintas: iguales");
+
+        // Traza: orígenes válidos y los casos conocidos.
+        const juce::StringArray origins { "estilo", "emocion", "parte", "usuario", "descripcion", "azar", "fabrica" };
+        auto user = s;
+        user.mood = "Agresivo";
+        user.instruments[(size_t) Instrument::Lead].enabled = true;
+        user.instruments[(size_t) Instrument::Lead].optionB = 2;      // Rítmico, a mano
+        const auto v = Engine::generate (user, 1, 99).front();
+        const auto rows = Engine::explain (user, v);
+        CHECK (rows.size() > 50, "explain: pocas filas " << (int) rows.size());
+        auto find = [&rows] (const juce::String& track, const juce::String& setting) -> const Engine::TraceRow*
+        {
+            for (auto& r : rows) if (r.track == track && r.setting == setting) return &r;
+            return nullptr;
+        };
+        for (auto& r : rows) CHECK (origins.contains (r.origin), "explain: origen raro " << r.origin);
+        auto* leadStyle = find ("Lead", "Estilo");
+        CHECK (leadStyle != nullptr && leadStyle->origin == "usuario" && leadStyle->value == U ("Rítmico"), "explain: lo elegido a mano no sale como usuario");
+        auto* kickAccent = find ("Kick", "Acentos");
+        CHECK (kickAccent != nullptr && kickAccent->origin == "estilo" && kickAccent->detail == "gabber-90s.json", "explain: acento del kick no viene del estilo");
+        auto* kickDyn = find ("Kick", U ("Dinámica"));
+        CHECK (kickDyn != nullptr && kickDyn->origin == "emocion", "explain: la dinámica de Agresivo no sale como emoción");
+        auto* fill = find ("Kick", U ("Más/Redoble antes del cambio"));
+        CHECK (fill != nullptr && fill->origin == "parte", "explain: Groove quita el redoble y no sale como parte");
+        auto* seedRow = find ("General", "Semilla");
+        CHECK (seedRow != nullptr && seedRow->value == juce::String (v.seed), "explain: semilla");
+        CHECK (Engine::explain (user, Variation()).empty(), "explain: variación sin semilla debería dar vacío");
+        auto randomMood = user; randomMood.mood = Mood::randomName();
+        const auto vr = Engine::generate (randomMood, 1, 3).front();
+        const juce::String moodRow = [&] { for (auto& r : Engine::explain (randomMood, vr)) if (r.setting == U ("Emoción")) return r.origin; return juce::String(); }();
+        CHECK (moodRow == "azar", "explain: emoción Al azar no sale como azar");
+
+        // Tabla de estilo para todos los géneros y CSV.
+        for (auto& g : Style::genres())
+        {
+            const auto t = Engine::styleTable (g.profile.name);
+            CHECK (t.size() > 20, "styleTable vacía en " << g.profile.name);
+            const auto csv = Engine::toCsv (t, { g.profile.family, g.profile.name, {}, "Groove", 0, 0 });
+            CHECK (csv.startsWith (juce::String::fromUTF8 ("\xef\xbb\xbf") + "familia,genero"), "CSV sin cabecera");
+            CHECK (juce::StringArray::fromLines (csv.trim()).size() == (int) t.size() + 1, "CSV: filas");
+        }
+
+        // #24: lo que manda es lo que sale en la traza (sin valores pisados).
+        auto rowOf = [] (const std::vector<Engine::TraceRow>& t, const juce::String& track, const juce::String& setting)
+        {
+            for (auto& r : t) if (r.track == track && r.setting == setting) return r.value;
+            return juce::String();
+        };
+        const auto gabber = Engine::styleTable ("Gabber 90s"), techno = Engine::styleTable ("Techno");
+        CHECK (rowOf (gabber, "Synth", "Rol") == "Hoover", "traza: el rol del synth de Gabber no es el Hoover que suena");
+        CHECK (rowOf (gabber, "Synth", U ("Más/Rol extra")).isEmpty(), "traza: Rol extra repetido");
+        CHECK (rowOf (techno, "Bajo", U ("Relación con el kick")) == U ("Evita el kick"), "traza: relación con el kick del techno");
+        CHECK (rowOf (techno, "Bajo", "Seguir kick").isEmpty(), "traza: Seguir kick y Evitar el kick a la vez");
+
+        // Lista de patrones por género (#29): Gabber 90s comparado con Hardstyle.
+        {
+            Engine::PatternQuery q;
+            q.styleA = "Gabber 90s"; q.styleB = "Hardstyle";
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto rows = Engine::patternTable (q);
+            const auto ms = juce::Time::getMillisecondCounterHiRes() - t0;
+            auto find = [&rows] (const juce::String& track, const juce::String& setting) -> const Engine::PatternRow*
+            {
+                for (auto& r : rows) if (r.track == track && r.setting == setting) return &r;
+                return nullptr;
+            };
+            const auto* fill = find ("Kick", U ("Más/Redoble antes del cambio"));
+            CHECK (fill != nullptr && fill->level == 2 && fill->warning.contains ("pisado por la parte"), "patrones: Groove pisa el redoble del hardcore");
+            const auto* role = find ("Synth", "Rol");
+            CHECK (role != nullptr && role->a.value == "Hoover" && role->level >= 1, "patrones: rol del synth");
+            int same = 0, warnings = 0;
+            for (auto& r : rows) { same += r.level == 0; warnings += r.level == 2; }
+            CHECK (rows.size() > 40 && same > 0 && warnings > 0, "patrones: filas " << (int) rows.size() << ", iguales " << same << ", avisos " << warnings);
+            CHECK (Engine::patternText (rows, q).contains ("Gabber 90s") && Engine::originLetter ("emocion") == "E", "patrones: texto para Claude");
+            CHECK (ms < 2000, "patrones: tarda " << (int) ms << " ms");
+            // Drop: el redoble ya no lo pisa la parte; con Variar Mucho aparece algo al azar.
+            q.part = Arrange::Drop;
+            q.vary = 2;
+            const auto drop = Engine::patternTable (q);
+            int random = 0;
+            for (auto& r : drop) random += r.a.origin == "azar";
+            CHECK (random > 0, "patrones: Variar estilo Mucho no sale como azar");
+        }
+
+        // Clips a 96 ticks por negra: una nota en el paso 24 (un tiempo) cae en el tick 96.
+        Variation one;
+        one.bars = 1;
+        one.seed = 5;
+        one.tracks.push_back ({ Instrument::Bass, { { 24, 12, 45, 100 } }, false });
+        const auto clips = Engine::toClips (one);
+        CHECK (clips.size() == 1 && clips[0].notes.size() == 1 && clips[0].notes[0].tick == 96 && clips[0].notes[0].length == 48, "toClips: ticks");
+        CHECK (clips.size() == 1 && clips[0].hash != 0 && clips[0].hash == Engine::toClips (one).front().hash, "toClips: huella estable");
+    }
 
     // 1. Progresiones.
     CHECK (Theory::parse ("Am F C G", 2).size() == 4, "parse Am F C G");
@@ -1036,7 +1193,7 @@ int main (int argc, char** argv)
     // 11. Herramientas de Claude: lista completa, JSON válido y "instancia" en todas menos "instancias".
     {
         const auto list = McpServer::toolList()["tools"];
-        CHECK (list.isArray() && list.size() == 18, U ("18 herramientas MCP (hay ") + juce::String (list.size()) + ")");
+        CHECK (list.isArray() && list.size() == 22, U ("22 herramientas MCP (18 + 4 de FL) (hay ") + juce::String (list.size()) + ")");
         std::set<juce::String> names;
         bool schemas = true;
         for (int i = 0; i < list.size(); ++i)

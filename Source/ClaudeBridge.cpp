@@ -1,4 +1,5 @@
 #include "ClaudeBridge.h"
+#include "Identity.h"
 #include <atomic>
 #include <thread>
 
@@ -10,8 +11,8 @@ namespace
 
     // Solo ASCII: la línea de órdenes pasa por cmd.exe cuando Claude Code es un .cmd de npm.
     const char* const kPrompt =
-        "Atiende la peticion pendiente de Rhythm AI: llama a la herramienta peticion_pendiente del servidor rhythm-ai "
-        "y cumple lo que pide con las herramientas de rhythm-ai (sin preguntar nada). Al terminar, responde en espanol en una frase.";
+        "Atiende la peticion pendiente de Rhythm AI 2: llama a la herramienta peticion_pendiente del servidor rhythm-ai-2 "
+        "y cumple lo que pide con las herramientas de rhythm-ai-2 (sin preguntar nada). Al terminar, responde en espanol en una frase.";
 }
 
 juce::File findClaudeCode()
@@ -60,14 +61,14 @@ bool runHeadless (const juce::File& exe, int port, int timeoutSeconds, std::func
     if (! exe.existsAsFile() || port <= 0 || running.exchange (true)) return false;
 
     // Configuración MCP de esta instancia (solo para esta ejecución).
-    auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("RhythmAI");
+    auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (rai::kDataFolder);
     folder.createDirectory();
     auto config = folder.getChildFile ("claude-mcp-" + juce::String (port) + ".json");
-    config.replaceWithText ("{\"mcpServers\":{\"rhythm-ai\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:" + juce::String (port) + "/mcp\"}}}");
+    config.replaceWithText ("{\"mcpServers\":{\"rhythm-ai-2\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:" + juce::String (port) + "/mcp\"}}}");
 
     juce::StringArray args;
     args.add (exe.getFullPathName());
-    args.addArray ({ "-p", kPrompt, "--mcp-config", config.getFullPathName(), "--allowedTools", "mcp__rhythm-ai", "--output-format", "text" });
+    args.addArray ({ "-p", kPrompt, "--mcp-config", config.getFullPathName(), "--allowedTools", "mcp__rhythm-ai-2", "--output-format", "text" });
     juce::String commandLine;   // vacío = se usa args
 #if JUCE_WINDOWS
     if (exe.hasFileExtension (".cmd"))

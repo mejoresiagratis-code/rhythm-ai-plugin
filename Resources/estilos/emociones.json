@@ -1,0 +1,1027 @@
+{
+  "formato": 1,
+  "emociones": [
+    {
+      "nombre": "Agresivo",
+      "descripcion_ia": "agresivo y duro: golpes fuertes, saltos bruscos, riffs cortos, poca armonía",
+      "energia": 2,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          6,
+          5
+        ],
+        [
+          0,
+          0,
+          0,
+          6
+        ],
+        [
+          0,
+          5,
+          0,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          3,
+          4
+        ]
+      ],
+      "dinamica": 5,
+      "lead_contorno": 5,
+      "lead_intervalos": 0,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        4,
+        3,
+        6,
+        1
+      ],
+      "lead_estilos": [
+        1
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    },
+    {
+      "nombre": "Oscuro",
+      "descripcion_ia": "oscuro y sombrío: grave, melodías que bajan, acordes menores que apenas cambian",
+      "energia": 0,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          5,
+          4
+        ],
+        [
+          0,
+          3,
+          0,
+          4
+        ],
+        [
+          0,
+          0,
+          0,
+          5
+        ],
+        [
+          0,
+          5,
+          3,
+          4
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          5,
+          3,
+          0,
+          4
+        ]
+      ],
+      "dinamica": 0,
+      "lead_contorno": 3,
+      "lead_intervalos": 2,
+      "humanizar": 0,
+      "bajo_movimientos": [
+        8,
+        4,
+        6,
+        0
+      ],
+      "lead_estilos": [
+        2,
+        0
+      ],
+      "acordes_ritmos": [
+        0
+      ]
+    },
+    {
+      "nombre": "Eufórico",
+      "descripcion_ia": "eufórico, de manos arriba: melodía que sube, saltos de tercera y quinta, i-VI-III-VII",
+      "energia": 1,
+      "progresiones_menor": [
+        [
+          0,
+          5,
+          2,
+          6
+        ],
+        [
+          5,
+          6,
+          0,
+          0
+        ],
+        [
+          0,
+          6,
+          5,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          4,
+          5,
+          3
+        ],
+        [
+          3,
+          4,
+          0,
+          0
+        ]
+      ],
+      "dinamica": 6,
+      "lead_contorno": 2,
+      "lead_intervalos": 3,
+      "humanizar": 0,
+      "bajo_movimientos": [
+        1,
+        3,
+        7
+      ],
+      "lead_estilos": [
+        0
+      ],
+      "acordes_ritmos": [
+        0,
+        2
+      ]
+    },
+    {
+      "nombre": "Épico",
+      "descripcion_ia": "épico y cinematográfico: frases largas, crescendo, VI-VII-i",
+      "energia": 1,
+      "progresiones_menor": [
+        [
+          0,
+          5,
+          6,
+          0
+        ],
+        [
+          5,
+          6,
+          0,
+          0
+        ],
+        [
+          0,
+          5,
+          2,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          3,
+          4,
+          5
+        ],
+        [
+          3,
+          4,
+          0,
+          5
+        ]
+      ],
+      "dinamica": 6,
+      "lead_contorno": 4,
+      "lead_intervalos": 3,
+      "humanizar": 0,
+      "bajo_movimientos": [
+        1,
+        0
+      ],
+      "lead_estilos": [
+        0
+      ],
+      "acordes_ritmos": [
+        0
+      ]
+    },
+    {
+      "nombre": "Melancólico",
+      "descripcion_ia": "melancólico y triste: melodía que baja por grados, iv y VI, más suave",
+      "energia": -1,
+      "progresiones_menor": [
+        [
+          0,
+          3,
+          5,
+          4
+        ],
+        [
+          0,
+          5,
+          3,
+          4
+        ],
+        [
+          5,
+          3,
+          0,
+          4
+        ],
+        [
+          0,
+          3,
+          6,
+          2
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          5,
+          3,
+          0,
+          4
+        ],
+        [
+          0,
+          5,
+          3,
+          4
+        ]
+      ],
+      "dinamica": 4,
+      "lead_contorno": 3,
+      "lead_intervalos": 2,
+      "humanizar": 2,
+      "bajo_movimientos": [
+        0,
+        7,
+        1
+      ],
+      "lead_estilos": [
+        0,
+        2
+      ],
+      "acordes_ritmos": [
+        0,
+        2
+      ]
+    },
+    {
+      "nombre": "Alegre",
+      "descripcion_ia": "alegre y luminoso: tonos del relativo mayor, melodía en ola, ritmo saltarín",
+      "energia": 1,
+      "progresiones_menor": [
+        [
+          2,
+          6,
+          0,
+          5
+        ],
+        [
+          2,
+          6,
+          5,
+          6
+        ],
+        [
+          5,
+          6,
+          2,
+          2
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          4,
+          5,
+          3
+        ],
+        [
+          0,
+          3,
+          4,
+          0
+        ],
+        [
+          0,
+          5,
+          3,
+          4
+        ]
+      ],
+      "dinamica": 0,
+      "lead_contorno": 4,
+      "lead_intervalos": 3,
+      "humanizar": 0,
+      "bajo_movimientos": [
+        1,
+        3,
+        2
+      ],
+      "lead_estilos": [
+        0,
+        1
+      ],
+      "acordes_ritmos": [
+        1,
+        2
+      ]
+    },
+    {
+      "nombre": "Hipnótico",
+      "descripcion_ia": "hipnótico: repetición, un solo acorde o dos, bajo en pedal, dinámica plana",
+      "energia": 0,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          6,
+          0,
+          6
+        ],
+        [
+          0,
+          0,
+          6,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0,
+          3
+        ]
+      ],
+      "dinamica": 2,
+      "lead_contorno": 1,
+      "lead_intervalos": 2,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        8,
+        4,
+        6
+      ],
+      "lead_estilos": [
+        1,
+        2
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    },
+    {
+      "nombre": "Industrial",
+      "descripcion_ia": "industrial y frío: metálico, disonante, octavas, golpes secos",
+      "energia": 1,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          1
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "dinamica": 5,
+      "lead_contorno": 5,
+      "lead_intervalos": 4,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        4,
+        6,
+        1
+      ],
+      "lead_estilos": [
+        1
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    },
+    {
+      "nombre": "Nostálgico",
+      "descripcion_ia": "nostálgico, de remember: acordes que recuerdan, melodía que baja, algo humano",
+      "energia": -1,
+      "progresiones_menor": [
+        [
+          0,
+          3,
+          6,
+          2
+        ],
+        [
+          5,
+          3,
+          0,
+          6
+        ],
+        [
+          0,
+          6,
+          5,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          5,
+          3,
+          4
+        ],
+        [
+          3,
+          0,
+          4,
+          5
+        ]
+      ],
+      "dinamica": 4,
+      "lead_contorno": 3,
+      "lead_intervalos": 2,
+      "humanizar": 2,
+      "bajo_movimientos": [
+        0,
+        2
+      ],
+      "lead_estilos": [
+        0,
+        2
+      ],
+      "acordes_ritmos": [
+        0,
+        2
+      ]
+    },
+    {
+      "nombre": "Chill",
+      "descripcion_ia": "relajado: menos notas, suave, muy humano, melodía espaciada",
+      "energia": -2,
+      "progresiones_menor": [
+        [
+          0,
+          3,
+          6,
+          2
+        ],
+        [
+          0,
+          6,
+          5,
+          3
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          3,
+          0,
+          3
+        ],
+        [
+          3,
+          4,
+          2,
+          5
+        ]
+      ],
+      "dinamica": 3,
+      "lead_contorno": 4,
+      "lead_intervalos": 2,
+      "humanizar": 3,
+      "bajo_movimientos": [
+        0,
+        2
+      ],
+      "lead_estilos": [
+        2
+      ],
+      "acordes_ritmos": [
+        0,
+        2
+      ]
+    },
+    {
+      "nombre": "Sensual",
+      "descripcion_ia": "sensual: groove lento, síncopas suaves, acordes que se mecen",
+      "energia": -1,
+      "progresiones_menor": [
+        [
+          0,
+          3,
+          0,
+          3
+        ],
+        [
+          0,
+          6,
+          5,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          1,
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          1,
+          4
+        ]
+      ],
+      "dinamica": 4,
+      "lead_contorno": 4,
+      "lead_intervalos": 2,
+      "humanizar": 2,
+      "bajo_movimientos": [
+        3,
+        2,
+        0
+      ],
+      "lead_estilos": [
+        2,
+        0
+      ],
+      "acordes_ritmos": [
+        1,
+        0
+      ]
+    },
+    {
+      "nombre": "Festivo",
+      "descripcion_ia": "de fiesta: mucha energía, melodía que sube, stabs, pegadizo",
+      "energia": 2,
+      "progresiones_menor": [
+        [
+          0,
+          5,
+          2,
+          6
+        ],
+        [
+          2,
+          6,
+          0,
+          5
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          4,
+          5,
+          3
+        ],
+        [
+          0,
+          3,
+          4,
+          4
+        ]
+      ],
+      "dinamica": 5,
+      "lead_contorno": 2,
+      "lead_intervalos": 3,
+      "humanizar": 0,
+      "bajo_movimientos": [
+        1,
+        3
+      ],
+      "lead_estilos": [
+        1,
+        0
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    },
+    {
+      "nombre": "Tenso",
+      "descripcion_ia": "tenso, de suspense: notas repetidas, crescendo, cambios que no resuelven",
+      "energia": 0,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          6,
+          0,
+          4
+        ],
+        [
+          0,
+          0,
+          5,
+          4
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          4,
+          4
+        ]
+      ],
+      "dinamica": 6,
+      "lead_contorno": 2,
+      "lead_intervalos": 2,
+      "humanizar": 0,
+      "bajo_movimientos": [
+        8,
+        3
+      ],
+      "lead_estilos": [
+        1,
+        2
+      ],
+      "acordes_ritmos": [
+        1,
+        0
+      ]
+    },
+    {
+      "nombre": "Soñador",
+      "descripcion_ia": "soñador y etéreo: arpegios, pads amplios, melodía en ola",
+      "energia": -1,
+      "progresiones_menor": [
+        [
+          0,
+          5,
+          2,
+          6
+        ],
+        [
+          5,
+          2,
+          6,
+          0
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          3,
+          5,
+          4
+        ],
+        [
+          3,
+          0,
+          3,
+          4
+        ]
+      ],
+      "dinamica": 3,
+      "lead_contorno": 4,
+      "lead_intervalos": 3,
+      "humanizar": 2,
+      "bajo_movimientos": [
+        7,
+        0
+      ],
+      "lead_estilos": [
+        2,
+        0
+      ],
+      "acordes_ritmos": [
+        2,
+        0
+      ]
+    },
+    {
+      "nombre": "Groovy",
+      "descripcion_ia": "con groove: bajo caminante o sincopado, acordes cortos, humano",
+      "energia": 1,
+      "progresiones_menor": [
+        [
+          0,
+          3,
+          0,
+          3
+        ],
+        [
+          0,
+          0,
+          3,
+          4
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          3,
+          0,
+          3
+        ],
+        [
+          1,
+          4,
+          0,
+          0
+        ]
+      ],
+      "dinamica": 0,
+      "lead_contorno": 4,
+      "lead_intervalos": 2,
+      "humanizar": 2,
+      "bajo_movimientos": [
+        2,
+        3,
+        4
+      ],
+      "lead_estilos": [
+        1
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    },
+    {
+      "nombre": "Profundo",
+      "descripcion_ia": "profundo (deep): pocas notas, graves, acordes largos que respiran",
+      "energia": -1,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          5,
+          5
+        ],
+        [
+          0,
+          6,
+          0,
+          6
+        ],
+        [
+          0,
+          3,
+          0,
+          3
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          3,
+          3
+        ]
+      ],
+      "dinamica": 4,
+      "lead_contorno": 1,
+      "lead_intervalos": 2,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        3,
+        8,
+        4
+      ],
+      "lead_estilos": [
+        2
+      ],
+      "acordes_ritmos": [
+        0
+      ]
+    },
+    {
+      "nombre": "Romántico",
+      "descripcion_ia": "romántico: melodía cantable en ola, acordes sostenidos, cálido",
+      "energia": -1,
+      "progresiones_menor": [
+        [
+          0,
+          5,
+          2,
+          6
+        ],
+        [
+          5,
+          3,
+          0,
+          4
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          5,
+          3,
+          4
+        ],
+        [
+          0,
+          4,
+          5,
+          3
+        ]
+      ],
+      "dinamica": 4,
+      "lead_contorno": 4,
+      "lead_intervalos": 3,
+      "humanizar": 2,
+      "bajo_movimientos": [
+        0,
+        1
+      ],
+      "lead_estilos": [
+        0
+      ],
+      "acordes_ritmos": [
+        0,
+        2
+      ]
+    },
+    {
+      "nombre": "Psicodélico",
+      "descripcion_ia": "psicodélico: líneas acid, saltos, dinámica en ola, poca armonía",
+      "energia": 1,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          1
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          1,
+          1
+        ]
+      ],
+      "dinamica": 8,
+      "lead_contorno": 5,
+      "lead_intervalos": 1,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        4
+      ],
+      "lead_estilos": [
+        1
+      ],
+      "acordes_ritmos": [
+        1,
+        2
+      ]
+    },
+    {
+      "nombre": "Crudo",
+      "descripcion_ia": "crudo (raw): agresivo, disonante, screeches, kick y bajo por delante",
+      "energia": 2,
+      "progresiones_menor": [
+        [
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          5,
+          6
+        ],
+        [
+          0,
+          1,
+          0,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          0,
+          0,
+          4
+        ]
+      ],
+      "dinamica": 5,
+      "lead_contorno": 5,
+      "lead_intervalos": 4,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        9,
+        6,
+        3,
+        4
+      ],
+      "lead_estilos": [
+        1
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    },
+    {
+      "nombre": "Rave 90s",
+      "descripcion_ia": "rave de los 90: stabs, hoovers, VI-VII-i, todo a tope",
+      "energia": 2,
+      "progresiones_menor": [
+        [
+          0,
+          5,
+          6,
+          0
+        ],
+        [
+          0,
+          6,
+          5,
+          6
+        ],
+        [
+          0,
+          0,
+          5,
+          6
+        ]
+      ],
+      "progresiones_mayor": [
+        [
+          0,
+          4,
+          5,
+          3
+        ]
+      ],
+      "dinamica": 5,
+      "lead_contorno": 4,
+      "lead_intervalos": 3,
+      "humanizar": 1,
+      "bajo_movimientos": [
+        3,
+        4,
+        1
+      ],
+      "lead_estilos": [
+        1,
+        0
+      ],
+      "acordes_ritmos": [
+        1
+      ]
+    }
+  ]
+}

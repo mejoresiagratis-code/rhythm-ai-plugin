@@ -1,0 +1,22 @@
+# Archivos de estilo (Rhythm AI 2, #22)
+
+Un archivo JSON por género, embebido en el plugin al compilar. Salieron de las tablas de la versión 1 y suenan igual (los golden files de `tests/golden` lo comprueban).
+
+- `indice.json`: orden de la lista, alias del texto libre ("dnb" → Drum & Bass) y género por defecto.
+- `<genero>.json`:
+  - `tempo`, `menor`, `familia`, `descripcion_ia` (lo que se le cuenta a Ollama) y `pistas` (vacío = todas).
+  - `segun_genero`: movimiento del bajo, ritmo de acordes, estilo del lead, patrón del pluck y rol del synth cuando están en "Según género".
+  - `bateria`: swing y, por pieza, probabilidad de cada semicorchea (16 pasos) y velocity. "Libre" no tiene: sortea la de otro género.
+  - `mas_ritmo` / `mas_extras`: lo que vale "Según género" en "Más". `pista` = pieza, instrumento, `kit`, `melodicas` o `*` (gana la más concreta). Sin regla: 1 (y 0 en figura, puntillo, tresillos, agrupación y posición).
+  - `emociones`: las del género (vacío = todas) y `variar`: valores para "Variar estilo".
+  - `reservado`: progresiones, registro y forma para la Fase 2 (`docs/2.0/music-skills.md`). Hoy no se usan.
+- `emociones.json`: las 20 emociones.
+
+Si cambias un valor que cambia el sonido, regenera los golden files en un commit aparte ("regenerar golden").
+
+## Notas del #24 (11 dic 2026)
+
+- Fuera las líneas `ride` (Techno, Progressive techno, Drum & Bass) y `crash` (Rock): el cymbal tiene su propio código y nunca sonaban. Una prueba impide volver a poner líneas de cymbal o riser.
+- `segun_genero.synth_rol` es un número (0 Riff, 1 Stab, 2 Contramelodía, 3 Pito) o, cuando el género usa un rol del "Rol extra" (Hardcore, Gabber 90s y Uptempo hardcore usan el Hoover), `{"suena": "Hoover", "si_quitas_el_hoover": "Stab"}`. Así el rol del synth está en un solo sitio y no hay que repetirlo en `mas_extras`.
+- La parte Groove quita los redobles de la familia hardcore a propósito (loop sin redobles); la traza lo marca con origen "parte".
+- `decisiones` (opcional): deja escrito por qué un género suena como suena cuando Pablo lo decide. El plugin no lo lee. Newstyle (12 dic, #26): género propio, distinto de Hardstyle; lead con forma AAAB (el pito repite y cae al final) y acordes completos sin power chord.

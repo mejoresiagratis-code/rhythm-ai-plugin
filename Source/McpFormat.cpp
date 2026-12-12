@@ -101,8 +101,9 @@ juce::StringArray applySettings (SongSettings& s, const juce::var& v, juce::Stri
     }
     if (v.hasProperty ("bpm"))
     {
-        s.bpm = juce::jlimit (50.0, 300.0, (double) v["bpm"]);
-        changed.add (juce::String (s.bpm, 0) + " BPM");
+        const double bpm = (double) v["bpm"];
+        if (bpm < 50.0 || bpm > 300.0) errors.add (U ("bpm fuera de rango (50-300): ") + v["bpm"].toString());
+        else { s.bpm = bpm; changed.add (juce::String (s.bpm, 0) + " BPM"); }
     }
     if (v.hasProperty ("compases"))
     {

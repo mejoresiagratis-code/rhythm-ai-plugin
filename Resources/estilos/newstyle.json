@@ -1,0 +1,256 @@
+{
+  "formato": 1,
+  "nombre": "Newstyle",
+  "familia": "Hardcore",
+  "tempo": 180.0,
+  "menor": true,
+  "descripcion_ia": "Newstyle de la Masía de Segorbe (subgénero de hardcore, \"pitos\"): 175-180 BPM, sale del US hardhouse con makina y hardcore. Bombo de hardcore a negras, afinado y muy fuerte, clap en 2 y 4, hats a contratiempo. La melodía es el \"pito\": un agudo distorsionado tipo silbato o claxon, una o dos octavas por encima de un lead, que baja y sube por semitonos (p. ej. La-Sol#-Sol-Fa# en Fa# menor), con el galope de la makina (golpe, hueco, golpe, golpe en cada tiempo), notas muy cortas y una caída al final de cada frase de un compás. Ambiente alegre, de remember y makina.",
+  "pistas": [
+    "kick",
+    "clap",
+    "snare",
+    "hat",
+    "open_hat",
+    "cymbal",
+    "riser",
+    "acordes",
+    "lead",
+    "synth"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 3,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 1,
+    "pluck_patron": 1,
+    "synth_rol": 3
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 127,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.15
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 110,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 95,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.2,
+          0.25
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 80,
+        "prob": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "open_hat",
+        "vel": 85,
+        "prob": [
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.0,
+          0.4,
+          0.0
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [
+    {
+      "pista": "melodicas",
+      "opcion": "acento",
+      "valor": 2
+    },
+    {
+      "pista": "kick",
+      "opcion": "acento",
+      "valor": 2
+    },
+    {
+      "pista": "*",
+      "opcion": "dinamica",
+      "valor": 5
+    }
+  ],
+  "mas_extras": [
+    {
+      "pista": "open_hat",
+      "extra": 0,
+      "valor": 2
+    },
+    {
+      "pista": "cymbal",
+      "extra": 0,
+      "valor": 4
+    },
+    {
+      "pista": "kick",
+      "extra": 1,
+      "valor": 2
+    },
+    {
+      "pista": "kick",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "snare",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "clap",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "pad",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "lead",
+      "extra": 2,
+      "valor": 2
+    }
+  ],
+  "emociones": [
+    "Alegre",
+    "Eufórico",
+    "Nostálgico",
+    "Festivo",
+    "Épico",
+    "Melancólico"
+  ],
+  "variar": {
+    "bajo": [
+      3
+    ],
+    "lead": [
+      1,
+      0
+    ],
+    "acordes": [
+      1
+    ],
+    "pluck": [
+      1
+    ],
+    "synth": [
+      3
+    ],
+    "agrupaciones": [
+      "Galope ("
+    ]
+  },
+  "decisiones": {
+    "fecha": "12 dic 2026",
+    "quien": "Pablo (issue #26)",
+    "genero": "Newstyle es un género propio, distinto de Hardstyle.",
+    "lead": "Forma AAAB: el pito repite su frase y cambia el último compás (la caída). mas_extras lead 2 = 2.",
+    "acordes": "Acordes completos y alegres, sin la quinta de power chord.",
+    "nota": "Este bloque solo documenta; el plugin no lo lee."
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

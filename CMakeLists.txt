@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 # La versión la pone GitHub Actions (1.0.<número de compilación>); en local, 1.0.0.
-set(RHYTHMAI_VERSION "1.0.0" CACHE STRING "Versión del plugin")
+set(RHYTHMAI_VERSION "2.0.0" CACHE STRING "Versión del plugin")
 project(RhythmAI VERSION ${RHYTHMAI_VERSION})
 
 set(CMAKE_CXX_STANDARD 17)
@@ -56,8 +56,9 @@ else()
     set(ORT_TARGET_NAME libonnxruntime.so)
 endif()
 
-# Modelo de Basic Pitch (Spotify, Apache 2.0) dentro del plugin.
-juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx)
+# Modelo de Basic Pitch (Spotify, Apache 2.0) y archivos de estilo (un JSON por género, #22) dentro del plugin.
+file(GLOB RHYTHMAI_ESTILOS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/estilos/*.json)
+juce_add_binary_data(RhythmAIData SOURCES Resources/basic_pitch_nmp.onnx Resources/mcp/herramientas.json ${RHYTHMAI_ESTILOS})
 if(UNIX)
     set_target_properties(RhythmAIData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
@@ -65,8 +66,8 @@ endif()
 juce_add_plugin(RhythmAI
     COMPANY_NAME "PabloAudio"
     PLUGIN_MANUFACTURER_CODE Pblo
-    PLUGIN_CODE Rhai
-    PRODUCT_NAME "Rhythm AI"
+    PLUGIN_CODE Rha2
+    PRODUCT_NAME "Rhythm AI 2"
     FORMATS VST3 Standalone
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -85,6 +86,8 @@ target_sources(RhythmAI PRIVATE
     Source/Rhythm.cpp
     Source/Melody.cpp
     Source/Mood.cpp
+    Source/Style.cpp
+    Source/Engine.cpp
     Source/Description.cpp
     Source/McpFormat.cpp
     Source/McpServer.cpp
@@ -95,6 +98,9 @@ target_sources(RhythmAI PRIVATE
     Source/HostedPlugins.cpp
     Source/ProcessorMcp.cpp
     Source/FlpReader.cpp
+    Source/FlLink.cpp
+    Source/FlProject.cpp
+    Source/WinMidi.cpp
     Source/ClaudeBridge.cpp
     Source/AudioToMidi.cpp
     Source/AudioDecodeWin.cpp
@@ -104,6 +110,17 @@ target_sources(RhythmAI PRIVATE
 # El código fuente está en UTF-8 (textos en español).
 if(MSVC)
     target_compile_options(RhythmAI PRIVATE /utf-8)
+endif()
+
+# FL Link (#28): winmm para los puertos y RAIPuenteMidi.exe (fase0/Puente) cuando JUCE no puede
+# abrirlos porque FL ya los tiene. La CI lo copia dentro del .vst3 (Contents/x86_64-win).
+if(WIN32)
+    target_link_libraries(RhythmAI PRIVATE winmm)
+    add_executable(RAIPuenteMidi WIN32 fase0/Puente/PuenteMidi.cpp)
+    target_link_libraries(RAIPuenteMidi PRIVATE ws2_32 winmm)
+    if(MSVC)
+        target_compile_options(RAIPuenteMidi PRIVATE /utf-8 /W3)
+    endif()
 endif()
 
 # En Linux, JUCE usa libcurl para HTTP; en Windows usa WinINet (incluido en el sistema).
@@ -145,7 +162,7 @@ endforeach()
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Style.cpp Source/Engine.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
     target_include_directories(RhythmAITests PRIVATE ${ORT_INCLUDE})
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)
@@ -154,5 +171,15 @@ if(RHYTHMAI_BUILD_TESTS)
     target_link_libraries(RhythmAITests PRIVATE RhythmAIData ${CMAKE_DL_LIBS} juce::juce_audio_basics juce::juce_audio_formats juce::juce_events juce::juce_recommended_config_flags)
     if(UNIX AND NOT APPLE)
         target_link_libraries(RhythmAITests PRIVATE CURL::libcurl)
+    endif()
+
+    # Host simulado (A5): carga el procesador entero sin interfaz, genera, comprueba la salida MIDI
+    # y que guardar -> cargar -> guardar da el mismo estado.
+    add_executable(RhythmAIHostQA tests/HostQA.cpp)
+    target_link_libraries(RhythmAIHostQA PRIVATE RhythmAI)
+    target_include_directories(RhythmAIHostQA PRIVATE $<TARGET_PROPERTY:RhythmAI,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(RhythmAIHostQA PRIVATE $<TARGET_PROPERTY:RhythmAI,COMPILE_DEFINITIONS>)
+    if(MSVC)
+        target_compile_options(RhythmAIHostQA PRIVATE /utf-8)
     endif()
 endif()

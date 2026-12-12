@@ -1,0 +1,254 @@
+{
+  "formato": 1,
+  "nombre": "Hardstyle",
+  "familia": "Hardcore",
+  "tempo": 150.0,
+  "menor": true,
+  "descripcion_ia": "Hardstyle (subgénero de gabber, dentro de hardcore): 150-160 BPM, kick largo y afinado que sigue la raíz del acorde y hace de bajo, reverse bass a contratiempo (bum-ba-ba: la cola del kick en la corchea y semicorchea siguientes de cada tiempo, en la raíz), clap en 2 y 4, open hat a contratiempo; lead euphoric con supersaw, melodía emotiva tipo pregunta y respuesta en menor, progresiones como i-VI-III-VII, acordes sostenidos y pad en el breakdown, screeches en rawstyle, sin swing.",
+  "pistas": [
+    "kick",
+    "clap",
+    "snare",
+    "hat",
+    "open_hat",
+    "cymbal",
+    "riser",
+    "bajo",
+    "acordes",
+    "pad",
+    "lead",
+    "synth"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 9,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 0,
+    "lead_estilo": 0,
+    "pluck_patron": 0,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 127,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 108,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 92,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.2
+        ]
+      },
+      {
+        "pieza": "open_hat",
+        "vel": 90,
+        "prob": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 65,
+        "prob": [
+          0.0,
+          0.4,
+          0.0,
+          0.5,
+          0.0,
+          0.4,
+          0.0,
+          0.5,
+          0.0,
+          0.4,
+          0.0,
+          0.5,
+          0.0,
+          0.4,
+          0.0,
+          0.5
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [
+    {
+      "pista": "melodicas",
+      "opcion": "acento",
+      "valor": 2
+    },
+    {
+      "pista": "kick",
+      "opcion": "acento",
+      "valor": 2
+    },
+    {
+      "pista": "*",
+      "opcion": "dinamica",
+      "valor": 5
+    }
+  ],
+  "mas_extras": [
+    {
+      "pista": "open_hat",
+      "extra": 0,
+      "valor": 2
+    },
+    {
+      "pista": "cymbal",
+      "extra": 0,
+      "valor": 4
+    },
+    {
+      "pista": "kick",
+      "extra": 1,
+      "valor": 2
+    },
+    {
+      "pista": "kick",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "snare",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "clap",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "pad",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "lead",
+      "extra": 2,
+      "valor": 4
+    }
+  ],
+  "emociones": [
+    "Eufórico",
+    "Épico",
+    "Crudo",
+    "Melancólico",
+    "Oscuro",
+    "Festivo"
+  ],
+  "variar": {
+    "bajo": [
+      9
+    ],
+    "lead": [
+      0,
+      1
+    ],
+    "acordes": [
+      0,
+      2
+    ],
+    "pluck": [
+      0,
+      1
+    ],
+    "synth": [
+      0,
+      1
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Galope ("
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

@@ -1,5 +1,8 @@
 #include "McpServer.h"
+#include "Identity.h"
 #include "Text.h"
+#include "BinaryData.h"
+#include <thread>
 
 #ifndef JucePlugin_VersionString
  #define JucePlugin_VersionString "dev"   // pruebas (sin el envoltorio del plugin)
@@ -7,12 +10,20 @@
 
 namespace
 {
-    // Herramientas que ve Claude (mismo formato que tools/list de MCP).
-    const char* const kToolsJsonA = R"json([{"name":"estado_rhythm_ai","description":"Lee el estado del plugin Rhythm AI abierto en FL Studio: ajustes (género, tempo, tonalidad, acordes, instrumentos activos), lista de variaciones, las notas de la variación elegida, la melodía cargada y el vocabulario válido. Úsalo antes de escribir variaciones para respetar tonalidad y tempo.","inputSchema":{"type":"object","properties":{"con_notas":{"type":"boolean","description":"Incluir las notas de la variación elegida (por defecto sí)."}}}},{"name":"cambiar_ajustes","description":"Cambia los ajustes de Rhythm AI (género, BPM, compases, tonalidad, acordes, instrumentos y piezas activas). La interfaz del plugin se actualiza al momento.","inputSchema":{"type":"object","properties":{"ajustes":{"type":"object","description":"Ajustes del plugin que cambiar (solo los que vengan). Los nombres válidos están en el \"vocabulario\" de estado_rhythm_ai.","properties":{"genero":{"type":"string","description":"Género, p. ej. \"Techno\", \"Gabber 90s\", \"Trap\". Otro texto vale como género libre."},"bpm":{"type":"number"},"compases":{"type":"integer","enum":[1,2,4,8,16,32],"description":"Compases que genera el motor de reglas (con parte Tema entero, los de cada sección: 4, 8 o 16)."},"parte":{"type":"string","enum":["Intro","Build-up","Drop","Break","Groove","Outro","Tema entero"],"description":"Parte de la canción que se genera. Groove = el loop para repetir, sin redobles al final. Tema entero = intro, build-up, drop, break, build-up, drop y outro seguidos."},"tonica":{"type":"string","description":"\"La\", \"A\", \"Do#\", \"Bb\"..."},"escala":{"type":"string","description":"\"Menor\", \"Mayor\", \"Dórica\", \"Frigia\", \"Menor armónica\"..."},"acordes":{"type":"string","description":"Progresión, p. ej. \"Am F C G\"; vacío = automática."},"descripcion":{"type":"string","description":"Texto libre para la IA local."},"variaciones":{"type":"integer","minimum":1,"maximum":8},"instrumentos":{"type":"object","description":"Activar o apagar: {\"bajo\": true, \"acordes\": false, \"pad\": ..., \"lead\": ..., \"pluck\": ..., \"synth\": ...}","additionalProperties":{"type":"boolean"}},"percusion":{"type":"object","description":"Piezas: {\"kick\": true, \"snare\": ..., \"clap\": ..., \"hat\": ..., \"open_hat\": ..., \"hit\": ..., \"shaker\": ..., \"tom\": ..., \"cymbal\": ..., \"riser\": ...}","additionalProperties":{"type":"boolean"}}}}},"required":["ajustes"]}},{"name":"generar_en_plugin","description":"Hace que Rhythm AI genere variaciones con su propio motor (reglas, gratis y al instante; o la IA local Ollama si usar_ia es true). Opcionalmente cambia antes los ajustes.","inputSchema":{"type":"object","properties":{"ajustes":{"type":"object","description":"Ajustes del plugin que cambiar (solo los que vengan). Los nombres válidos están en el \"vocabulario\" de estado_rhythm_ai.","properties":{"genero":{"type":"string","description":"Género, p. ej. \"Techno\", \"Gabber 90s\", \"Trap\". Otro texto vale como género libre."},"bpm":{"type":"number"},"compases":{"type":"integer","enum":[1,2,4,8,16,32],"description":"Compases que genera el motor de reglas (con parte Tema entero, los de cada sección: 4, 8 o 16)."},"parte":{"type":"string","enum":["Intro","Build-up","Drop","Break","Groove","Outro","Tema entero"],"description":"Parte de la canción que se genera. Groove = el loop para repetir, sin redobles al final. Tema entero = intro, build-up, drop, break, build-up, drop y outro seguidos."},"tonica":{"type":"string","description":"\"La\", \"A\", \"Do#\", \"Bb\"..."},"escala":{"type":"string","description":"\"Menor\", \"Mayor\", \"Dórica\", \"Frigia\", \"Menor armónica\"..."},"acordes":{"type":"string","description":"Progresión, p. ej. \"Am F C G\"; vacío = automática."},"descripcion":{"type":"string","description":"Texto libre para la IA local."},"variaciones":{"type":"integer","minimum":1,"maximum":8},"instrumentos":{"type":"object","description":"Activar o apagar: {\"bajo\": true, \"acordes\": false, \"pad\": ..., \"lead\": ..., \"pluck\": ..., \"synth\": ...}","additionalProperties":{"type":"boolean"}},"percusion":{"type":"object","description":"Piezas: {\"kick\": true, \"snare\": ..., \"clap\": ..., \"hat\": ..., \"open_hat\": ..., \"hit\": ..., \"shaker\": ..., \"tom\": ..., \"cymbal\": ..., \"riser\": ...}","additionalProperties":{"type":"boolean"}}}},"usar_ia":{"type":"boolean"}}}},{"name":"enviar_variaciones","description":"Carga en Rhythm AI variaciones MIDI escritas por ti (Claude): aparecen en la lista del plugin para escucharlas y arrastrar cada pista al piano roll de FL. Úsalo para builds, drops, fills, líneas de bajo, melodías o progresiones que pida el usuario.\n\nFormato de una variación:\n{\"nombre\": \"Build techno\", \"descripcion\": \"...\", \"compases\": 8, \"pasos_por_compas\": 16, \"swing\": 0,\n \"ajustar_a_escala\": true,\n \"pistas\": {\n   \"bateria\": {\"kick\": \"X...X...X...X...\", \"snare\": [[4, 1, 100], [12, 1, 100]]},\n   \"bajo\": [[0, 2, 45, 110], [2, 1, 45, 80]],\n   \"lead\": [[0, 4, \"A4\", 100]]\n }}\n- Pasos: desde 0 al principio del compás 1; con pasos_por_compas 16 cada paso es una semicorchea (usa 24 o 48 para tresillos, 32 para fusas, 96 para lo más fino).\n- Notas melódicas: [paso, duración en pasos, nota MIDI o nombre (C4 = 60; FL Studio llama C5 al 60), velocity 1-127].\n- Batería: por pieza (kick, snare, clap, hat, open_hat, hit, shaker, tom, cymbal, riser), una cadena con un carácter por paso (X fuerte, x normal, o media, g fantasma, \".\" silencio, \"|\" separador opcional) o una lista [paso, velocity] o [paso, duración, velocity].\n- Pistas: bateria, bajo, acordes, pad, lead, pluck, synth (una de cada como mucho). Para acordes y pads, varias notas en el mismo paso.\n- ajustar_a_escala (por defecto true) lleva las notas a la tonalidad del plugin y a un rango razonable; ponlo a false para notas cromáticas a propósito.\n- Hasta 64 compases por variación.","inputSchema":{"type":"object","properties":{"variaciones":{"type":"array","minItems":1,"items":{"type":"object"},"description":"Una o varias variaciones en el formato descrito."},"reemplazar":{"type":"boolean","description":"true (por defecto): sustituye la lista; false: las añade al final."},"ajustes":{"type":"object","description":"Ajustes del plugin que cambiar (solo los que vengan). Los nombres válidos están en el \"vocabulario\" de estado_rhythm_ai.","properties":{"genero":{"type":"string","description":"Género, p. ej. \"Techno\", \"Gabber 90s\", \"Trap\". Otro texto vale como género libre."},"bpm":{"type":"number"},"compases":{"type":"integer","enum":[1,2,4,8,16,32],"description":"Compases que genera el motor de reglas (con parte Tema entero, los de cada sección: 4, 8 o 16)."},"parte":{"type":"string","enum":["Intro","Build-up","Drop","Break","Groove","Outro","Tema entero"],"description":"Parte de la canción que se genera. Groove = el loop para repetir, sin redobles al final. Tema entero = intro, build-up, drop, break, build-up, drop y outro seguidos."},"tonica":{"type":"string","description":"\"La\", \"A\", \"Do#\", \"Bb\"..."},"escala":{"type":"string","description":"\"Menor\", \"Mayor\", \"Dórica\", \"Frigia\", \"Menor armónica\"..."},"acordes":{"type":"string","description":"Progresión, p. ej. \"Am F C G\"; vacío = automática."},"descripcion":{"type":"string","description":"Texto libre para la IA local."},"variaciones":{"type":"integer","minimum":1,"maximum":8},"instrumentos":{"type":"object","description":"Activar o apagar: {\"bajo\": true, \"acordes\": false, \"pad\": ..., \"lead\": ..., \"pluck\": ..., \"synth\": ...}","additionalProperties":{"type":"boolean"}},"percusion":{"type":"object","description":"Piezas: {\"kick\": true, \"snare\": ..., \"clap\": ..., \"hat\": ..., \"open_hat\": ..., \"hit\": ..., \"shaker\": ..., \"tom\": ..., \"cymbal\": ..., \"riser\": ...}","additionalProperties":{"type":"boolean"}}}}},"required":["variaciones"]}})json";
-    const char* const kToolsJsonB = R"json(,{"name":"variaciones_de_melodia","description":"Usa \"Tu melodía\" de Rhythm AI: carga una melodía (un .mid del disco, o notas que escribas) y crea sus variaciones: original, humanizada, corregida, segunda voz, con pad, repetición con final, troceada y build de 8 o 16 compases + drop. Sin archivo ni notas, rehace las variaciones de la melodía ya cargada (útil para cambiar el build a 16).","inputSchema":{"type":"object","properties":{"archivo":{"type":"string","description":"Ruta completa de un .mid, o de un proyecto de FL (.flp) del que se toman las notas de un pattern y canal (ver leer_flp)."},"patron":{"type":"integer","description":"Con .flp: id del pattern (de leer_flp). Sin él, la parte con más notas."},"canal":{"type":"integer","description":"Con .flp: id del canal (de leer_flp)."},"notas":{"type":"array","items":{"type":"array"},"description":"[paso, duración, nota, velocity] como en enviar_variaciones."},"pasos_por_compas":{"type":"integer","description":"Para \"notas\"; por defecto 16."},"nombre":{"type":"string"},"opciones":{"type":"object","properties":{"es":{"type":"string","enum":["bajo","acordes","pad","lead","pluck","synth"],"description":"Qué instrumento es la melodía."},"build":{"type":"integer","enum":[8,16],"description":"Compases del build antes del drop."},"tonalidad_detectada":{"type":"boolean","description":"true: detecta la tonalidad; false: usa la del plugin."}}},"ajustes":{"type":"object","description":"Ajustes del plugin que cambiar (solo los que vengan). Los nombres válidos están en el \"vocabulario\" de estado_rhythm_ai.","properties":{"genero":{"type":"string","description":"Género, p. ej. \"Techno\", \"Gabber 90s\", \"Trap\". Otro texto vale como género libre."},"bpm":{"type":"number"},"compases":{"type":"integer","enum":[1,2,4,8,16,32],"description":"Compases que genera el motor de reglas (con parte Tema entero, los de cada sección: 4, 8 o 16)."},"parte":{"type":"string","enum":["Intro","Build-up","Drop","Break","Groove","Outro","Tema entero"],"description":"Parte de la canción que se genera. Groove = el loop para repetir, sin redobles al final. Tema entero = intro, build-up, drop, break, build-up, drop y outro seguidos."},"tonica":{"type":"string","description":"\"La\", \"A\", \"Do#\", \"Bb\"..."},"escala":{"type":"string","description":"\"Menor\", \"Mayor\", \"Dórica\", \"Frigia\", \"Menor armónica\"..."},"acordes":{"type":"string","description":"Progresión, p. ej. \"Am F C G\"; vacío = automática."},"descripcion":{"type":"string","description":"Texto libre para la IA local."},"variaciones":{"type":"integer","minimum":1,"maximum":8},"instrumentos":{"type":"object","description":"Activar o apagar: {\"bajo\": true, \"acordes\": false, \"pad\": ..., \"lead\": ..., \"pluck\": ..., \"synth\": ...}","additionalProperties":{"type":"boolean"}},"percusion":{"type":"object","description":"Piezas: {\"kick\": true, \"snare\": ..., \"clap\": ..., \"hat\": ..., \"open_hat\": ..., \"hit\": ..., \"shaker\": ..., \"tom\": ..., \"cymbal\": ..., \"riser\": ...}","additionalProperties":{"type":"boolean"}}}}}}},{"name":"elegir_variacion","description":"Elige qué variación de la lista suena y se ve en Rhythm AI (empieza en 1).","inputSchema":{"type":"object","properties":{"indice":{"type":"integer","minimum":1}},"required":["indice"]}},{"name":"guardar_midis","description":"Guarda la variación elegida en una carpeta (por defecto Documentos\\Rhythm AI) y devuelve las rutas. formato: separadas (un .mid por pista y por pieza de percusión, por defecto), multipista (un solo .mid con una pista por instrumento y pieza) o ambas.","inputSchema":{"type":"object","properties":{"carpeta":{"type":"string"},"formato":{"type":"string","enum":["separadas","multipista","ambas"]}}}}])json";
 
     // Herramientas de la v1.0.23 (control completo del plugin).
-    const char* const kToolsJsonC = R"json([{"name":"peticion_pendiente","description":"Lo que el usuario pidió en la Descripción del plugin al pulsar Generar y que te toca interpretar: texto, lo que ya entendió el plugin por palabras clave, cuántas variaciones e instrucciones. Al leerla queda atendida. Cúmplela con estado_rhythm_ai, enviar_variaciones (reemplazar false), ajustes_de_pista o cambiar_ajustes. Vacía si no hay ninguna.","inputSchema":{"type":"object","properties":{}}},{"name":"describir_opciones","description":"Lista todo lo que se puede ajustar en Rhythm AI para una pista (o para todas): opciones rítmicas comunes (figura, puntillo, tresillos, agrupación...), extras propios, desplegables A/B, interruptor, patrón y nota de salida de las piezas, densidad y swing en vivo, y fuentes de sonido. Devuelve los nombres exactos y los valores válidos que aceptan ajustes_de_pista y ajustes_en_vivo.","inputSchema":{"type":"object","properties":{"pista":{"type":"string","description":"bateria (todo el kit), bajo, acordes, pad, lead, pluck, synth, o una pieza: kick, snare, clap, hat, open_hat, hit, shaker, tom, cymbal, riser."}}}},{"name":"ajustes_de_pista","description":"Cambia la configuración de una pista (instrumento o pieza de percusión) como en su panel del plugin: activa, bloqueada, densidad, octava, desplegables propios, interruptor, patrón y nota de salida (piezas) y las opciones rítmicas del botón \"Más\". Los valores pueden ser el texto exacto (ver describir_opciones) o su índice (0 = \"Según género\"). Con regenerar true vuelve a generar al momento. Devuelve la configuración resultante.","inputSchema":{"type":"object","properties":{"pista":{"type":"string","description":"bateria (todo el kit), bajo, acordes, pad, lead, pluck, synth, o una pieza: kick, snare, clap, hat, open_hat, hit, shaker, tom, cymbal, riser."},"activa":{"type":"boolean"},"bloqueada":{"type":"boolean","description":"true: no cambia al regenerar."},"densidad":{"type":"number","minimum":0,"maximum":100,"description":"0-100 %."},"octava":{"type":"integer","minimum":-2,"maximum":2},"opcion_a":{"description":"Primer desplegable propio (texto o índice)."},"opcion_b":{"description":"Segundo desplegable propio (texto o índice)."},"interruptor":{"type":"boolean"},"patron":{"description":"Piezas: \"Según género\", \"Simple\", \"Complejo\" (o 0-2)."},"nota_salida":{"description":"Piezas: nota de salida (60 o \"C5\" al estilo FL), o \"auto\"."},"ritmo":{"type":"object","description":"{\"Figura\": \"Corcheas\", \"Tresillos\": 2, ...} con los nombres de describir_opciones."},"extras":{"type":"object","description":"Extras propios de la pista, igual que ritmo."},"regenerar":{"type":"boolean","description":"Volver a generar ya (por defecto false)."}},"required":["pista"]}},{"name":"ajustes_en_vivo","description":"Ajustes en vivo sobre la variación elegida, sin regenerar ni perder notas: densidad por pista (-2 a +2, 0 = original) y swing de toda la variación (\"Original\" o un valor de describir_opciones).","inputSchema":{"type":"object","properties":{"pista":{"type":"string","description":"bateria (todo el kit), bajo, acordes, pad, lead, pluck, synth, o una pieza: kick, snare, clap, hat, open_hat, hit, shaker, tom, cymbal, riser."},"densidad":{"type":"integer","minimum":-2,"maximum":2},"swing":{"description":"Texto de la lista o índice; \"Original\" quita el cambio."}}}},{"name":"editar_notas","description":"Edita a mano las notas de una pista de la variación elegida, como en la rejilla del plugin (todo el lote se deshace de una vez con deshacer_o_nuevo). Cada cambio: {\"accion\": \"poner\"|\"quitar\"|\"mover\"|\"velocity\"|\"duracion\"|\"vaciar\", \"paso\", \"nota\", \"duracion\", \"velocity\", \"nuevo_paso\", \"nueva_nota\"}. En percusión, con pista = pieza (kick...) no hace falta nota; con pista bateria la nota es el nombre de la pieza. Notas: número MIDI o nombre (C4 = 60; FL llama C5 al 60). \"vaciar\" borra toda la pista.","inputSchema":{"type":"object","properties":{"pista":{"type":"string","description":"bateria (todo el kit), bajo, acordes, pad, lead, pluck, synth, o una pieza: kick, snare, clap, hat, open_hat, hit, shaker, tom, cymbal, riser."},"cambios":{"type":"array","items":{"type":"object"},"minItems":1},"pasos_por_compas":{"type":"integer","description":"Rejilla de paso y duracion: 16 por defecto (semicorcheas); 96 = la más fina."}},"required":["pista","cambios"]}},{"name":"deshacer_o_nuevo","description":"deshacer: deshace la última edición manual de la variación elegida. nuevo: deja todo como recién instalado (ajustes, variaciones, sonidos, melodía); solo con confirmar true y si el usuario lo ha pedido.","inputSchema":{"type":"object","properties":{"accion":{"type":"string","enum":["deshacer","nuevo"]},"confirmar":{"type":"boolean"}},"required":["accion"]}},{"name":"escuchar","description":"Controla la escucha y la vista del plugin: reproducir o parar, qué pista se ve en la rejilla (o \"todas\"), qué pista suena sola (\"ninguna\" para quitar el solo), qué pistas están en mute (varias a la vez; solo para escuchar) y si una pista melódica suena a una voz (como Mono en FL) o deja que sus notas se solapen (esto también vale para los .mid).","inputSchema":{"type":"object","properties":{"reproducir":{"type":"boolean"},"ver":{"type":"string","description":"Pista o \"todas\"."},"solo":{"type":"string","description":"Pista o \"ninguna\"."},"mute":{"type":"array","items":{"type":"string"},"description":"Pistas o piezas que se ponen en mute."},"quitar_mute":{"type":"array","items":{"type":"string"},"description":"Pistas o piezas que vuelven a sonar; [\"todas\"] quita todos los mute."},"una_voz":{"type":"object","description":"{\"lead\": true, \"pad\": false}: true = una voz (cada nota corta la anterior), false = las notas se solapan."}}}},{"name":"sonido_de_pista","description":"Elige con qué suena una pista al escuchar: interno, sample (archivo de audio), canal_fl (sale por MIDI al canal de FL conectado; solo una pista a la vez) o vst3 (un sinte cargado dentro del plugin: archivo .vst3, o vacío para usar el ya cargado). abrir_ventana muestra la ventana del VST3 para elegir preset; probar manda 4 notas al canal de FL. Sin fuente, solo informa del sonido de cada pista y los VST3 recientes.","inputSchema":{"type":"object","properties":{"pista":{"type":"string","description":"bateria (todo el kit), bajo, acordes, pad, lead, pluck, synth, o una pieza: kick, snare, clap, hat, open_hat, hit, shaker, tom, cymbal, riser."},"fuente":{"type":"string","enum":["interno","sample","canal_fl","vst3"]},"archivo":{"type":"string","description":"Ruta completa del sample o del .vst3."},"nota_raiz":{"description":"Samples melódicos: nota en la que suena el sample tal cual (60 o \"C5\")."},"abrir_ventana":{"type":"boolean"},"probar":{"type":"boolean"}}}},{"name":"presets","description":"Presets de configuración de Rhythm AI (archivos .rhythmai en Documentos\\Rhythm AI\\Presets): guardan ajustes, pistas y sonidos (samples, VST3 con su preset) para usarlos en otro proyecto. lista, guardar (con nombre), cargar (por nombre o ruta) o borrar.","inputSchema":{"type":"object","properties":{"accion":{"type":"string","enum":["lista","guardar","cargar","borrar"]},"nombre":{"type":"string"},"regenerar":{"type":"boolean","description":"Al cargar, generar después (por defecto false)."}},"required":["accion"]}},{"name":"leer_flp","description":"Lee un proyecto de FL Studio (.flp) del PC: tempo, canales y qué patterns tienen notas en cada canal. Luego usa variaciones_de_melodia con archivo, patron y canal para convertir esas notas en variaciones. Un plugin no puede crear canales, efectos ni automatizaciones en FL.","inputSchema":{"type":"object","properties":{"archivo":{"type":"string","description":"Ruta completa del .flp."}},"required":["archivo"]}},{"name":"instancias","description":"Lista los Rhythm AI abiertos en este PC (uno por canal de FL) con su nombre. Para hablar con uno que no es el primero, pasa su nombre en el argumento \"instancia\" de cualquier herramienta.","inputSchema":{"type":"object","properties":{}}}])json";
+
+    // Versiones de MCP que entiende el servidor (HTTP sin sesión, solo herramientas): de la más nueva a la más vieja.
+    const juce::StringArray& supportedVersions()
+    {
+        static const juce::StringArray v { "2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
+        return v;
+    }
+
+    juce::String negotiateVersion (const juce::String& asked)
+    {
+        return supportedVersions().contains (asked) ? asked : supportedVersions()[0];
+    }
 
     juce::var rpcResult (const juce::var& id, const juce::var& result)
     {
@@ -46,32 +57,87 @@ namespace
         return juce::var (o);
     }
 
-    // De la llamada a una herramienta a la orden que entiende el plugin.
+    // Registro de herramientas por tabla (#27): Resources/mcp/herramientas.json, dentro del plugin.
+    // Cada entrada lleva lo que ve Claude (name, description, inputSchema) y cómo se convierte en
+    // una orden del plugin (hilo, accion, argumentos, por_defecto, copiar_como).
+    struct ToolTable
+    {
+        juce::var tools;                              // lista para tools/list (sin las claves internas)
+        std::map<juce::String, juce::var> entries;    // nombre → entrada completa
+    };
+
+    juce::var expand (const juce::var& v, const juce::var& common)
+    {
+        if (v.isString() && v.toString().startsWith ("@")) return common[juce::Identifier (v.toString().substring (1))];
+        if (auto* a = v.getArray())
+        {
+            juce::Array<juce::var> out;
+            for (auto& x : *a) out.add (expand (x, common));
+            return out;
+        }
+        if (auto* o = v.getDynamicObject())
+        {
+            auto* c = new juce::DynamicObject();
+            for (auto& p : o->getProperties()) c->setProperty (p.name, expand (p.value, common));
+            return juce::var (c);
+        }
+        return v;
+    }
+
+    const ToolTable& toolTable()
+    {
+        static const ToolTable table = []
+        {
+            ToolTable t;
+            juce::var doc;
+            for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+                if (juce::String (BinaryData::originalFilenames[i]) == "herramientas.json")
+                {
+                    int size = 0;
+                    if (const char* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size))
+                        doc = juce::JSON::parse (juce::String::fromUTF8 (data, size));
+                }
+            jassert (doc.isObject());
+            juce::Array<juce::var> list;
+            if (auto* a = doc["herramientas"].getArray())
+                for (auto& e : *a)
+                {
+                    const auto full = expand (e, doc["comunes"]);
+                    t.entries[full["name"].toString()] = full;
+                    auto* visible = new juce::DynamicObject();
+                    for (auto* k : { "name", "description", "inputSchema" }) visible->setProperty (k, full[k]);
+                    list.add (juce::var (visible));
+                }
+            t.tools = list;
+            return t;
+        }();
+        return table;
+    }
+
+    // De la llamada a una herramienta a la orden que entiende el plugin (según la tabla).
     juce::var commandFor (const juce::String& tool, const juce::var& a)
     {
+        const auto& entries = toolTable().entries;
+        const auto it = entries.find (tool);
+        if (it == entries.end() || it->second["hilo"].toString() != "plugin") return {};
+        const auto& e = it->second;
         auto* c = new juce::DynamicObject();
         juce::var cmd (c);
-        auto copy = [&] (const char* name) { if (a.hasProperty (name)) c->setProperty (name, a[name]); };
-        if (tool == "estado_rhythm_ai")        { c->setProperty ("accion", "estado"); c->setProperty ("con_notas", ! a.hasProperty ("con_notas") || (bool) a["con_notas"]); }
-        else if (tool == "cambiar_ajustes")    { c->setProperty ("accion", "ajustes"); copy ("ajustes"); }
-        else if (tool == "generar_en_plugin")  { c->setProperty ("accion", "generar"); copy ("ajustes"); copy ("usar_ia"); }
-        else if (tool == "enviar_variaciones") { c->setProperty ("accion", "variaciones"); copy ("variaciones"); copy ("ajustes");
-                                                 c->setProperty ("reemplazar", ! a.hasProperty ("reemplazar") || (bool) a["reemplazar"]); }
-        else if (tool == "variaciones_de_melodia") { c->setProperty ("accion", "melodia"); for (auto* k : { "archivo", "notas", "pasos_por_compas", "nombre", "opciones", "ajustes", "patron", "canal" }) copy (k); }
-        else if (tool == "elegir_variacion")   { c->setProperty ("accion", "elegir"); copy ("indice"); }
-        else if (tool == "guardar_midis")      { c->setProperty ("accion", "guardar"); copy ("carpeta"); copy ("formato"); }
-        else if (tool == "describir_opciones" || tool == "ajustes_de_pista" || tool == "ajustes_en_vivo" || tool == "editar_notas"
-                 || tool == "deshacer_o_nuevo" || tool == "escuchar" || tool == "sonido_de_pista" || tool == "presets" || tool == "leer_flp"
-                 || tool == "peticion_pendiente")
+        const auto args = e["argumentos"];
+        if (args.toString() == "todos")
         {
-            // Las herramientas nuevas pasan sus argumentos tal cual; "accion" de la orden = nombre de la herramienta.
             if (auto* src = a.getDynamicObject())
                 for (auto& prop : src->getProperties()) c->setProperty (prop.name, prop.value);
-            if (tool == "deshacer_o_nuevo") c->setProperty ("que", a["accion"]);
-            if (tool == "presets") c->setProperty ("que", a["accion"]);
-            c->setProperty ("accion", tool);
         }
-        else return {};
+        else if (auto* list = args.getArray())
+            for (auto& k : *list)
+                if (a.hasProperty (juce::Identifier (k.toString()))) c->setProperty (juce::Identifier (k.toString()), a[juce::Identifier (k.toString())]);
+        if (auto* defs = e["por_defecto"].getDynamicObject())
+            for (auto& d : defs->getProperties())
+                if (! c->hasProperty (d.name)) c->setProperty (d.name, d.value);
+        if (auto* ren = e["copiar_como"].getDynamicObject())
+            for (auto& r : ren->getProperties()) c->setProperty (juce::Identifier (r.value.toString()), a[r.name]);
+        c->setProperty ("accion", e["accion"]);
         return cmd;
     }
 
@@ -98,6 +164,12 @@ McpServer::~McpServer()
     stop();
 }
 
+void McpServer::wakeAll()
+{
+    const juce::ScopedLock sl (pendingLock);
+    for (auto& e : pending) e->signal();
+}
+
 void McpServer::start()
 {
     if (! isThreadRunning()) startThread();
@@ -106,12 +178,9 @@ void McpServer::start()
 void McpServer::stop()
 {
     signalThreadShouldExit();
-    {
-        const juce::ScopedLock sl (pendingLock);
-        if (pending != nullptr) pending->signal();
-    }
+    wakeAll();
     if (listener != nullptr) listener->close();
-    stopThread (4000);
+    stopThread (10000);   // las conexiones abiertas tienen hasta 5 s para terminar
     listening = false;
 }
 
@@ -210,13 +279,17 @@ juce::var McpServer::postLocal (int toPort, const juce::var& message, int timeou
 
 juce::Array<juce::var> McpServer::findInstances (int timeoutMs, int skipPort)
 {
-    juce::Array<juce::var> found;
+    // Todos los puertos a la vez: en Windows, llamar a un puerto cerrado de 127.0.0.1 tarda lo que el
+    // plazo entero, y en serie eran varios segundos (#27: ninguna respuesta de más de 1 s).
+    std::vector<juce::var> results ((size_t) (kLastPort - kFirstPort + 1));
+    std::vector<std::thread> probes;
     for (int p = kFirstPort; p <= kLastPort; ++p)
-    {
-        if (p == skipPort) continue;
-        const auto r = postLocal (p, infoRequest(), timeoutMs);
+        if (p != skipPort)
+            probes.emplace_back ([p, timeoutMs, &results] { results[(size_t) (p - kFirstPort)] = postLocal (p, infoRequest(), timeoutMs); });
+    for (auto& t : probes) t.join();
+    juce::Array<juce::var> found;
+    for (auto& r : results)
         if (r["result"].isObject()) found.add (r["result"]);
-    }
     return found;
 }
 
@@ -259,12 +332,24 @@ void McpServer::run()
         wait (3000);
     }
     listening = ! threadShouldExit();
+    // Varias conexiones a la vez (#27, F7): cada una en un hilo del grupo. Así una orden que espera
+    // (a FL o al plugin) no deja en cola a los demás clientes (Claude Desktop, Claude Code, otra instancia).
+    juce::ThreadPool pool (juce::ThreadPoolOptions{}.withThreadName ("Rhythm AI MCP").withNumberOfThreads (kConnections));
     while (! threadShouldExit())
     {
-        std::unique_ptr<juce::StreamingSocket> client (listener->waitForNextConnection());
+        std::shared_ptr<juce::StreamingSocket> client (listener->waitForNextConnection());
         if (client == nullptr || threadShouldExit()) continue;
-        serve (*client);
+        if (pool.getNumJobs() >= kConnections * 4)
+        {
+            // Demasiadas a la vez (no debería pasar en un PC): se contesta ocupado en vez de encolar sin fin.
+            const auto busy = httpResponse (503, "Service Unavailable", "{}");
+            client->write (busy.toRawUTF8(), (int) busy.getNumBytesAsUTF8());
+            continue;
+        }
+        pool.addJob ([this, client] { serve (*client); });
     }
+    wakeAll();
+    pool.removeAllJobs (true, 8000);
     listening = false;
 }
 
@@ -324,6 +409,12 @@ void McpServer::serve (juce::StreamingSocket& s)
     }
 
     const auto message = juce::JSON::parse (juce::String::fromUTF8 ((const char*) body.getData(), (int) body.getSize()));
+    if (message.isArray())
+    {
+        // F4: MCP 2025-06-18 quitó los lotes JSON-RPC: error -32600 (petición no válida).
+        send (httpResponse (200, "OK", juce::JSON::toString (rpcError ({}, -32600, U ("Los lotes JSON-RPC no se admiten: manda un mensaje cada vez")), true)));
+        return;
+    }
     if (! message.isObject())
     {
         send (httpResponse (400, "Bad Request", juce::JSON::toString (rpcError ({}, -32700, "JSON no válido"), true)));
@@ -356,14 +447,15 @@ juce::var McpServer::dispatch (const juce::var& msg)
     if (method == "initialize")
     {
         auto* r = new juce::DynamicObject();
-        const auto asked = msg["params"]["protocolVersion"].toString();
-        r->setProperty ("protocolVersion", asked.isNotEmpty() ? asked : juce::String ("2025-06-18"));
+        // F3: se contesta con una versión que este servidor soporta (la pedida si está en la lista,
+        // si no la más nueva); el cliente decide si sigue.
+        r->setProperty ("protocolVersion", negotiateVersion (msg["params"]["protocolVersion"].toString()));
         auto* caps = new juce::DynamicObject();
         caps->setProperty ("tools", juce::var (new juce::DynamicObject()));
         r->setProperty ("capabilities", juce::var (caps));
         auto* info = new juce::DynamicObject();
-        info->setProperty ("name", "rhythm-ai");
-        info->setProperty ("version", "1.1.0");
+        info->setProperty ("name", rai::kMcpName);
+        info->setProperty ("version", "2.0.0");
         r->setProperty ("serverInfo", juce::var (info));
         r->setProperty ("instructions", serverInstructions());
         return rpcResult (id, juce::var (r));
@@ -394,6 +486,17 @@ juce::var McpServer::dispatch (const juce::var& msg)
     const auto target = args["instancia"].toString().trim();
     if (target.isNotEmpty() && ! target.equalsIgnoreCase (getInstanceName()) && ! (bool) msg["params"].getProperty ("_reenviado", false))
         return forward (msg, target);
+    DirectHandler directCopy;
+    {
+        const juce::ScopedLock sl (infoLock);
+        directCopy = direct;
+    }
+    if (directCopy)
+    {
+        const auto reply = directCopy (tool, args);
+        if (reply.isObject())
+            return rpcResult (id, textResult (juce::JSON::toString (reply, true), ! (bool) reply.getProperty ("ok", true)));
+    }
     const auto cmd = commandFor (tool, args);
     if (cmd.isVoid()) return rpcResult (id, textResult (U ("Herramienta desconocida: ") + tool, true));
 
@@ -404,7 +507,7 @@ juce::var McpServer::dispatch (const juce::var& msg)
     auto run = handler;
     {
         const juce::ScopedLock sl (pendingLock);
-        pending = done;
+        pending.push_back (done);
     }
     juce::MessageManager::callAsync ([done, reply, aliveFlag, run, cmd]
     {
@@ -414,7 +517,7 @@ juce::var McpServer::dispatch (const juce::var& msg)
     const bool finished = done->wait (20000);
     {
         const juce::ScopedLock sl (pendingLock);
-        pending = nullptr;
+        pending.erase (std::remove (pending.begin(), pending.end(), done), pending.end());
     }
     if (! finished || ! reply->isObject())
         return rpcResult (id, textResult (U ("Rhythm AI no respondió a tiempo. Vuelve a intentarlo."), true));
@@ -425,12 +528,9 @@ juce::var McpServer::dispatch (const juce::var& msg)
 juce::var McpServer::toolList()
 {
     auto* o = new juce::DynamicObject();
-    auto tools = juce::JSON::parse (juce::String::fromUTF8 (kToolsJsonA) + juce::String::fromUTF8 (kToolsJsonB));
+    // Copia profunda: se le añade "instancia" sin tocar la tabla.
+    auto tools = juce::JSON::parse (juce::JSON::toString (toolTable().tools, true));
     if (auto* list = tools.getArray())
-    {
-        const auto more = juce::JSON::parse (juce::String::fromUTF8 (kToolsJsonC));
-        jassert (more.isArray());
-        if (auto* extra = more.getArray()) list->addArray (*extra);
         // Todas aceptan "instancia" para elegir el Rhythm AI cuando hay varios abiertos.
         for (auto& t : *list)
         {
@@ -443,7 +543,6 @@ juce::var McpServer::toolList()
                 props->setProperty ("instancia", juce::var (inst));
             }
         }
-    }
     o->setProperty ("tools", tools);
     return juce::var (o);
 }
@@ -459,12 +558,12 @@ juce::String McpServer::serverInstructions()
 
 juce::String McpServer::claudeCodeCommand()
 {
-    return "claude mcp add --transport http rhythm-ai http://127.0.0.1:" + juce::String (kPort) + "/mcp";
+    return "claude mcp add --transport http " + juce::String (rai::kMcpName) + " http://127.0.0.1:" + juce::String (kPort) + "/mcp";
 }
 
 juce::File McpServer::bridgeFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI").getChildFile ("mcp");
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (rai::kDataFolder).getChildFile ("mcp");
 }
 
 namespace
@@ -473,7 +572,7 @@ namespace
     const char* const kBridgeScript = R"ps1(# Rhythm AI: puente entre Claude Desktop (stdio) y el plugin (HTTP en 127.0.0.1).
 # Lo instala el boton "Conectar con Claude" del plugin. No hace falta tocarlo.
 $utf8 = New-Object System.Text.UTF8Encoding $false
-# puente v2: prueba los puertos de Rhythm AI en orden (varias instancias abiertas)
+# puente v3: prueba los puertos de Rhythm AI en orden (varias instancias abiertas)
 $ports = @(@@PORTS@@)
 $last = $ports[0]
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -500,7 +599,18 @@ while ($true) {
       break
     } catch [System.Net.WebException] {
       # Solo se prueba otro puerto si en este no hay nadie; si hubo respuesta de error, no se repite la orden.
-      if ($_.Exception.Status -ne [System.Net.WebExceptionStatus]::ConnectFailure) { break }
+      if ($_.Exception.Status -ne [System.Net.WebExceptionStatus]::ConnectFailure) {
+        # F8: el plugin contesto con un error HTTP (JSON roto, 4xx...). Se pasa su respuesta a Claude
+        # o, si no trae nada, un error JSON-RPC con el mismo id: Claude nunca se queda esperando.
+        $sent = $true
+        $body = ''
+        try { $r = $_.Exception.Response; if ($r) { $sr = New-Object System.IO.StreamReader ($r.GetResponseStream(), $utf8); $body = $sr.ReadToEnd().Trim() } } catch { }
+        $idJson = 'null'
+        try { $m = $line | ConvertFrom-Json; if ($null -ne $m.id) { $idJson = ConvertTo-Json $m.id -Compress } else { $idJson = '' } } catch { }
+        if ($body.StartsWith('{') -and $body.Contains('"jsonrpc"')) { $out.WriteLine($body) }
+        elseif ($idJson -ne '') { $out.WriteLine('{"jsonrpc":"2.0","id":' + $idJson + ',"error":{"code":-32603,"message":"Rhythm AI respondio con un error: ' + ($_.Exception.Message -replace '["\\]', "'") + '"}}') }
+        break
+      }
     } catch { break }
   }
   if ($sent) { continue }
@@ -510,8 +620,8 @@ while ($true) {
   $idJson = ConvertTo-Json $msg.id -Compress
   switch ($msg.method) {
     'initialize' {
-      $v = '2025-06-18'
-      if ($msg.params -and $msg.params.protocolVersion) { $v = [string]$msg.params.protocolVersion }
+      $v = '2026-07-28'
+      if ($msg.params -and $msg.params.protocolVersion -and (@('2026-07-28','2025-11-25','2025-06-18','2025-03-26','2024-11-05') -contains [string]$msg.params.protocolVersion)) { $v = [string]$msg.params.protocolVersion }
       Reply $idJson ([IO.File]::ReadAllText((Join-Path $dir 'inicio.json'), $utf8).Replace('@@VERSION@@', $v))
     }
     'tools/list' { Reply $idJson ([IO.File]::ReadAllText((Join-Path $dir 'herramientas.json'), $utf8)) }
@@ -533,7 +643,7 @@ while ($true) {
                 report << U ("No toco ") << config.getFullPathName() << U (": no es JSON válido. Revísalo y vuelve a pulsar.\n");
                 return false;
             }
-            config.copyFileTo (config.getSiblingFile (config.getFileName() + ".antes-de-rhythm-ai"));
+            config.copyFileTo (config.getSiblingFile (config.getFileName() + ".antes-de-rhythm-ai-2"));
         }
         else
         {
@@ -546,7 +656,7 @@ while ($true) {
             servers = juce::var (new juce::DynamicObject());
             root.getDynamicObject()->setProperty ("mcpServers", servers);
         }
-        servers.getDynamicObject()->setProperty ("rhythm-ai", entry);
+        servers.getDynamicObject()->setProperty (rai::kMcpName, entry);
         if (! config.replaceWithText (juce::JSON::toString (root, false)))
         {
             report << U ("No se pudo escribir ") << config.getFullPathName() << "\n";
@@ -581,10 +691,10 @@ namespace
     bool writeBridge (const juce::File& dir)
     {
         dir.createDirectory();
-        return dir.getChildFile ("rhythm-ai-mcp.ps1").replaceWithText (juce::String (kBridgeScript).replace ("@@PORTS@@", portList()))
+        return dir.getChildFile (rai::kMcpScript).replaceWithText (juce::String (kBridgeScript).replace ("@@PORTS@@", portList()))
             && dir.getChildFile ("herramientas.json").replaceWithText (juce::JSON::toString (McpServer::toolList(), true))
             && dir.getChildFile ("inicio.json").replaceWithText (
-                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai\",\"version\":\"1.1.0\"},\"instructions\":")
+                   U ("{\"protocolVersion\":\"@@VERSION@@\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"rhythm-ai-2\",\"version\":\"2.0.0\"},\"instructions\":")
                    + juce::JSON::toString (McpServer::serverInstructions()) + "}");
     }
 }
@@ -593,10 +703,10 @@ void McpServer::refreshBridgeIfInstalled()
 {
     // Si ya se instaló, el puente y la lista de herramientas se ponen al día con esta versión del plugin.
     const auto dir = bridgeFolder();
-    const auto script = dir.getChildFile ("rhythm-ai-mcp.ps1");
+    const auto script = dir.getChildFile (rai::kMcpScript);
     if (! script.existsAsFile()) return;
     const auto tools = dir.getChildFile ("herramientas.json");
-    if (script.loadFileAsString().contains ("puente v2") && tools.loadFileAsString().contains ("\"instancias\"")) return;
+    if (script.loadFileAsString().contains ("puente v3") && tools.loadFileAsString().contains ("\"fl_estado\"")) return;
     writeBridge (dir);
 }
 
@@ -604,7 +714,7 @@ McpServer::ConfigCheck McpServer::checkClaudeDesktop()
 {
     ConfigCheck r;
    #if JUCE_WINDOWS
-    const auto script = bridgeFolder().getChildFile ("rhythm-ai-mcp.ps1");
+    const auto script = bridgeFolder().getChildFile (rai::kMcpScript);
     juce::StringArray found;
     bool anyConfig = false;
     for (auto& c : claudeConfigFiles())
@@ -612,7 +722,7 @@ McpServer::ConfigCheck McpServer::checkClaudeDesktop()
         if (! c.existsAsFile()) continue;
         anyConfig = true;
         const auto root = juce::JSON::parse (c.loadFileAsString());
-        const auto entry = root["mcpServers"]["rhythm-ai"];
+        const auto entry = root["mcpServers"][rai::kMcpName];
         if (! entry.isObject()) continue;
         r.configured = true;
         found.add (c.getFullPathName());
@@ -638,7 +748,7 @@ bool McpServer::installForClaudeDesktop (juce::String& report)
 {
    #if JUCE_WINDOWS
     auto dir = bridgeFolder();
-    auto script = dir.getChildFile ("rhythm-ai-mcp.ps1");
+    auto script = dir.getChildFile (rai::kMcpScript);
     if (! writeBridge (dir))
     {
         report << U ("No se pudo escribir el puente en ") << dir.getFullPathName() << "\n";
@@ -653,7 +763,7 @@ bool McpServer::installForClaudeDesktop (juce::String& report)
     bool any = false;
     for (auto& c : claudeConfigFiles()) any |= addToClaudeConfig (c, entry, report);
     if (any) report << U ("Cierra Claude Desktop del todo (también desde la bandeja, junto al reloj) y vuelve a abrirlo. "
-                          "En el chat, el botón de herramientas mostrará \"rhythm-ai\".");
+                          "En el chat, el botón de herramientas mostrará \"rhythm-ai-2\".");
     return any;
    #else
     report << U ("La instalación automática es para Claude Desktop en Windows. Con Claude Code usa: ") << claudeCodeCommand();

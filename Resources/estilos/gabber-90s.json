@@ -1,0 +1,308 @@
+{
+  "formato": 1,
+  "nombre": "Gabber 90s",
+  "familia": "Hardcore",
+  "tempo": 180.0,
+  "menor": true,
+  "descripcion_ia": "Gabber de Rotterdam de los 90 (subgénero de hardcore): 170-190 BPM, kick distorsionado a negras que hace de bajo y se afina con la raíz del acorde, open hat a contratiempo, clap en 2 y 4, redobles de kick y snare al final de frase, stabs menores con quinta y hoovers, melodías cortas y agresivas en semicorcheas, escala menor o frigia, sin swing, todo con mucha fuerza.",
+  "pistas": [
+    "kick",
+    "clap",
+    "snare",
+    "hat",
+    "open_hat",
+    "hit",
+    "shaker",
+    "cymbal",
+    "riser",
+    "acordes",
+    "lead",
+    "synth"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 3,
+    "bajo_notas_largas": false,
+    "acordes_ritmo": 1,
+    "lead_estilo": 1,
+    "pluck_patron": 1,
+    "synth_rol": {
+      "suena": "Hoover",
+      "si_quitas_el_hoover": "Stab"
+    }
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 127,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 110,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 100,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "open_hat",
+        "vel": 95,
+        "prob": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 60,
+        "prob": [
+          0.3,
+          0.5,
+          0.0,
+          0.5,
+          0.3,
+          0.5,
+          0.0,
+          0.5,
+          0.3,
+          0.5,
+          0.0,
+          0.5,
+          0.3,
+          0.5,
+          0.0,
+          0.5
+        ]
+      },
+      {
+        "pieza": "rim",
+        "vel": 90,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.25,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.25,
+          0.0
+        ]
+      },
+      {
+        "pieza": "shaker",
+        "vel": 55,
+        "prob": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [
+    {
+      "pista": "melodicas",
+      "opcion": "acento",
+      "valor": 2
+    },
+    {
+      "pista": "kick",
+      "opcion": "acento",
+      "valor": 2
+    },
+    {
+      "pista": "*",
+      "opcion": "dinamica",
+      "valor": 5
+    }
+  ],
+  "mas_extras": [
+    {
+      "pista": "open_hat",
+      "extra": 0,
+      "valor": 2
+    },
+    {
+      "pista": "cymbal",
+      "extra": 0,
+      "valor": 4
+    },
+    {
+      "pista": "acordes",
+      "extra": 0,
+      "valor": 2
+    },
+    {
+      "pista": "kick",
+      "extra": 1,
+      "valor": 2
+    },
+    {
+      "pista": "pluck",
+      "extra": 1,
+      "valor": 3
+    },
+    {
+      "pista": "kick",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "snare",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "clap",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "bajo",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "lead",
+      "extra": 2,
+      "valor": 2
+    }
+  ],
+  "emociones": [
+    "Agresivo",
+    "Oscuro",
+    "Rave 90s",
+    "Eufórico",
+    "Industrial",
+    "Festivo",
+    "Épico"
+  ],
+  "variar": {
+    "bajo": [
+      3,
+      4
+    ],
+    "lead": [
+      1,
+      0
+    ],
+    "acordes": [
+      1,
+      0
+    ],
+    "pluck": [
+      1
+    ],
+    "synth": [
+      1,
+      0
+    ],
+    "agrupaciones": [
+      "Galope (",
+      "3+3+2",
+      "Contratiempo"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

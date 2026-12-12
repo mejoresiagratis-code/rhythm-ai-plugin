@@ -1,0 +1,193 @@
+{
+  "formato": 1,
+  "nombre": "Trap",
+  "familia": "Hip-hop y urbano",
+  "tempo": 140.0,
+  "menor": true,
+  "descripcion_ia": "Trap: 808 largo que sigue al kick con saltos de octava, hats en semicorcheas con redobles, snare en el 3, melodía oscura tipo campanas.",
+  "pistas": [
+    "kick",
+    "snare",
+    "clap",
+    "hat",
+    "open_hat",
+    "cymbal",
+    "riser",
+    "bajo",
+    "pad",
+    "lead",
+    "pluck"
+  ],
+  "segun_genero": {
+    "bajo_movimiento": 5,
+    "bajo_notas_largas": true,
+    "acordes_ritmo": 0,
+    "lead_estilo": 0,
+    "pluck_patron": 0,
+    "synth_rol": 0
+  },
+  "bateria": {
+    "swing": 0.0,
+    "carriles": [
+      {
+        "pieza": "kick",
+        "vel": 115,
+        "prob": [
+          1.0,
+          0.0,
+          0.0,
+          0.3,
+          0.0,
+          0.0,
+          0.2,
+          0.5,
+          0.0,
+          0.4,
+          0.0,
+          0.0,
+          0.2,
+          0.0,
+          0.3,
+          0.0
+        ]
+      },
+      {
+        "pieza": "snare",
+        "vel": 110,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "pieza": "clap",
+        "vel": 100,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.1
+        ]
+      },
+      {
+        "pieza": "hat",
+        "vel": 85,
+        "prob": [
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.6,
+          1.0,
+          0.7,
+          1.0,
+          0.8
+        ]
+      },
+      {
+        "pieza": "open_hat",
+        "vel": 80,
+        "prob": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.15,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.2
+        ]
+      }
+    ]
+  },
+  "mas_ritmo": [],
+  "mas_extras": [],
+  "emociones": [
+    "Oscuro",
+    "Agresivo",
+    "Melancólico",
+    "Épico",
+    "Festivo",
+    "Tenso"
+  ],
+  "variar": {
+    "bajo": [
+      5
+    ],
+    "lead": [
+      0,
+      2,
+      1
+    ],
+    "acordes": [
+      0,
+      2
+    ],
+    "pluck": [
+      0,
+      1
+    ],
+    "synth": [
+      0,
+      2
+    ],
+    "agrupaciones": [
+      "3+3+2",
+      "Síncopa",
+      "Shuffle"
+    ]
+  },
+  "reservado": {
+    "nota": "Campos para la Fase 2 (docs/2.0/music-skills.md). Hoy no cambian el sonido.",
+    "progresiones": {
+      "por_emocion": {},
+      "por_parte": {}
+    },
+    "registro": {},
+    "forma": {
+      "frase": [],
+      "tema": []
+    }
+  }
+}

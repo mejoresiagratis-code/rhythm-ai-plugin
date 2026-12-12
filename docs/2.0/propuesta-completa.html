@@ -131,10 +131,10 @@ footer{color:var(--faint);font-size:13px}
 </div>
 
 <div class="figs">
-<div class="fig"><b class="g">13 de 45</b><span>issues cerrados (#7-#19)</span></div>
+<div class="fig"><b class="g">24 de 45</b><span>issues cerrados (#7-#30)</span></div>
 <div class="fig"><b>v1.0.58</b><span>última versión 1 (PR 49, 11 dic)</span></div>
 <div class="fig"><b class="g">9</b><span>pruebas de FL respondidas en la Fase 0</span></div>
-<div class="fig"><b class="o">9 de 11</b><span>issues de la Fase 1 con el código hecho (PR 54)</span></div>
+<div class="fig"><b class="g">11 de 11</b><span>issues de la Fase 1 hechos, probados en tu FL y publicados</span></div>
 <div class="fig"><b>8</b><span>skills de música útiles de 32</span></div>
 </div>
 </div>
@@ -235,11 +235,13 @@ footer{color:var(--faint);font-size:13px}
 </div></section>
 
 <section class="band next" id="siguiente"><div class="in">
-<h2>Siguiente paso: la base de la Fase 1, en una rama nueva desde main</h2>
+<h2>Siguiente paso: la semana 1 de la Fase 2, cuando digas «empieza la Fase 2»</h2>
 <ul>
-<li>Orden propuesto: #20 modelo con deshacer y estado formato 2 → #21 motor como librería → #22 estilo como datos → #23 traza y semilla → #24 y #25 datos muertos y duplicados → #27 MCP → #28 FL Link en solo lectura → #29 pestaña Patrones → #30 pruebas en la CI. #26 (Newstyle): género propio, lead AAAB (el pito repite y cae).</li>
-<li>En #22 se reservan los campos que piden las skills: progresiones por género, emoción y parte; registro por rol; forma de la frase y del tema. Sin cambiar el sonido todavía.</li>
-<li>Al compilar, el instalador sale como <b>Rhythm AI 2 v2.0.0</b>. Las versiones 1.x.x ya no se tocan.</li>
+<li>Motor: #34 valores propios por género y emoción (que Gabber 90s, Hardstyle, Hard techno, Melodic techno y House suenen distinto de verdad).</li>
+<li>Envío: #31 compose y slice, las operaciones puras de pegar detrás, delante y trocear; todavía sin tocar FL.</li>
+<li>Interfaz: #37 base, con el aspecto de la maqueta, tamaño y escala separados y la barra superior.</li>
+<li>Pendientes de tus pruebas: que Generar no marque la variación 1 y que el aviso del script del piano roll explique qué hace (semanas 2 y 3). El PR 57 (letras raras en «Versión») espera tu «súbelo».</li>
+<li>Cada semana sale una compilación 2.0.N que instala Claude en tu PC; al cerrar la fase sale la <b>2.1.0</b>.</li>
 </ul>
 </div></section>
 
@@ -258,7 +260,7 @@ const ph=[
  {n:'Ya · v1 estable',s:'1 día',a:0,w:.2,st:'done',t:'v1.0.58'},
  {n:'Fase 0 · Pruebas',s:'2 días (plan: 1 sem.)',a:.2,w:.3,st:'done',t:'Pruebas en FL'},
  {n:'Fase 1 · Base y verdad',s:'2 días (plan: 2-3 sem.)',a:.5,w:.3,st:'done',t:'v2.0.25 · Un solo Rhythm AI'},
- {n:'Fase 2 · Envío y música',s:'3-4 semanas',a:3,w:3.5,st:'now',t:'Envío y mejor música'},
+ {n:'Fase 2 · Envío y música',s:'4 semanas · espera tu señal',a:3,w:4,st:'now',t:'Envío y mejor música'},
  {n:'Fase 3 · Vuelta y mixer',s:'2 semanas',a:6.5,w:2,st:'todo',t:'Vuelta y mixer'},
  {n:'Fase 4 · Instalador',s:'1 semana',a:8.5,w:1,st:'todo',t:'Instalador y skill'},
  {n:'Fase 5 · Opcional',s:'a decidir',a:9.5,w:2.5,st:'opt',t:'.flp y ONNX'}
@@ -342,7 +344,7 @@ const F=[
  {n:'Ya · v1 estable',st:'d',m:'Hecha el 11 dic · v1.0.58 (PR 49)',i:[['#7','Fallo F1: getStateInformation lee memoria liberada',1],['#8','pluginval obligatorio en la compilación de Windows',1],['#9','M2 en FL: guardar, cerrar y abrir el proyecto',1]]},
  {n:'Fase 0 · Pruebas en FL',st:'d',m:'Hecha el 11 dic · kit RAI-Fase0-0.1.12',i:[['#10','Plugin mínimo de prueba (FL Link PoC)',1],['#11','Bridge v2: lista blanca, token y troceo con id',1],['#12','P-01: el VST abre loopMIDI dentro de FL',1],['#13','P-03: el script del piano roll lee y escribe',1],['#14','P-04: Ctrl+Alt+Y desde el plugin',1],['#15','P-05: abrir el piano roll pedido',1],['#16','P-06: pasos de batería por API',1],['#17','P-08: audio del mixer',1],['#18','P-02, P-09, P-11, P-12, P-13',1],['#19','Tabla de capacidades con los resultados',1]]},
  {n:'Fase 1 · Base y verdad',st:'d',m:'Hecha · v2.0.21 y, como un solo Rhythm AI, v2.0.25 (12 dic)',i:[['#20','Modelo 2.0: estado formato 2, deshacer, aviso a FL y presets de la 1',1],['#21','Motor como librería: generate/explain/styleTable',1],['#22','Estilo como datos: un archivo por género',1],['#23','Traza del origen de cada valor y semilla visible',1],['#24','Arreglar datos muertos y pisados (recetas → Fase 2, #36)',1],['#25','Unificar duplicados en datos y MCP (con alias)',1],['#26','Newstyle con reglas propias: el pito repite y cae',1],['#27','Servidor MCP 2.0 y arreglos F2-F8',1],['#28','FL Link en solo lectura (botón Proyecto FL)',1],['#29','Patrones por género y CSV',1],['#30','CI: golden files MIDI, host simulado y sanitizadores',1]]},
- {n:'Fase 2 · Envío y mejor música',st:'',m:'4 semanas · plan detallado listo (docs/2.0/fase-2.md) · versión propuesta 2.1.0',i:[['#31','compose y slice'],['#32','Enviar a FL: pasos, script, mapa pista → canal'],['#33','Editar en vivo: mixer, canales, tempo'],['#34','Valores por género y emoción en batería y swing','mood-to-music, acordes'],['#35','Capas, motivos y crítico 32 → 8','melody, hook, instrumentos'],['#36','Variaciones por distancia','arrangement'],['#37','Interfaz 2.0 completa'],['#38','Modo Fácil'],['#39','Revisión por instrumento','acordes, instrumentos'],['#51','Reglas musicales por instrumento','music-skills'],['#52','Pruebas M3-M7 y M9 en tu FL'],['#53','Comparativa a ciegas v1 / 2.0 en 5 géneros']]},
+ {n:'Fase 2 · Envío y mejor música',st:'',m:'4 semanas · plan detallado listo (docs/2.0/fase-2.md) · versión 2.1.0 aprobada · empieza cuando digas "empieza la Fase 2"',i:[['#31','compose y slice'],['#32','Enviar a FL: pasos, script, mapa pista → canal'],['#33','Editar en vivo: mixer, canales, tempo'],['#34','Valores por género y emoción en batería y swing','mood-to-music, acordes'],['#35','Capas, motivos y crítico 32 → 8','melody, hook, instrumentos'],['#36','Variaciones por distancia','arrangement'],['#37','Interfaz 2.0 completa'],['#38','Modo Fácil'],['#39','Revisión por instrumento','acordes, instrumentos'],['#51','Reglas musicales por instrumento','music-skills'],['#52','Pruebas M3-M7 y M9 en tu FL'],['#53','Comparativa a ciegas v1 / 2.0 en 5 géneros']]},
  {n:'Fase 3 · Vuelta y mixer',st:'',m:'2 semanas',i:[['#40','Traer desde FL con comparación'],['#41','Picos en vivo y efecto Oído'],['#42','Curvas de energía y groove de tus MIDIs','arrangement, structure'],['#43','Ollama como intérprete de texto','genre-translator']]},
  {n:'Fase 4 · Instalador y skill',st:'',m:'1 semana',i:[['#44','Instalador 2.0: bridge v2, scripts y Oído'],['#45','Skill fl-studio-claude v2 y asistente','+ 3 music-skills'],['#46','Pruebas M1-M15 en tu FL']]},
  {n:'Fase 5 · Opcional',st:'',m:'A decidir',i:[['#47','Escritura de .flp en copia'],['#48','Modelos ONNX (infill) y MuScriptor']]}

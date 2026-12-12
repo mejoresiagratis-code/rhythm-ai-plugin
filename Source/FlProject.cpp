@@ -167,7 +167,12 @@ juce::var FlProject::parse (const juce::String& what, const juce::String& text)
         for (auto& field : f)
         {
             if (field.containsChar ('='))
-                o->setProperty (field.upToFirstOccurrenceOf ("=", false, false), value (field.fromFirstOccurrenceOf ("=", false, false)));
+            {
+                // "canales" es una lista ("0,9", "1" o "-"): siempre texto, para que no cambie de tipo.
+                const auto key = field.upToFirstOccurrenceOf ("=", false, false);
+                const auto raw = field.fromFirstOccurrenceOf ("=", false, false);
+                o->setProperty (key, key == "canales" ? juce::var (raw) : value (raw));
+            }
             else if (what != "estado" && plain < 3 && juce::String (names[kind][plain]).isNotEmpty())
             {
                 // indice es número; nombre y tipo siempre texto (un canal puede llamarse "808").

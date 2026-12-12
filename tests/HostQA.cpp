@@ -39,7 +39,7 @@ static int flLinkChecks (RhythmAIProcessor& proc)
         if (! FlLink::decodeRequest (body, client, id, kind, token, text)) return;
         juce::String out = "?";
         if (text == "dump channels") out = "0|Kick|sampler|vol=0.780|pan=0.000|mute=False|mixer=1\n1|Serum 2 Lead|plugin|vol=0.500|pan=-0.200|mute=True|mixer=3\n2|808|sampler|vol=0.640|pan=0.000|mute=False|mixer=2";
-        if (text == "dump mixer") out = "0|Master|vol=0.800|pan=0.000|mute=False\n1|Kick|vol=0.700|pan=0.000|mute=False";
+        if (text == "dump mixer") out = "0|Master|vol=0.800|pan=0.000|mute=False|canales=-\n1|Insert 1|vol=0.700|pan=0.000|mute=False|canales=0,9\n2|Insert 2|vol=0.700|pan=0.000|mute=False|canales=2";
         if (text == "dump patterns") out = "1|Drop|len=16\n2|Break|len=32";
         if (text == "dump state") out = "playing=False|recording=False|tempo=150.0|songpos=0.0|mode=pattern|pattern=1|channels=3";
         const auto reply = FlLink::encodeReply (client, id, 'O', out);
@@ -89,7 +89,8 @@ static int flLinkChecks (RhythmAIProcessor& proc)
     const bool readOk = (bool) canales["ok"] && ch != nullptr && ch->size() == 3
         && (*ch)[1]["nombre"].toString() == "Serum 2 Lead" && (*ch)[1]["tipo"].toString() == "plugin" && (bool) (*ch)[1]["mute"]
         && (*ch)[2]["nombre"].toString() == "808" && (int) (*ch)[0]["mixer"] == 1
-        && mixer["mixer"].size() == 2 && mixer["mixer"][0]["nombre"].toString() == "Master"
+        && mixer["mixer"].size() == 3 && mixer["mixer"][0]["nombre"].toString() == "Master"
+        && mixer["mixer"][1]["canales"].isString() && mixer["mixer"][2]["canales"].isString() && mixer["mixer"][2]["canales"].toString() == "2"
         && patrones["patrones"].size() == 2 && (int) patrones["patrones"][1]["len"] == 32
         && std::abs ((double) estado["estado"]["tempo"] - 150.0) < 0.001 && estado["estado"]["mode"].toString() == "pattern";
     std::cout << "A11 FL que responde: " << (readOk ? "bien" : "MAL") << " (canales " << (ch != nullptr ? ch->size() : -1)

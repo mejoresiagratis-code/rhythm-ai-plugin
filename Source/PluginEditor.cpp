@@ -4036,7 +4036,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.? · dic 2026 · Rhythm AI 2\n"
+    return U ("v2.0.21 · 12 dic 2026 · Rhythm AI 2 (Fase 1)\n"
               "• Rhythm AI 2 es un plugin aparte: convive con Rhythm AI 1, que sigue abriendo tus proyectos viejos. Tiene su propia carpeta de datos (RhythmAI2) y su propio servidor para Claude (rhythm-ai-2).\n"
               "• Al generar o elegir otra variación, FL marca el proyecto con cambios sin guardar y pregunta al cerrar (antes se podía perder lo generado).\n"
               "• Generar mantiene la variación elegida en la misma posición (antes volvía a la 1).\n"

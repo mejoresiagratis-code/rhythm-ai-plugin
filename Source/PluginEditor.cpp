@@ -4163,7 +4163,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.55 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.56 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• El plugin abre de fábrica solo con las Reglas encendidas; IA local y Claude se activan con sus interruptores de arriba (se recuerda lo que elijas). Si ya habías tocado los interruptores, se respeta tu elección.\n"
+              "\n"
+              "v2.0.55 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Los modelos qwen3 y qwen3.5 ya no «piensan» antes de contestar (se envía think=false a Ollama): antes dejaban la respuesta vacía y no llegaban a tiempo. El modelo se elige en Ajustes > IA local.\n"
               "• Tres interruptores arriba: IA local, Claude y Reglas. Se puede usar solo una fuente, dos o las tres, y se recuerda entre sesiones.\n"
               "• Con las Reglas encendidas completan siempre lo que falte (como en la 2.0.52). Apagadas, nada se rellena ni se descarta: se ve lo que escribió cada fuente; si una variación sale vacía, no se ofrece.\n"

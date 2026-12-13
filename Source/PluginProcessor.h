@@ -63,9 +63,9 @@ public:
     juce::var claudeRequest;                        // void = ninguna
     bool claudeAvailable() const;                   // Claude Code instalado o Claude Desktop conectado
     // Fuentes de música (2.0.53, pedido de Pablo): IA local, Claude y motor de reglas se pueden encender y apagar por separado.
-    // Con las reglas apagadas nada se rellena ni se descarta: se ve lo que escribió cada fuente. Se guardan entre sesiones.
-    bool sourceLocalAI() const { return userSettings->getBoolValue ("fuenteIA", true); }
-    bool sourceClaude() const  { return userSettings->getBoolValue ("fuenteClaude", true); }
+    // Con las reglas apagadas nada se rellena ni se descarta: se ve lo que escribió cada fuente. Se guardan entre sesiones. De fábrica solo están encendidas las Reglas (pedido de Pablo, 13 dic).
+    bool sourceLocalAI() const { return userSettings->getBoolValue ("fuenteIA", false); }
+    bool sourceClaude() const  { return userSettings->getBoolValue ("fuenteClaude", false); }
     bool sourceRules() const   { return userSettings->getBoolValue ("fuenteReglas", true); }
     void setSource (int which, bool on);   // 0 IA local, 1 Claude, 2 Reglas
     juce::String sourcesText() const;      // "IA local + Claude + Reglas" (lo que está encendido)

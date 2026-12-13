@@ -278,6 +278,11 @@
       "pista": "*",
       "opcion": "dinamica",
       "valor": 5
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 8
     }
   ],
   "mas_extras": [
@@ -329,6 +334,11 @@
     {
       "pista": "lead",
       "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "lead",
+      "extra": 4,
       "valor": 2
     }
   ],

@@ -179,9 +179,30 @@
       "pista": "*",
       "opcion": "humanizar",
       "valor": 2
+    },
+    {
+      "pista": "lead",
+      "opcion": "agrupacion",
+      "valor": 13
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 13
     }
   ],
-  "mas_extras": [],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 3
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 3
+    }
+  ],
   "emociones": [
     "Groovy",
     "Alegre",

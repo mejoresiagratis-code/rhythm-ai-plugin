@@ -149,7 +149,13 @@
     ]
   },
   "mas_ritmo": [],
-  "mas_extras": [],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 0,
+      "valor": 2
+    }
+  ],
   "emociones": [
     "Agresivo",
     "Épico",

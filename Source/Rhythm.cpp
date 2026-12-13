@@ -130,17 +130,20 @@ const std::vector<Option>& extrasForInstrument (Instrument t)
     static const std::vector<Option> chords {
         { "Voicing extra", list ({ "Como se elige arriba", "Quinta (power chord)", "Sus2", "Sus4", "Clúster", "Con sexta" }), {} },
         { "Notas por acorde", list ({ "Como se elige arriba", "2", "3", "4", "5", "6" }), {} },
+        { "Tipo de acorde", list ({ "Como se elige arriba", "Tríada", "Séptima", "Novena" }), U ("Lo que pone el género (Fase 2); si lo eliges aquí manda sobre Voicing.") },
     };
     static const std::vector<Option> pad {
         { "Entrada", list ({ "Con el acorde", "Anticipada", "Retrasada" }), {} },
         { "Nota pedal", list ({ "No", "Sí" }), U ("Añade la tónica grave sostenida.") },
         { "Capa de octava", list ({ "No", "Arriba", "Abajo" }), {} },
+        { "Voces", list ({ "Como se elige arriba", "3", "4", "5" }), U ("Notas del acorde del pad; si lo eliges aquí manda sobre Voces.") },
     };
     static const std::vector<Option> lead {
         { "Contorno", list ({ "Libre", "Ascendente", "Descendente", "Ola", "Saltos" }), {} },
         { "Intervalos", list ({ "Libres", "Por grados", "Saltos de 3.ª y 5.ª", "Octavas" }), {} },
         { "Forma", list ({ "Libre", "AAAB", "ABAB", "Pregunta y respuesta" }), {} },
         { U ("Notas por compás"), list ({ "Libre", "2", "4", "6 (tresillos)", "8", "12 (tresillos)", "16" }), {} },
+        { "Registro", list ({ "Como se elige arriba", "Medio", "Agudo" }), U ("Lo que pone el género (Fase 2); si lo eliges aquí manda sobre Registro.") },
     };
     static const std::vector<Option> pluck {
         { "Arpegio", list ({ "Como se genera", "Arriba", "Abajo", "Arriba-abajo", "Aleatorio", "Acordes en bloque" }), {} },
@@ -233,7 +236,12 @@ int effectiveRhythm (const SongSettings& s, Instrument type, int piece, int opti
     const auto& values = (type == Instrument::Drums && piece >= 0) ? s.pieces[(size_t) piece].rhythm
                                                                     : s.instruments[(size_t) type].rhythm;
     const int v = values[(size_t) option];
-    return v > 0 ? v : genreRhythm (s.style, type, piece, option);
+    if (v > 0) return v;
+    // Las figuras del género (figura, puntillo, tresillos, agrupación, posición) suponen la rejilla de 16 pasos: con otra
+    // rejilla elegida, las notas se saldrían de ella. Lo que el usuario eligió a mano sí se respeta.
+    const bool timing = option == RFigure || option == RDotted || option == RTriplet || option == RGrouping || option == RPosition;
+    if (timing && s.stepsPerBar != kCoarseStepsPerBar) return 0;
+    return genreRhythm (s.style, type, piece, option);
 }
 
 int effectiveExtra (const SongSettings& s, Instrument type, int piece, int option)

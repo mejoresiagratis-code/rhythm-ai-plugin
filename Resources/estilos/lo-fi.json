@@ -204,9 +204,30 @@
       "pista": "*",
       "opcion": "humanizar",
       "valor": 2
+    },
+    {
+      "pista": "lead",
+      "opcion": "puntillo",
+      "valor": 4
+    },
+    {
+      "pista": "pluck",
+      "opcion": "puntillo",
+      "valor": 4
     }
   ],
-  "mas_extras": [],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 4
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 4
+    }
+  ],
   "emociones": [
     "Nostálgico",
     "Chill",

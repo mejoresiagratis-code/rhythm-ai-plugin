@@ -84,7 +84,8 @@
       "densidad": 0.6
     },
     "lead": {
-      "densidad": 0.65
+      "densidad": 0.65,
+      "octava": 1
     },
     "synth": {
       "densidad": 0.6
@@ -270,6 +271,16 @@
       "pista": "lead",
       "extra": 2,
       "valor": 2
+    },
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "lead",
+      "extra": 4,
+      "valor": 3
     }
   ],
   "emociones": [

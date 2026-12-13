@@ -214,6 +214,11 @@
       "pista": "bajo",
       "extra": 3,
       "valor": 2
+    },
+    {
+      "pista": "acordes",
+      "extra": 0,
+      "valor": 2
     }
   ],
   "emociones": [

@@ -26,3 +26,7 @@ Si cambias un valor que cambia el sonido, regenera los golden files en un commit
 ## Emociones (Fase 2, #34)
 
 `emociones.json` admite `swing` (se suma al swing del género cuando el swing está en "según género") y `open_hat` (valor del extra Posición del open hat: 2 a contratiempo, 3 al final del compás), además de lo de la Fase 1.
+
+## Tipo de acorde, voces del pad y registro del lead (Fase 2, #34)
+
+Tres extras nuevos con "Según género" (los menús de siempre no cambian, y lo que el usuario elige manda): acordes `extra` 2 = Tipo de acorde (2 Tríada, 3 Séptima, 4 Novena), pad `extra` 3 = Voces (2 = 3 voces, 3 = 4, 4 = 5), lead `extra` 4 = Registro (2 Medio, 3 Agudo). Las reglas de figura, puntillo, tresillos y agrupación del género solo valen con la rejilla de 16 pasos. Aplicado de la tabla aprobada por Pablo el 13 dic (https://claude.ai/artifact/13Xn9H7JGiZMZAaTjPqUTh); la figura (corcheas, semicorcheas) de lead y pluck y la agrupación del lead en la familia hardcore se dejaron fuera porque repiten frases entre proyectos (prueba de originalidad).

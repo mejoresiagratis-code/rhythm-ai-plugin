@@ -103,7 +103,12 @@ std::pair<int, int> SongSettings::rangeFor (Instrument t) const
     auto& info = infoFor (t);
     auto& cfg = instruments[(size_t) t];
     int lo = info.low, hi = info.high;
-    if (t == Instrument::Lead) { if (cfg.optionA == 0) hi -= 7; else lo += 7; }
+    if (t == Instrument::Lead)
+    {
+        // Registro: el extra (o la regla del género) manda sobre el menú Registro (0 = medio, 1 = agudo).
+        const int reg = RhythmOptions::effectiveExtra (*this, Instrument::Lead, -1, 4);
+        if (reg >= 2 ? reg == 2 : cfg.optionA == 0) hi -= 7; else lo += 7;
+    }
     if (t == Instrument::Drums) return { lo, hi };
     if (t == Instrument::Synth && synthIsPito()) { lo += 24; hi += 14; }      // pito: de Do5 a Re7 (FL: Do6-Re8)
     return { juce::jlimit (0, 115, lo + cfg.octave * 12), juce::jlimit (12, 127, hi + cfg.octave * 12) };
@@ -532,11 +537,14 @@ namespace
         const int lo = range.first, hi = range.second;
         Track t { Instrument::Chords, {}, false };
         std::vector<int> prev;
+        // Tipo de acorde: el extra (o la regla del género) manda sobre el menú Voicing.
+        const int typeExtra = RhythmOptions::effectiveExtra (s, Instrument::Chords, -1, 2);
+        const int chordType = typeExtra >= 2 ? typeExtra - 2 : cfg.optionA;
 
         for (auto& c : prog)
         {
             Theory::Chord rich = c;
-            rich.intervals = chordIntervals (c, cfg.optionA, s.key);
+            rich.intervals = chordIntervals (c, chordType, s.key);
             auto notes = Theory::voicing (rich, (int) rich.intervals.size(), lo, hi, cfg.toggle ? prev : std::vector<int>());
             prev = notes;
 
@@ -574,7 +582,8 @@ namespace
         const int lo = range.first, hi = range.second;
         const int total = s.bars * kCoarseStepsPerBar;
         Track t { Instrument::Pad, {}, false };
-        const int voices = 3 + cfg.optionB;
+        const int voicesExtra = RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 3);
+        const int voices = voicesExtra >= 2 ? voicesExtra + 1 : 3 + cfg.optionB;
         std::vector<int> prev;
 
         auto place = [&] (const Theory::Chord& c, int start, int length)

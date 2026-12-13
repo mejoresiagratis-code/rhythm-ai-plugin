@@ -221,12 +221,33 @@
       }
     ]
   },
-  "mas_ritmo": [],
+  "mas_ritmo": [
+    {
+      "pista": "lead",
+      "opcion": "agrupacion",
+      "valor": 12
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 12
+    }
+  ],
   "mas_extras": [
     {
       "pista": "bajo",
       "extra": 2,
       "valor": 2
+    },
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 4
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 3
     }
   ],
   "emociones": [

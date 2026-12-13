@@ -187,8 +187,25 @@
       }
     ]
   },
-  "mas_ritmo": [],
-  "mas_extras": [],
+  "mas_ritmo": [
+    {
+      "pista": "lead",
+      "opcion": "agrupacion",
+      "valor": 15
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 15
+    }
+  ],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 2
+    }
+  ],
   "emociones": [
     "Sensual",
     "Festivo",

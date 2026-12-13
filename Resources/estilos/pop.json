@@ -176,7 +176,18 @@
     ]
   },
   "mas_ritmo": [],
-  "mas_extras": [],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 3
+    }
+  ],
   "emociones": [
     "Alegre",
     "Melancólico",

@@ -219,6 +219,11 @@
       "pista": "*",
       "opcion": "dinamica",
       "valor": 5
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 3
     }
   ],
   "mas_extras": [
@@ -266,6 +271,21 @@
       "pista": "lead",
       "extra": 2,
       "valor": 4
+    },
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 3
+    },
+    {
+      "pista": "lead",
+      "extra": 4,
+      "valor": 3
     }
   ],
   "emociones": [

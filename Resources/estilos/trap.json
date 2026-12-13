@@ -67,7 +67,8 @@
       "densidad": 0.5
     },
     "lead": {
-      "densidad": 0.5
+      "densidad": 0.5,
+      "octava": 1
     },
     "hat": {
       "densidad": 0.75
@@ -188,8 +189,30 @@
       }
     ]
   },
-  "mas_ritmo": [],
-  "mas_extras": [],
+  "mas_ritmo": [
+    {
+      "pista": "lead",
+      "opcion": "tresillos",
+      "valor": 4
+    },
+    {
+      "pista": "pluck",
+      "opcion": "tresillos",
+      "valor": 4
+    }
+  ],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 2
+    },
+    {
+      "pista": "lead",
+      "extra": 4,
+      "valor": 3
+    }
+  ],
   "emociones": [
     "Oscuro",
     "Agresivo",

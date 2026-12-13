@@ -26,8 +26,11 @@ static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
 #define CHECK(cond, msg) do { if (! (cond)) { ++failures; std::cout << "FALLO: " << msg << std::endl; } } while (0)
 
-static void checkVariation (const Variation& v, const SongSettings& s, const juce::String& ctx)
+static void checkVariation (const Variation& v, const SongSettings& user, const juce::String& ctx)
 {
+    SongSettings s = user;
+    Style::applyLevels (s);          // la octava propia del género (Fase 2, #34) cambia el rango
+
     CHECK (! v.tracks.empty(), ctx << " sin pistas");
     for (auto& t : v.tracks)
     {
@@ -1667,6 +1670,7 @@ int main (int argc, char** argv)
         const std::set<juce::String> known {
             U ("Pad|R|Notas fantasma|2"), U ("Pad|R|Notas fantasma|3"),   // el pad suena sin huecos: no caben fantasmas
             U ("Pad|R|Frase|3"),                                          // "cambiar el último compás" sube a la tónica en el último tiempo: el pad no toca ahí
+            U ("Acordes|X|Tipo de acorde|2"), U ("Pad|X|Voces|2"), U ("Lead|X|Registro|2"),   // iguales al valor por defecto del menú de arriba
             U ("Pad|A|Duración|1"),                                       // "1 compás" = "por acorde" cuando hay un acorde por compás (lo automático)
             U ("Cymbal|R|Notas fantasma|2"), U ("Cymbal|R|Notas fantasma|3"),   // el crash no lleva fantasmas
             U ("Cymbal|R|Dinámica|7"),                                    // decreciente con un golpe por frase = igual
@@ -2128,6 +2132,28 @@ int main (int argc, char** argv)
         bool found = false;
         for (auto& r : rowsE) if (r.track == "Open hat" && r.setting == U ("Más/Posición")) { found = true; CHECK (r.value == "A contratiempo", "Eufórico: open hat a contratiempo (" << r.value << ")"); }
         CHECK (found, "traza: fila de posición del open hat");
+    }
+
+    // ---- Fase 2 #34: tabla aprobada (tipo de acorde, voces del pad, registro del lead)
+    {
+        auto valueOf = [] (const juce::String& style, const juce::String& track, const juce::String& setting)
+        {
+            for (auto& r : Engine::styleTable (style)) if (r.track == track && r.setting == setting) return r.value;
+            return juce::String ("(sin fila)");
+        };
+        CHECK (valueOf ("Boom Bap", "Acordes", U ("Más/Tipo de acorde")) == U ("Séptima"), "Boom Bap: acordes con séptima");
+        CHECK (valueOf ("Lo-fi", "Acordes", U ("Más/Tipo de acorde")) == "Novena", "Lo-fi: acordes con novena");
+        CHECK (valueOf ("Gabber 90s", "Acordes", "Voicing") == "Quinta (power chord)", "Gabber 90s: acordes en quintas");
+        CHECK (valueOf ("Melodic techno", "Pad", U ("Más/Voces")) == "5", "Melodic techno: pad a 5 voces");
+        CHECK (valueOf ("Hardstyle", "Lead", U ("Más/Registro")) == "Agudo", "Hardstyle: lead agudo");
+        CHECK (valueOf ("Boom Bap", "Lead", U ("Más/Registro")) == "Como se elige arriba", "Boom Bap: el registro del lead sigue el menú (" << valueOf ("Boom Bap", "Lead", U ("Más/Registro")) << ")");
+        SongSettings hs; hs.style = "Hardstyle";
+        SongSettings mid; mid.style = "Hardstyle"; mid.instruments[(size_t) Instrument::Lead].extra[4] = 2;   // Medio puesto a mano
+        CHECK (hs.rangeFor (Instrument::Lead).first > mid.rangeFor (Instrument::Lead).first, "registro agudo sube el rango del lead; lo puesto a mano manda");
+        SongSettings g16; g16.style = "Reggaeton";
+        CHECK (RhythmOptions::effectiveRhythm (g16, Instrument::Lead, -1, RGrouping) == 15, "Reggaeton: lead con dembow");
+        g16.stepsPerBar = 8;
+        CHECK (RhythmOptions::effectiveRhythm (g16, Instrument::Lead, -1, RGrouping) == 0, "con otra rejilla las figuras del género no se aplican");
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

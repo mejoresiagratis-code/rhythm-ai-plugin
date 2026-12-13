@@ -3383,22 +3383,30 @@ void RhythmAIEditor::fitToScreen()
     auto* peer = getPeer();
     if (peer == nullptr || ! isShowing()) return;
     if (fitSkip > 0) { --fitSkip; return; }   // FL aún está moviendo su ventana tras el último ajuste
-    // Primero se intenta subir/mover la ventana del plugin dentro del área útil; solo si no cabe se encoge.
+    // Primero se intenta subir/mover la ventana del plugin dentro del área útil (si es una ventana propia).
     if (ScreenFit::moveIntoWorkArea (peer->getNativeHandle())) { fitSkip = 1; return; }
-    const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
-    if (! r.valid) return;
-    const int margin = 48;   // píxeles de pantalla de aire (marco invisible de Windows y sombra)
-    const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
-    const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
-    if (r.overRight <= 0 && r.overBottom <= 0) return;
-    const int w = juce::jmax (1200, getWidth() - (r.overRight > 0 ? dx : 0));
-    const int h = juce::jmax (760, getHeight() - (r.overBottom > 0 ? dy : 0));
-    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 2; }
+
+    // Medida con JUCE: dónde está de verdad el plugin en la pantalla y cuánto sitio útil (sin la barra de Windows) le queda desde ahí.
+    const auto sb = getScreenBounds();
+    const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (sb);
+    if (d == nullptr || getWidth() <= 0 || getHeight() <= 0) return;
+    const double sy = (double) sb.getHeight() / (double) getHeight(), sx = (double) sb.getWidth() / (double) getWidth();
+    const int overY = sb.getBottom() - (d->userArea.getBottom() - 32);    // 32: marco inferior de la ventana de FL y aire
+    const int overX = sb.getRight() - (d->userArea.getRight() - 12);
+    if (overY <= 0 && overX <= 0) return;
+    const int w = juce::jmax (1100, getWidth() - (overX > 0 ? (int) std::ceil ((double) overX / juce::jmax (0.1, sx)) : 0));
+    const int h = juce::jmax (600, getHeight() - (overY > 0 ? (int) std::ceil ((double) overY / juce::jmax (0.1, sy)) : 0));
+    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 1; }
 }
 
 void RhythmAIEditor::timerCallback()
 {
-    if (fitTries < 40 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
+    if (++fitTick % 10 == 0)
+    {
+        // Durante los primeros 12 s y después cada vez que FL cambia el sitio de la ventana.
+        const auto where = getScreenPosition();
+        if (fitTries < 40 || where != lastScreenPos) { ++fitTries; lastScreenPos = where; fitToScreen(); }
+    }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
     // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - lastHostBpm) > 0.01)
     {
@@ -4135,7 +4143,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.50 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.51 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Ventana: otro método. Se mide dónde está la ventana en la pantalla y cuánto sitio útil le queda desde ahí (sin la barra de Windows), y se encoge justo lo necesario (mínimo 1100 × 600); se recalcula cada vez que FL la mueve. La rejilla puede ser más baja.\n"
+              "• El aviso de la IA local cuenta por qué se descarta lo que escribe (sin notas, pocas notas, mismo ritmo, lejos del género...) y lo guarda en %APPDATA%\\RhythmAI\\ia-descartes.log para afinar los filtros con datos reales.\n"
+              "\n"
+              "v2.0.50 · 13 dic 2026 · Fase 2, semana 1\n"
               "• La fila de abajo (Escuchar, Guardar todo, Arrastra a FL) ya no queda tapada por la barra de Windows: se deja más aire abajo.\n"
               "• El aviso de la IA es más corto: «IA: 1 de 20 pistas; el resto, reglas del género».\n"
               "\n"
@@ -4677,7 +4689,7 @@ void RhythmAIEditor::resized()
     const int n = juce::jmax (1, (int) eyes.size());
     int panelH = Inspector::stripH;
     for (auto* p : panels) panelH = juce::jmax (panelH, p->idealHeight());
-    constexpr int panelGap = 6, minViewH = 110;
+    constexpr int panelGap = 6, minViewH = 90;
 
     auto footer = main.removeFromBottom (48);
     main.removeFromBottom (10);

@@ -4,6 +4,18 @@
 #include <optional>
 #include <functional>
 
+// Por qué se descartó lo que escribió la IA (para afinar los filtros con datos reales; 13 dic).
+struct IaRejects
+{
+    int missing = 0, few = 0, oneNote = 0, padShort = 0, chordsLoose = 0, sameRhythm = 0, poorDrums = 0, farCount = 0, farLen = 0;
+    void add (const IaRejects& o) { missing += o.missing; few += o.few; oneNote += o.oneNote; padShort += o.padShort; chordsLoose += o.chordsLoose;
+                                    sameRhythm += o.sameRhythm; poorDrums += o.poorDrums; farCount += o.farCount; farLen += o.farLen; }
+    int total() const { return missing + few + oneNote + padShort + chordsLoose + sameRhythm + poorDrums + farCount + farLen; }
+    // Texto corto para el aviso (solo lo que no es cero) y completo para el registro.
+    juce::String shortText() const;
+    juce::String fullText() const;
+};
+
 // IA local y gratuita: habla con Ollama (http://localhost:11434) en el mismo PC.
 // Pide una variación por llamada, con un esquema JSON que obliga al formato,
 // y el motor de teoría corrige el resultado antes de convertirlo a MIDI.
@@ -28,7 +40,7 @@ public:
     static juce::String buildRequestBody (const SongSettings&, const Theory::Progression&, const juce::String& model,
                                           const std::vector<Instrument>& wanted);
     static bool parseVariation (const juce::String& responseBody, const SongSettings&, const Theory::Progression&,
-                                const std::vector<Instrument>& wanted, Variation& out, juce::String& error);
+                                const std::vector<Instrument>& wanted, Variation& out, juce::String& error, IaRejects* rejects = nullptr);
 
 private:
     void run() override;

@@ -199,24 +199,25 @@ static bool drumsLookPoor (const Track& t, int grid, int bars)
 
 // Crítico de melódicos: una nota repetida sin cambiar nunca (pluck/lead/synth), acordes tocados como notas sueltas,
 // o dos instrumentos con exactamente el mismo ritmo. Lo que sale pobre se descarta y se rehace con reglas.
-static bool melodicLooksPoor (const Track& t)
+// 0 = bien; 1 pocas notas; 2 menos de 3 notas distintas; 3 pad corto; 4 acordes como notas sueltas.
+static int melodicPoorReason (const Track& t)
 {
     const bool melodic = t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth || t.type == Instrument::Pad;
-    if (melodic && t.notes.size() < 4) return true;   // una o dos notas en total no es una frase
-    if (t.notes.size() < 4) return false;
+    if (melodic && t.notes.size() < 4) return 1;   // una o dos notas en total no es una frase
+    if (t.notes.size() < 4) return 0;
     std::set<int> pitches;
     for (auto& n : t.notes) pitches.insert (n.pitch);
     // Una melodía de una o dos notas no es una melodía (lead, pluck, synth); un pad que no cambia con los acordes tampoco.
     if ((t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth) && t.notes.size() >= 6 && pitches.size() < 3)
-        return true;
+        return 2;
     if (t.type == Instrument::Pad && t.notes.size() >= 4 && pitches.size() < 3)
-        return true;
+        return 2;
     // Un pad son notas largas (más de medio compás de media); si la IA lo escribe como notas cortas, no sigue al género.
     if (t.type == Instrument::Pad)
     {
         long total = 0;
         for (auto& n : t.notes) total += n.length;
-        if (total / (long) t.notes.size() < kStepsPerBar / 2) return true;
+        if (total / (long) t.notes.size() < kStepsPerBar / 2) return 3;
     }
     if (t.type == Instrument::Chords)
     {
@@ -224,16 +225,35 @@ static bool melodicLooksPoor (const Track& t)
         for (auto& n : t.notes) ++perOnset[n.step];
         int chordsOnsets = 0;
         for (auto& kv : perOnset) chordsOnsets += kv.second >= 3 ? 1 : 0;
-        if (chordsOnsets * 2 < (int) perOnset.size()) return true;
+        if (chordsOnsets * 2 < (int) perOnset.size()) return 4;
     }
-    return false;
+    return 0;
 }
+
+juce::String IaRejects::shortText() const
+{
+    juce::StringArray p;
+    if (missing)     p.add (U ("sin notas ") + juce::String (missing));
+    if (few)         p.add (U ("pocas ") + juce::String (few));
+    if (oneNote)     p.add (U ("1-2 alturas ") + juce::String (oneNote));
+    if (padShort)    p.add (U ("pad corto ") + juce::String (padShort));
+    if (chordsLoose) p.add (U ("acordes sueltos ") + juce::String (chordsLoose));
+    if (sameRhythm)  p.add (U ("mismo ritmo ") + juce::String (sameRhythm));
+    if (poorDrums)   p.add (U ("batería pobre ") + juce::String (poorDrums));
+    if (farCount)    p.add (U ("lejos del género (notas) ") + juce::String (farCount));
+    if (farLen)      p.add (U ("lejos del género (duración) ") + juce::String (farLen));
+    return p.joinIntoString (", ");
+}
+
+juce::String IaRejects::fullText() const { return shortText().isEmpty() ? U ("sin descartes") : shortText(); }
 
 static std::set<int> onsetsOf (const Track& t) { std::set<int> r; for (auto& n : t.notes) r.insert (n.step); return r; }
 
 bool OllamaGenerator::parseVariation (const juce::String& responseBody, const SongSettings& s, const Theory::Progression& prog,
-                                      const std::vector<Instrument>& wanted, Variation& out, juce::String& error)
+                                      const std::vector<Instrument>& wanted, Variation& out, juce::String& error, IaRejects* rej)
 {
+    IaRejects local;
+    auto& R = rej != nullptr ? *rej : local;
     auto json = juce::JSON::parse (responseBody);
     if (json["error"].toString().isNotEmpty()) { error = json["error"].toString(); return false; }
 
@@ -275,9 +295,15 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                     t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
         }
 
-        if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) continue;   // se rehace con reglas
+        if (t.notes.empty()) { ++R.missing; continue; }   // la IA no escribió esta pista
+        if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) { ++R.poorDrums; continue; }   // se rehace con reglas
         RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
-        if (type != Instrument::Drums && melodicLooksPoor (t)) continue;
+        if (type != Instrument::Drums)
+            if (const int why = melodicPoorReason (t))
+            {
+                (why == 1 ? R.few : why == 2 ? R.oneNote : why == 3 ? R.padShort : R.chordsLoose)++;
+                continue;
+            }
         // Dos melódicos con casi el mismo ritmo (o tocando las mismas notas): el segundo se rehace con reglas.
         if (type != Instrument::Drums && type != Instrument::Bass && t.notes.size() >= 6)
         {
@@ -296,7 +322,7 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                 for (auto& n : o.notes) theirPc.insert (n.pitch % 12);
                 if (jac >= 0.7 || (myPitchClasses == theirPc && jac >= 0.4)) same = true;
             }
-            if (same) continue;
+            if (same) { ++R.sameRhythm; continue; }
         }
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }
@@ -310,7 +336,7 @@ void OllamaGenerator::post (std::function<void()> fn)
 
 // Compara lo que escribió la IA con lo que las reglas del género hacen para el mismo instrumento (#35, regla de Pablo 13 dic):
 // cuántas notas por compás y cuánto dura cada una. Fuera de 0,4x a 2,5x del género, no sigue al género y se rehace con reglas.
-static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& ref, int bars)
+static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& ref, int bars, IaRejects* rej = nullptr)
 {
     if (ref.empty()) return true;
     if (ai.empty()) return false;
@@ -318,7 +344,9 @@ static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& 
     const double countRatio = (double) ai.size() / (double) ref.size();
     const double lenRatio = avgLen (ai) / juce::jmax (1.0, avgLen (ref));
     juce::ignoreUnused (bars);
-    return countRatio >= 0.4 && countRatio <= 2.5 && lenRatio >= 0.4 && lenRatio <= 2.5;
+    const bool countOk = countRatio >= 0.4 && countRatio <= 2.5, lenOk = lenRatio >= 0.4 && lenRatio <= 2.5;
+    if (rej != nullptr) { if (! countOk) ++rej->farCount; else if (! lenOk) ++rej->farLen; }
+    return countOk && lenOk;
 }
 
 void OllamaGenerator::run()
@@ -326,6 +354,7 @@ void OllamaGenerator::run()
     juce::Random rng;
     const auto moods = Mood::plan (settings, settings.variations, rng);
     int produced = 0, delivered = 0, aiTracks = 0, ruleTracks = 0;
+    IaRejects totalRej;
     juce::String lastError;
 
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
@@ -370,7 +399,7 @@ void OllamaGenerator::run()
                                .withHttpRequestCmd ("POST");
 
             if (auto stream = url.createInputStream (options))
-                ok = parseVariation (stream->readEntireStreamAsString(), s, prog, wanted, v, error);
+                { IaRejects rj; ok = parseVariation (stream->readEntireStreamAsString(), s, prog, wanted, v, error, &rj); totalRej.add (rj); }
             else
                 error = "no se pudo conectar con Ollama";
 
@@ -412,7 +441,7 @@ void OllamaGenerator::run()
                         std::vector<Note> mine, ref;
                         for (auto& n : t.notes) if (n.pitch == pc.note) mine.push_back (n);
                         for (auto& n : rules.notes) if (n.pitch == pc.note) ref.push_back (n);
-                        if (! mine.empty() && ! ref.empty() && ! followsGenre (mine, ref, s.bars))
+                        if (! mine.empty() && ! ref.empty() && ! followsGenre (mine, ref, s.bars, &totalRej))
                             t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == pc.note; }), t.notes.end());
                     }
                 }
@@ -430,7 +459,7 @@ void OllamaGenerator::run()
                 if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
             auto ruleTrack = RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng);
             if (auto* ai = v.find (info.type))
-                if (followsGenre (ai->notes, ruleTrack.notes, s.bars)) { full.tracks.push_back (*ai); ++aiTracks; continue; }
+                if (followsGenre (ai->notes, ruleTrack.notes, s.bars, &totalRej)) { full.tracks.push_back (*ai); ++aiTracks; continue; }
             ++ruleTracks;
             full.tracks.push_back (std::move (ruleTrack));
         }
@@ -463,9 +492,16 @@ void OllamaGenerator::run()
     }
 
     juce::String summary;
-    if (produced > 0)
+    if (produced > 0 || (delivered > 0 && totalRej.total() > 0 && lastError.isEmpty()))
+    {
         summary = "Listo: " + juce::String (delivered) + U (" variaciones. IA: ") + juce::String (aiTracks) + " de " + juce::String (aiTracks + ruleTracks)
-                  + U (" pistas; el resto, reglas del género.");
+                  + U (" pistas. Descartes: ") + totalRej.fullText() + ".";
+        // Registro con el detalle, para afinar los filtros con datos reales.
+        auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI");
+        dir.createDirectory();
+        dir.getChildFile ("ia-descartes.log").appendText (juce::Time::getCurrentTime().toString (true, true) + "  " + settings.style + "  IA " + juce::String (aiTracks)
+                                                          + "/" + juce::String (aiTracks + ruleTracks) + "  " + totalRej.fullText() + "\n");
+    }
     else
         summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
     post ([this, summary] { onStatus (summary, true); });

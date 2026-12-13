@@ -4129,7 +4129,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.42 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.43 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Claude, la IA local y las reglas se complementan: si Claude no manda un instrumento elegido (o lo manda vacío), lo rellenan las reglas del género; con la IA local pasa igual.\n"
+              "• Cada género usa solo sus instrumentos (los demás quedan apagados y vacíos); hay una prueba que lo vigila en los 21 géneros.\n"
+              "• La IA local: un pad escrito con notas cortas se rehace con reglas (un pad son notas largas).\n"
+              "\n"
+              "v2.0.42 · 13 dic 2026 · Fase 2, semana 1\n"
               "• La ventana abre a tamaño completo y se encoge sola hasta caber en tu pantalla (se mide durante los primeros 6 segundos); ese tamaño reducido no se guarda.\n"
               "\n"
               "v2.0.41 · 13 dic 2026 · Fase 2, semana 1\n"

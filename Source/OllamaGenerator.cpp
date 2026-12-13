@@ -209,6 +209,13 @@ static bool melodicLooksPoor (const Track& t)
         return true;
     if (t.type == Instrument::Pad && t.notes.size() >= 4 && pitches.size() < 3)
         return true;
+    // Un pad son notas largas (más de medio compás de media); si la IA lo escribe como notas cortas, no sigue al género.
+    if (t.type == Instrument::Pad)
+    {
+        long total = 0;
+        for (auto& n : t.notes) total += n.length;
+        if (total / (long) t.notes.size() < kStepsPerBar / 2) return true;
+    }
     if (t.type == Instrument::Chords)
     {
         std::map<int, int> perOnset;

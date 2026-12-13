@@ -906,6 +906,36 @@ int main (int argc, char** argv)
         CHECK (empties == 0, U ("instrumentos vacíos: ") << empties);
     }
 
+    // 6c. Cada género tiene solo sus instrumentos: los que no usa quedan apagados y vacíos; los que usa, con notas.
+    {
+        int bad = 0;
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            SongSettings s;
+            s.style = g.profile.name;
+            applyGenreTracks (s);
+            juce::Random r (77);
+            auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            for (auto& info : allInstruments())
+            {
+                if (info.type == Instrument::Drums) continue;
+                auto* t = v.find (info.type);
+                const bool uses = genreUses (s.style, info.type);
+                if (uses && (t == nullptr || t->notes.empty())) { ++bad; std::cout << "  falta: " << g.profile.name << " " << info.id << std::endl; }
+                if (! uses && t != nullptr) { ++bad; std::cout << "  sobra: " << g.profile.name << " " << info.id << std::endl; }
+            }
+            if (auto* d = v.find (Instrument::Drums))
+                for (auto& pc : DrumMap::all())
+                {
+                    const bool has = std::any_of (d->notes.begin(), d->notes.end(), [&] (const Note& n) { return n.pitch == pc.note; });
+                    const bool uses = genreUses (s.style, Instrument::Drums, (int) (&pc - &DrumMap::all()[0]));
+                    if (uses != has) { ++bad; std::cout << "  pieza " << pc.id << (uses ? " falta en " : " sobra en ") << g.profile.name << std::endl; }
+                }
+        }
+        CHECK (bad == 0, U ("instrumentos del género: ") << bad << U (" fallos"));
+    }
+
     // 7. Variaciones de una melodía propia.
     {
         auto checkMelody = [&] (const std::vector<Variation>& vs, const juce::String& ctx)

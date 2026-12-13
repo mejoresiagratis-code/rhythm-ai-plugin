@@ -60,3 +60,6 @@ jobs:
           ./build/RhythmAITests_artefacts/RelWithDebInfo/RhythmAITests "$RUNNER_TEMP/rhythmai-test"
           ./build/RhythmAITests_artefacts/RelWithDebInfo/RhythmAITests --golden tests/golden
           ./build/RhythmAIHostQA
+          # A9: compose en C++ y en Python dan las mismas notas (1.000 casos con semilla)
+          ./build/RhythmAITests_artefacts/RelWithDebInfo/RhythmAITests --compose-dump "$RUNNER_TEMP/compose.json" 1000 20261212
+          python3 -I tools/qa/compose_ref.py "$RUNNER_TEMP/compose.json"

@@ -20,13 +20,17 @@
 #include "../Source/AudioToMidi.h"
 #include "../Source/Style.h"
 #include "../Source/Engine.h"
+#include "../Source/Compose.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
 #define CHECK(cond, msg) do { if (! (cond)) { ++failures; std::cout << "FALLO: " << msg << std::endl; } } while (0)
 
-static void checkVariation (const Variation& v, const SongSettings& s, const juce::String& ctx)
+static void checkVariation (const Variation& v, const SongSettings& user, const juce::String& ctx)
 {
+    SongSettings s = user;
+    Style::applyLevels (s);          // la octava propia del género (Fase 2, #34) cambia el rango
+
     CHECK (! v.tracks.empty(), ctx << " sin pistas");
     for (auto& t : v.tracks)
     {
@@ -153,10 +157,80 @@ static int audioToMidiCli (int argc, char** argv)
     return 0;
 }
 
+// A9: escribe N casos aleatorios de compose (con su resultado de C++) para que tools/qa/compose_ref.py los recalcule.
+static int composeDump (const juce::String& path, int count, juce::int64 seed)
+{
+    juce::Random r (seed);
+    auto randomClip = [&r] (int ppq)
+    {
+        Engine::Clip c; c.track = "bajo"; c.ppq = ppq; c.bars = 1 + r.nextInt (4);
+        const int n = r.nextInt (12);
+        for (int i = 0; i < n; ++i)
+        {
+            Engine::ClipNote m;
+            m.tick = r.nextInt (c.bars * ppq * 4);
+            m.length = 1 + r.nextInt (ppq * 2);
+            m.pitch = 24 + r.nextInt (60);
+            m.velocity = 1 + r.nextInt (127);
+            c.notes.push_back (m);
+        }
+        return c;
+    };
+    auto toVar = [] (const Engine::Clip& c)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("ppq", c.ppq); o->setProperty ("bars", c.bars);
+        juce::Array<juce::var> notes;
+        for (auto& n : c.notes) notes.add (juce::Array<juce::var> { n.tick, n.length, n.pitch, n.velocity });
+        o->setProperty ("notes", notes);
+        return juce::var (o);
+    };
+    juce::Array<juce::var> cases;
+    const char* modes[] = { "replace", "after", "before", "at" };
+    for (int i = 0; i < count; ++i)
+    {
+        const auto cur = randomClip (96), inc = randomClip (r.nextInt (6) == 0 ? 480 : 96);
+        Compose::SendOp op;
+        const int m = r.nextInt (4);
+        op.mode = (Compose::Mode) m;
+        op.bar = 1 + r.nextInt (6);
+        op.toPhrase = r.nextBool();
+        op.phraseBars = 2 + r.nextInt (3) * 2;
+        op.replaceSpan = r.nextBool();
+        const auto res = Compose::compose (cur, inc, op);
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("current", toVar (cur)); o->setProperty ("incoming", toVar (inc));
+        auto* po = new juce::DynamicObject();
+        po->setProperty ("mode", modes[m]); po->setProperty ("bar", op.bar); po->setProperty ("toPhrase", op.toPhrase);
+        po->setProperty ("phrase", op.phraseBars); po->setProperty ("replaceSpan", op.replaceSpan);
+        o->setProperty ("op", juce::var (po));
+        o->setProperty ("result", toVar (res));
+        cases.add (juce::var (o));
+    }
+    return juce::File (path).replaceWithText (juce::JSON::toString (juce::var (cases), true)) ? 0 : 1;
+}
+
+// #34: cuántos ajustes (pista + nombre) valen lo mismo en todos los géneros (menos Libre). Se imprime para llevar la cuenta.
+static int sameEverywhereCount (int* total = nullptr)
+{
+    std::map<juce::String, std::set<juce::String>> values;
+    for (auto& g : Style::genres())
+    {
+        if (g.profile.name == "Libre") continue;
+        for (auto& r : Engine::styleTable (g.profile.name)) values[r.track + "|" + r.setting].insert (r.value);
+    }
+    int same = 0;
+    for (auto& kv : values) if (kv.second.size() == 1) ++same;
+    if (total != nullptr) *total = (int) values.size();
+    return same;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 1 && juce::String (argv[1]) == "--igual") { int t = 0; const int n = sameEverywhereCount (&t); std::cout << "iguales en todos los generos: " << n << " de " << t << std::endl; if (argc > 2) { std::map<juce::String, std::set<juce::String>> v; for (auto& g : Style::genres()) { if (g.profile.name == "Libre") continue; for (auto& r : Engine::styleTable (g.profile.name)) v[r.track + "|" + r.setting].insert (r.value); } for (auto& kv : v) if (kv.second.size() == 1) std::cout << kv.first << " = " << *kv.second.begin() << std::endl; } return 0; }
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
+    if (argc > 4 && juce::String (argv[1]) == "--compose-dump") return composeDump (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getLargeIntValue());
     if (argc > 2 && juce::String (argv[1]) == "--tabla")
     {
         // Tabla de valores de un género (y emoción) con su origen, en CSV: RhythmAITests --tabla "Gabber 90s" [Oscuro]
@@ -395,12 +469,12 @@ int main (int argc, char** argv)
         for (auto& c : s.instruments) c.enabled = true;
         for (auto id : { "clap", "open_hat", "cymbal", "riser" }) s.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor (id))].enabled = true;
         {
-            // En loops de 2 compases el riser no sale (subiría cada 2 compases).
+            // En loops de 2 compases el riser sale de un compás (ninguna pieza elegida se queda sin generar, 13 dic).
             s.bars = 2;
             auto shortLoop = RuleGenerator::generateVariation (s, 0, rng, nullptr);
             bool riser = false;
             if (auto* d = shortLoop.find (Instrument::Drums)) for (auto& n : d->notes) riser |= n.pitch == DrumMap::kRiserNote;
-            CHECK (! riser, "riser en loop corto");
+            CHECK (riser, "riser en loop corto");
             // Con la duración elegida en Más sí sale (1 compás al final).
             const int ri = DrumMap::indexForNote (DrumMap::kRiserNote);
             s.pieces[(size_t) ri].extra[0] = 2;
@@ -715,6 +789,61 @@ int main (int argc, char** argv)
         juce::String err2;
         Variation v2;
         CHECK (! OllamaGenerator::parseVariation (R"({"error":"model 'x' not found"})", s, prog, wanted, v2, err2) && err2.contains ("not found"), "error de Ollama");
+
+        // Crítico: bombo y caja en los 16 golpes del primer compás y el segundo casi vacío → se descarta (se rehace con reglas).
+        {
+            auto* d = new juce::DynamicObject();
+            d->setProperty ("kick", "XXXXXXXXXXXXXXXX|X...............");
+            d->setProperty ("snare", "XXXXXXXXXXXXXXXX|................");
+            auto* pistas = new juce::DynamicObject();
+            pistas->setProperty ("bateria", juce::var (d));
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("nombre", "pobre");
+            c->setProperty ("pistas", juce::var (pistas));
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("content", juce::JSON::toString (juce::var (c)));
+            auto* r = new juce::DynamicObject();
+            r->setProperty ("message", juce::var (m));
+            Variation vp; juce::String errp;
+            std::vector<Instrument> soloDrums { Instrument::Drums };
+            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloDrums, vp, errp);
+            CHECK (vp.find (Instrument::Drums) == nullptr, U ("el crítico descarta la batería pobre de la IA"));
+        }
+
+        // Un pluck que repite la misma nota en los 16 pasos se descarta.
+        {
+            juce::Array<juce::var> notes;
+            for (int i = 0; i < 16; ++i) { juce::Array<juce::var> n; n.add (i); n.add (1); n.add (60); n.add (100); notes.add (juce::var (n)); }
+            auto* pistas = new juce::DynamicObject();
+            pistas->setProperty ("pluck", juce::var (notes));
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("pistas", juce::var (pistas));
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("content", juce::JSON::toString (juce::var (c)));
+            auto* r = new juce::DynamicObject();
+            r->setProperty ("message", juce::var (m));
+            Variation vp; juce::String errp;
+            std::vector<Instrument> soloPluck { Instrument::Pluck };
+            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloPluck, vp, errp);
+            CHECK (vp.find (Instrument::Pluck) == nullptr, U ("el crítico descarta el pluck de una sola nota"));
+        }
+
+        // Un lead de una sola nota (como salió en la prueba del 13 dic) también se descarta.
+        {
+            auto* pistas = new juce::DynamicObject();
+            juce::Array<juce::var> n, notes; n.add (0); n.add (1); n.add (72); n.add (100); notes.add (juce::var (n));
+            pistas->setProperty ("lead", juce::var (notes));
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("pistas", juce::var (pistas));
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("content", juce::JSON::toString (juce::var (c)));
+            auto* r = new juce::DynamicObject();
+            r->setProperty ("message", juce::var (m));
+            Variation vp; juce::String errp;
+            std::vector<Instrument> soloLead { Instrument::Lead };
+            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloLead, vp, errp);
+            CHECK (vp.find (Instrument::Lead) == nullptr, U ("el crítico descarta el lead de una sola nota"));
+        }
     }
 
     // 6. Llamada real por HTTP a un Ollama (o a un servidor de pruebas) si se pasa la dirección.
@@ -739,6 +868,102 @@ int main (int argc, char** argv)
             for (auto& t : v.tracks) ai += t.fromAI ? 1 : 0;
             std::cout << "  " << v.name << ": " << v.tracks.size() << " pistas, " << ai << " de la IA" << std::endl;
         }
+    }
+
+    // 6b. Ningún instrumento del género se queda sin generar (pedido de Pablo, 13 dic).
+    {
+        int empties = 0, piecesEmpty = 0, pairsTotal = 0, pairsCopy = 0;
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            for (int part : { (int) Arrange::Groove })
+                for (int seed = 0; seed < 4; ++seed)
+                {
+                    SongSettings s;
+                    s.style = g.profile.name;
+                    s.bpm = g.profile.bpm;
+                    s.variations = 1;
+                    for (auto& info : allInstruments()) s.instruments[(size_t) info.type].enabled = true;
+                    for (auto& pc : s.pieces) pc.enabled = true;
+                    s.part = (Arrange::Part) part;
+                    juce::Random r (1000 + seed);
+                    auto v = RuleGenerator::generateVariation (s, seed, r, nullptr);
+                    {
+                        // Cuántos pares de melódicos (pad, lead, pluck, synth) salen casi copias (mismo ritmo).
+                        std::vector<const Track*> mel;
+                        for (auto it : { Instrument::Pad, Instrument::Lead, Instrument::Pluck, Instrument::Synth })
+                            if (auto* t = v.find (it)) mel.push_back (t);
+                        for (size_t a = 0; a < mel.size(); ++a)
+                            for (size_t b = a + 1; b < mel.size(); ++b)
+                            {
+                                std::set<int> oa, ob, both;
+                                for (auto& n : mel[a]->notes) oa.insert (n.step);
+                                for (auto& n : mel[b]->notes) ob.insert (n.step);
+                                for (int x : oa) if (ob.count (x)) both.insert (x);
+                                const double jac = (double) both.size() / (double) juce::jmax<size_t> (1, oa.size() + ob.size() - both.size());
+                                ++pairsTotal;
+                                if (jac >= 0.7 && oa.size() >= 6) ++pairsCopy;
+                            }
+                    }
+                    if (auto* d = v.find (Instrument::Drums))
+                        for (auto& pc : DrumMap::all())
+                        {
+                            if (std::none_of (d->notes.begin(), d->notes.end(), [&] (const Note& n) { return n.pitch == pc.note; }) && piecesEmpty++ < 40)
+                                std::cout << "  pieza vacía: " << g.profile.name << " " << pc.id << " compases " << s.bars << " semilla " << seed << std::endl;
+                        }
+                    for (auto& info : allInstruments())
+                    {
+                        auto* t = v.find (info.type);
+                        const bool empty = t == nullptr || t->notes.empty();
+                        if (empty && empties++ < 12) std::cout << "  vacío: " << g.profile.name << " " << info.id << " parte " << part << " semilla " << seed << std::endl;
+                    }
+                }
+        }
+        std::cout << "  pares de melódicos casi copia (mismo ritmo): " << pairsCopy << " de " << pairsTotal << std::endl;
+        CHECK (empties == 0, U ("instrumentos vacíos: ") << empties);
+    }
+
+    if (argc > 1 && juce::String (argv[1]) == "--cuenta")
+    {
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            SongSettings s; s.style = g.profile.name; s.bars = 2; applyGenreTracks (s);
+            juce::Random r (5);
+            auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            std::cout << g.profile.name << ":";
+            for (auto& t : v.tracks) if (t.type != Instrument::Drums) std::cout << " " << infoFor (t.type).id << "=" << t.notes.size();
+            std::cout << std::endl;
+        }
+    }
+    // 6c. Cada género tiene solo sus instrumentos: los que no usa quedan apagados y vacíos; los que usa, con notas.
+    {
+        int bad = 0;
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            SongSettings s;
+            s.style = g.profile.name;
+            applyGenreTracks (s);
+            juce::Random r (77);
+            auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            for (auto& info : allInstruments())
+            {
+                if (info.type == Instrument::Drums) continue;
+                auto* t = v.find (info.type);
+                const bool uses = genreUses (s.style, info.type);
+                if (uses && (t == nullptr || t->notes.empty())) { ++bad; std::cout << "  falta: " << g.profile.name << " " << info.id << std::endl; }
+                if (! uses && t != nullptr) { ++bad; std::cout << "  sobra: " << g.profile.name << " " << info.id << std::endl; }
+            }
+            if (auto* d = v.find (Instrument::Drums))
+                for (auto& pc : DrumMap::all())
+                {
+                    const bool has = std::any_of (d->notes.begin(), d->notes.end(), [&] (const Note& n) { return n.pitch == pc.note; });
+                    const bool uses = genreUses (s.style, Instrument::Drums, (int) (&pc - &DrumMap::all()[0]));
+                    if (uses != has) { ++bad; std::cout << "  pieza " << pc.id << (uses ? " falta en " : " sobra en ") << g.profile.name << std::endl; }
+                }
+        }
+        CHECK (bad == 0, U ("instrumentos del género: ") << bad << U (" fallos"));
     }
 
     // 7. Variaciones de una melodía propia.
@@ -1596,6 +1821,7 @@ int main (int argc, char** argv)
         const std::set<juce::String> known {
             U ("Pad|R|Notas fantasma|2"), U ("Pad|R|Notas fantasma|3"),   // el pad suena sin huecos: no caben fantasmas
             U ("Pad|R|Frase|3"),                                          // "cambiar el último compás" sube a la tónica en el último tiempo: el pad no toca ahí
+            U ("Acordes|X|Tipo de acorde|2"), U ("Pad|X|Voces|2"), U ("Lead|X|Registro|2"),   // iguales al valor por defecto del menú de arriba
             U ("Pad|A|Duración|1"),                                       // "1 compás" = "por acorde" cuando hay un acorde por compás (lo automático)
             U ("Cymbal|R|Notas fantasma|2"), U ("Cymbal|R|Notas fantasma|3"),   // el crash no lleva fantasmas
             U ("Cymbal|R|Dinámica|7"),                                    // decreciente con un golpe por frase = igual
@@ -1926,6 +2152,159 @@ int main (int argc, char** argv)
             SongSettings k; k.fromVar (j.toVar());
             CHECK (k.part == Arrange::Outro, U ("la parte no se guarda en el proyecto"));
         }
+    }
+
+    // ---- Fase 2 #31: compose, slice, isStepGrid y diff
+    {
+        using Engine::Clip; using Engine::ClipNote;
+        auto mk = [] (int bars, std::initializer_list<ClipNote> notes) { Clip c; c.track = "bajo"; c.bars = bars; c.notes = notes; return c; };
+        const Clip cur = mk (2, { { 0, 96, 36, 100 }, { 600, 100, 40, 90 } });            // termina en 700 -> compás 2 (384..767)
+        const Clip inc = mk (1, { { 0, 48, 50, 80 }, { 192, 48, 52, 80 } });
+        Compose::SendOp op;
+        CHECK (Compose::compose (cur, inc, op).notes == inc.notes, "compose sustituir");
+        op.mode = Compose::Mode::After;
+        auto a = Compose::compose (cur, inc, op);
+        CHECK (a.notes.size() == 4 && a.notes[2].tick == 768 && a.bars == 3, "compose detrás: al siguiente compás");
+        op.toPhrase = true;
+        a = Compose::compose (cur, inc, op);
+        CHECK (a.notes[2].tick == 1536 && a.bars == 5, "compose detrás: a la frase de 4 compases");
+        op.mode = Compose::Mode::Before; op.toPhrase = false;
+        a = Compose::compose (cur, inc, op);
+        CHECK (a.notes.size() == 4 && a.notes[0].tick == 0 && a.notes[2].tick == 384 && a.notes[3].tick == 984 && a.bars == 3, "compose delante");
+        op.mode = Compose::Mode::At; op.bar = 2; op.replaceSpan = true;
+        Clip wide = mk (2, { { 300, 200, 36, 100 }, { 400, 10, 38, 100 } });                // la primera entra sonando al compás 2; la segunda empieza dentro
+        a = Compose::compose (wide, inc, op);
+        CHECK (a.notes.size() == 3 && a.notes[0].length == 84 && a.notes[1].tick == 384, "compose en el compás 2 sustituyendo el tramo");
+        CHECK (Compose::compose (Clip(), inc, Compose::SendOp { Compose::Mode::After }).notes == inc.notes, "compose detrás en canal vacío = sustituir");
+
+        Compose::SliceOp so; so.size = "1/4"; so.kind = Compose::SliceKind::Reorder; so.pattern = "2-1";
+        const Clip two = mk (1, { { 0, 24, 36, 100 }, { 96, 24, 38, 100 }, { 192, 24, 40, 100 }, { 288, 24, 42, 100 } });
+        auto sl = Compose::slice (two, so);
+        CHECK (sl.notes.size() == 4 && sl.notes[0].pitch == 38 && sl.notes[1].pitch == 36 && sl.notes[2].pitch == 42, "slice reordenar 2-1");
+        so.pattern = "inverso"; sl = Compose::slice (two, so);
+        CHECK (sl.notes[0].pitch == 42 && sl.notes[3].pitch == 36, "slice inverso");
+        so.pattern = "azar"; so.seed = 7;
+        const auto r1 = Compose::slice (two, so), r2 = Compose::slice (two, so);
+        CHECK (r1.notes == r2.notes && r1.notes.size() == 4, "slice azar con la misma semilla");
+        so.kind = Compose::SliceKind::Gaps; so.pattern = "1-0";
+        sl = Compose::slice (two, so);
+        CHECK (sl.notes.size() == 2 && sl.notes[1].pitch == 40, "slice huecos");
+        so.kind = Compose::SliceKind::Stutter; so.repeats = 4;
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 } }), so);
+        CHECK (sl.notes.size() == 4 && sl.notes[1].tick == 24 && sl.notes[3].velocity < sl.notes[0].velocity, "slice stutter x4");
+        so.kind = Compose::SliceKind::Gate; so.size = "1/1";
+        sl = Compose::slice (mk (1, { { 0, 96, 36, 100 } }), so);
+        CHECK (sl.notes.size() == 4 && sl.notes[3].velocity < sl.notes[0].velocity, "slice gate en semicorcheas");
+        so.kind = Compose::SliceKind::Reverse; so.size = "1/4";
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 }, { 48, 24, 38, 100 } }), so);
+        CHECK (sl.notes.size() == 2 && sl.notes[0].tick == 24 && sl.notes[1].tick == 72, "slice reverse");
+        so.kind = Compose::SliceKind::Double;
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 } }), so);
+        CHECK (sl.notes.size() == 2 && sl.notes[1].tick == 48 && sl.notes[0].length == 12, "slice doble tiempo");
+        so.kind = Compose::SliceKind::Half;
+        sl = Compose::slice (mk (1, { { 0, 24, 36, 100 }, { 60, 24, 38, 100 } }), so);
+        CHECK (sl.notes.size() == 1 && sl.notes[0].length == 48, "slice medio tiempo");
+        so.kind = Compose::SliceKind::Reorder; so.pattern = "1-2"; so.size = "1/2";
+        const Clip held = mk (1, { { 0, 384, 36, 100 } });                                   // una nota larga atraviesa los cortes
+        CHECK (Compose::slice (held, so).notes.size() == 1, "slice sin re-atacar: la nota queda en su trozo");
+        so.reattack = true;
+        CHECK (Compose::slice (held, so).notes.size() == 2, "slice con re-atacar: la nota vuelve a sonar");
+        CHECK (Compose::pieces (held, so).size() == 2, "slice: trozos por separado");
+        Compose::SliceOp bad; bad.size = "1/3";
+        CHECK (Compose::slice (two, bad).notes == two.notes, "slice con tamaño inválido devuelve el original");
+        CHECK (Compose::sliceLabel (so).contains ("1/2"), "slice: etiqueta con el tamaño");
+
+        CHECK (Compose::isStepGrid (mk (1, { { 0, 24, 36, 100 }, { 24, 24, 38, 100 } })), "isStepGrid: en rejilla");
+        CHECK (! Compose::isStepGrid (mk (1, { { 5, 24, 36, 100 } })), "isStepGrid: microtiempo");
+        CHECK (! Compose::isStepGrid (mk (1, { { 0, 24, 36, 100 }, { 0, 10, 36, 90 } })), "isStepGrid: dos notas iguales en un paso");
+        const auto df = Compose::diff (two, mk (1, { { 0, 24, 36, 100 }, { 96, 12, 38, 100 }, { 192, 24, 41, 100 } }));
+        CHECK (df.added.size() == 1 && df.removed.size() == 2 && df.changed.size() == 1 && ! df.same(), "diff: añadida, quitadas y cambiada");
+        CHECK (Compose::diff (two, two).same(), "diff de un clip consigo mismo");
+
+        // Reproducible: con toClips de una variación real, trocear todas las pistas con la misma semilla mantiene su número de compases.
+        SongSettings ss; ss.bars = 4;
+        const auto clips = Engine::toClips (Engine::generate (ss, 1, 42).front());
+        Compose::SliceOp ao; ao.size = "1/4"; ao.pattern = "azar"; ao.seed = 11;
+        const auto cut = Compose::sliceAll (clips, ao);
+        CHECK (cut.size() == clips.size(), "sliceAll: una pista por pista");
+        for (size_t i = 0; i < cut.size(); ++i)
+            CHECK (cut[i].bars == clips[i].bars && cut[i].track == clips[i].track, "sliceAll conserva compases y nombre");
+    }
+
+    // ---- Fase 2 #34: la progresión automática depende del género
+    {
+        std::set<juce::String> distinct;
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            SongSettings s; s.style = g.profile.name; s.bars = 8;
+            juce::Random rng (31337);
+            const auto p = RuleGenerator::progressionFor (s, rng);
+            CHECK (! p.empty(), "progresión vacía en " << g.profile.name);
+            distinct.insert (Theory::toText (p));
+            CHECK (! g.minorProgs.empty() && ! g.majorProgs.empty(), "género sin progresiones propias: " << g.profile.name);
+        }
+        CHECK (distinct.size() >= 8, "progresión: con la misma semilla solo " << (int) distinct.size() << " distintas entre géneros");
+    }
+
+    // ---- Fase 2 #34: densidad y octava propias del género
+    {
+        SongSettings s; s.style = "Boom Bap"; s.bars = 4;
+        auto rowOf = [] (const std::vector<Engine::TraceRow>& rows, const juce::String& track, const juce::String& setting) -> const Engine::TraceRow*
+        {
+            for (auto& r : rows) if (r.track == track && r.setting == setting) return &r;
+            return nullptr;
+        };
+        const auto v = Engine::generate (s, 1, 77).front();
+        const auto rows = Engine::explain (s, v);
+        const auto* dens = rowOf (rows, "Bajo", "Densidad");
+        CHECK (dens != nullptr && dens->value == "40 %" && dens->origin == Engine::Origin::style, "Boom Bap: densidad del bajo propia del género");
+        SongSettings own = s; own.instruments[(size_t) Instrument::Bass].density = 0.8f;
+        const auto rows2 = Engine::explain (own, Engine::generate (own, 1, 77).front());
+        const auto* d2 = rowOf (rows2, "Bajo", "Densidad");
+        CHECK (d2 != nullptr && d2->value == "80 %" && d2->origin == Engine::Origin::user, "lo que el usuario puso no se pisa");
+        SongSettings locked = s; locked.instruments[(size_t) Instrument::Bass].locked = true;
+        Style::applyLevels (locked);
+        CHECK (locked.instruments[(size_t) Instrument::Bass].density == 0.5f, "una pista fijada no cambia de densidad");
+    }
+
+    // ---- Fase 2 #34: la emoción toca el swing y el open hat
+    {
+        SongSettings s; s.style = "Techno"; s.bars = 4;
+        s.mood = "Groovy";
+        const auto groovy = Engine::generate (s, 1, 5).front();
+        s.mood = "Agresivo";
+        const auto hard = Engine::generate (s, 1, 5).front();
+        CHECK (groovy.swing > hard.swing + 0.05f, "emoción Groovy da más swing que Agresivo (" << groovy.swing << " / " << hard.swing << ")");
+        s.mood = U ("Eufórico");
+        s.instruments[(size_t) Instrument::Drums].enabled = true;
+        s.pieces[(size_t) DrumMap::indexForNote (46)].enabled = true;
+        const auto rowsE = Engine::explain (s, Engine::generate (s, 1, 5).front());
+        bool found = false;
+        for (auto& r : rowsE) if (r.track == "Open hat" && r.setting == U ("Más/Posición")) { found = true; CHECK (r.value == "A contratiempo", "Eufórico: open hat a contratiempo (" << r.value << ")"); }
+        CHECK (found, "traza: fila de posición del open hat");
+    }
+
+    // ---- Fase 2 #34: tabla aprobada (tipo de acorde, voces del pad, registro del lead)
+    {
+        auto valueOf = [] (const juce::String& style, const juce::String& track, const juce::String& setting)
+        {
+            for (auto& r : Engine::styleTable (style)) if (r.track == track && r.setting == setting) return r.value;
+            return juce::String ("(sin fila)");
+        };
+        CHECK (valueOf ("Boom Bap", "Acordes", U ("Más/Tipo de acorde")) == U ("Séptima"), "Boom Bap: acordes con séptima");
+        CHECK (valueOf ("Lo-fi", "Acordes", U ("Más/Tipo de acorde")) == "Novena", "Lo-fi: acordes con novena");
+        CHECK (valueOf ("Gabber 90s", "Acordes", "Voicing") == "Quinta (power chord)", "Gabber 90s: acordes en quintas");
+        CHECK (valueOf ("Melodic techno", "Pad", U ("Más/Voces")) == "5", "Melodic techno: pad a 5 voces");
+        CHECK (valueOf ("Hardstyle", "Lead", U ("Más/Registro")) == "Agudo", "Hardstyle: lead agudo");
+        CHECK (valueOf ("Boom Bap", "Lead", U ("Más/Registro")) == "Como se elige arriba", "Boom Bap: el registro del lead sigue el menú (" << valueOf ("Boom Bap", "Lead", U ("Más/Registro")) << ")");
+        SongSettings hs; hs.style = "Hardstyle";
+        SongSettings mid; mid.style = "Hardstyle"; mid.instruments[(size_t) Instrument::Lead].extra[4] = 2;   // Medio puesto a mano
+        CHECK (hs.rangeFor (Instrument::Lead).first > mid.rangeFor (Instrument::Lead).first, "registro agudo sube el rango del lead; lo puesto a mano manda");
+        SongSettings g16; g16.style = "Reggaeton";
+        CHECK (RhythmOptions::effectiveRhythm (g16, Instrument::Lead, -1, RGrouping) == 15, "Reggaeton: lead con dembow");
+        g16.stepsPerBar = 8;
+        CHECK (RhythmOptions::effectiveRhythm (g16, Instrument::Lead, -1, RGrouping) == 0, "con otra rejilla las figuras del género no se aplican");
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

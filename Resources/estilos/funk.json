@@ -23,6 +23,59 @@
     "pluck_patron": 1,
     "synth_rol": 1
   },
+  "progresiones": {
+    "menor": [
+      [
+        0,
+        3,
+        0,
+        3
+      ],
+      [
+        0,
+        3,
+        6,
+        3
+      ],
+      [
+        0,
+        5,
+        3,
+        4
+      ]
+    ],
+    "mayor": [
+      [
+        0,
+        3,
+        0,
+        3
+      ],
+      [
+        0,
+        3,
+        4,
+        3
+      ],
+      [
+        1,
+        4,
+        0,
+        0
+      ]
+    ]
+  },
+  "valores": {
+    "bajo": {
+      "densidad": 0.65
+    },
+    "lead": {
+      "densidad": 0.5
+    },
+    "acordes": {
+      "densidad": 0.5
+    }
+  },
   "bateria": {
     "swing": 0.1,
     "carriles": [
@@ -126,9 +179,30 @@
       "pista": "*",
       "opcion": "humanizar",
       "valor": 2
+    },
+    {
+      "pista": "lead",
+      "opcion": "agrupacion",
+      "valor": 13
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 13
     }
   ],
-  "mas_extras": [],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 3
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 3
+    }
+  ],
   "emociones": [
     "Groovy",
     "Alegre",

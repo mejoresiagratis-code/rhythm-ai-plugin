@@ -21,7 +21,11 @@ namespace Engine
 {
     constexpr int kPpq = 96;                            // ticks por negra de los Clips (lo que pide la capa FL)
 
-    struct ClipNote { int tick = 0, length = 0, pitch = 60, velocity = 100; };
+    struct ClipNote
+    {
+        int tick = 0, length = 0, pitch = 60, velocity = 100;
+        bool operator== (const ClipNote& o) const { return tick == o.tick && length == o.length && pitch == o.pitch && velocity == o.velocity; }
+    };
     struct Clip
     {
         juce::String track;                             // "bajo", "lead"... o la pieza ("kick")

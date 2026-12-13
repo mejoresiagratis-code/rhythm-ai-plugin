@@ -1,6 +1,6 @@
 # Progressive techno | Profundo | semilla 20261211
 compases 2 | tono La menor | acordes Am Dm Am Dm | swing 0.030 | emocion Profundo
-[bateria] 34 notas
+[bateria] 35 notas
 0 6 36 108
 0 6 49 106
 0 6 70 92
@@ -20,6 +20,7 @@ compases 2 | tono La menor | acordes Am Dm Am Dm | swing 0.030 | emocion Profund
 72 6 70 91
 84 6 42 95
 96 6 36 109
+96 96 52 100
 102 6 70 89
 108 6 42 97
 120 6 36 107
@@ -44,24 +45,27 @@ compases 2 | tono La menor | acordes Am Dm Am Dm | swing 0.030 | emocion Profund
 132 12 33 100
 156 26 38 101
 180 12 38 100
-[pad] 12 notas
+[pad] 16 notas
 0 48 57 97
 0 48 60 99
-0 48 64 98
-48 48 62 98
-48 48 65 96
+0 48 64 99
+0 48 67 98
+48 48 62 97
+48 48 65 98
 48 48 69 98
-96 48 69 97
-96 48 72 97
-96 48 76 96
-144 48 65 98
-144 48 69 96
-144 48 74 97
-[lead] 4 notas
+48 48 72 98
+96 48 67 97
+96 48 69 98
+96 48 72 96
+96 48 76 98
+144 48 65 99
+144 48 69 98
+144 48 72 98
+144 48 74 99
+[lead] 3 notas
 0 36 72 105
-36 30 71 100
-138 24 69 100
-186 6 67 100
+138 24 71 100
+186 6 72 100
 [pluck] 24 notas
 0 6 81 101
 6 6 72 99

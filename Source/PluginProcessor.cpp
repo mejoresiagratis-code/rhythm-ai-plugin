@@ -1575,6 +1575,31 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         if (parsed.empty()) { ok = false; errors.add (U ("no llegó ninguna variación válida")); }
         else
         {
+            // Claude, la IA local y las reglas se complementan: lo que Claude no mandó (o mandó vacío) de las pistas
+            // elegidas, y las piezas de percusión vacías, lo rellenan las reglas del género.
+            {
+                juce::Random fillRng (juce::Time::currentTimeMillis());
+                for (auto& v : parsed)
+                {
+                    const auto resolved = Mood::resolve (Arrange::partSettings (settings, v.part), fillRng.nextInt64(), v.mood);
+                    const auto& ps = resolved.settings;
+                    const auto prog = Mood::progression (ps, resolved.mood, fillRng);
+                    for (auto& info : allInstruments())
+                    {
+                        if (! RuleGenerator::isEnabled (ps, info.type)) continue;
+                        auto* have = v.find (info.type);
+                        if (have != nullptr && ! have->notes.empty())
+                        {
+                            if (info.type == Instrument::Drums) RuleGenerator::fillEmptyPieces (*have, ps);
+                            continue;
+                        }
+                        auto t = RuleGenerator::generateTrack (info.type, ps, prog, v.find (Instrument::Drums), fillRng);
+                        if (info.type == Instrument::Drums) RuleGenerator::fillEmptyPieces (t, ps);
+                        if (t.notes.empty()) continue;
+                        if (have != nullptr) *have = std::move (t); else v.tracks.push_back (std::move (t));
+                    }
+                }
+            }
             const bool replace = (bool) cmd.getProperty ("reemplazar", true);
             enableTracksIn (parsed);
             pushUndo (U ("Variaciones de Claude"));

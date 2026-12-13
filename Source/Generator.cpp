@@ -103,7 +103,12 @@ std::pair<int, int> SongSettings::rangeFor (Instrument t) const
     auto& info = infoFor (t);
     auto& cfg = instruments[(size_t) t];
     int lo = info.low, hi = info.high;
-    if (t == Instrument::Lead) { if (cfg.optionA == 0) hi -= 7; else lo += 7; }
+    if (t == Instrument::Lead)
+    {
+        // Registro: el extra (o la regla del género) manda sobre el menú Registro (0 = medio, 1 = agudo).
+        const int reg = RhythmOptions::effectiveExtra (*this, Instrument::Lead, -1, 4);
+        if (reg >= 2 ? reg == 2 : cfg.optionA == 0) hi -= 7; else lo += 7;
+    }
     if (t == Instrument::Drums) return { lo, hi };
     if (t == Instrument::Synth && synthIsPito()) { lo += 24; hi += 14; }      // pito: de Do5 a Re7 (FL: Do6-Re8)
     return { juce::jlimit (0, 115, lo + cfg.octave * 12), juce::jlimit (12, 127, hi + cfg.octave * 12) };
@@ -532,11 +537,14 @@ namespace
         const int lo = range.first, hi = range.second;
         Track t { Instrument::Chords, {}, false };
         std::vector<int> prev;
+        // Tipo de acorde: el extra (o la regla del género) manda sobre el menú Voicing.
+        const int typeExtra = RhythmOptions::effectiveExtra (s, Instrument::Chords, -1, 2);
+        const int chordType = typeExtra >= 2 ? typeExtra - 2 : cfg.optionA;
 
         for (auto& c : prog)
         {
             Theory::Chord rich = c;
-            rich.intervals = chordIntervals (c, cfg.optionA, s.key);
+            rich.intervals = chordIntervals (c, chordType, s.key);
             auto notes = Theory::voicing (rich, (int) rich.intervals.size(), lo, hi, cfg.toggle ? prev : std::vector<int>());
             prev = notes;
 
@@ -574,7 +582,8 @@ namespace
         const int lo = range.first, hi = range.second;
         const int total = s.bars * kCoarseStepsPerBar;
         Track t { Instrument::Pad, {}, false };
-        const int voices = 3 + cfg.optionB;
+        const int voicesExtra = RhythmOptions::effectiveExtra (s, Instrument::Pad, -1, 3);
+        const int voices = voicesExtra >= 2 ? voicesExtra + 1 : 3 + cfg.optionB;
         std::vector<int> prev;
 
         auto place = [&] (const Theory::Chord& c, int start, int length)
@@ -898,12 +907,16 @@ namespace RuleGenerator
 Theory::Progression progressionFor (const SongSettings& s, juce::Random& rng)
 {
     auto p = Theory::parse (s.chordsText, s.bars);
-    return p.empty() ? Theory::automatic (s.key, s.bars, rng) : p;
+    return p.empty() ? Style::automaticProgression (s, rng) : p;
 }
 
 float swingFor (const SongSettings& s)
 {
-    if (s.swing < 0) return genreSwing (s.style);   // el swing propio del género (0 en techno, house... y hardcore)
+    if (s.swing < 0)    // el swing propio del género (0 en techno, house... y hardcore), más lo que pone la emoción
+    {
+        const auto* p = Mood::find (s.mood);
+        return juce::jlimit (0.0f, 0.5f, genreSwing (s.style) + (p != nullptr ? p->swing : 0.0f));
+    }
     return LiveTweaks::swingValues()[(size_t) juce::jlimit (0, (int) swingChoices() - 1, s.swing)];
 }
 
@@ -1231,6 +1244,37 @@ enum Recipe { RBase, RFill, RSync, RBreak, RResponse, RGhosts, RRoll, RFillSync,
 
 namespace RuleGenerator
 {
+// Ninguna pieza de percusión elegida se queda sin generar (Pablo, 13 dic). Si salió vacía (poca densidad, patrón escaso,
+// loop corto para el riser, o una IA que no escribió nada), se pone un golpe en su sitio más probable.
+void fillEmptyPieces (Track& t, const SongSettings& s)
+{
+    if (t.type != Instrument::Drums) return;
+    if (s.part != Arrange::Groove && s.part != Arrange::Drop) return;   // en intro, build, break y outro los silencios son a propósito
+    const auto& tmpl = s.style.equalsIgnoreCase ("Libre") ? Style::drumsFor ("Libre") : Style::drumsFor (s.style);
+    for (size_t i = 0; i < DrumMap::all().size(); ++i)
+    {
+        auto& piece = DrumMap::all()[i];
+        if (! s.pieces[i].enabled || s.pieces[i].locked) continue;
+        if (std::any_of (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == piece.note; })) continue;
+        const juce::String id (piece.id);
+        if (id == "riser")
+        {
+            const int len = juce::jmin (s.bars * kStepsPerBar, kStepsPerBar);
+            t.notes.push_back ({ s.bars * kStepsPerBar - len, len, piece.note, 100 });
+            continue;
+        }
+        auto prob = defaultPattern (id);
+        for (auto& lt : tmpl.lanes)
+            if (DrumMap::noteFor (lt.piece) == piece.note) prob = lt.prob;
+        int best = -1;
+        float bestP = 0.0f;
+        for (int k = 0; k < 16; ++k) if (prob[(size_t) k] > bestP) { bestP = prob[(size_t) k]; best = k; }
+        if (best < 0) best = 14;
+        t.notes.push_back ({ best * kSixteenth, kSixteenth, piece.note, 85 });   // un solo golpe: no pisa a la densidad
+    }
+    std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
+}
+
 Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progression& prog, const Track* drumTrack, juce::Random& rng, int variation)
 {
     // Los generadores piensan en semicorcheas; luego se pasa a la rejilla fina y se aplican las opciones rítmicas.
@@ -1319,7 +1363,7 @@ static Variation buildVariation (const SongSettings& userSettings, int index, ju
         juce::Random tr (trackSeed (v.seed, info.type));
         auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), tr, index);
         Arrange::shapeTrack (t, s, part, s.bars);
-        if (info.type == Instrument::Drums) applyLockedPieces (t, s, locked);
+        if (info.type == Instrument::Drums) { fillEmptyPieces (t, s); applyLockedPieces (t, s, locked); }
         v.tracks.push_back (std::move (t));
     }
     // Las pistas fijadas mandan: las demás no chocan con ellas.
@@ -1565,6 +1609,7 @@ bool regenerateTrack (Variation& v, const SongSettings& userSettings, Instrument
     juce::Random tr (trackSeed (v.seed, type));
     auto t = generateTrack (type, s, prog, type == Instrument::Drums ? nullptr : v.find (Instrument::Drums), tr, v.index);
     Arrange::shapeTrack (t, s, v.part, s.bars);
+    if (type == Instrument::Drums) fillEmptyPieces (t, s);
     if (type == Instrument::Drums && old != nullptr)
     {
         if (piece >= 0) mergePiece (s, t);

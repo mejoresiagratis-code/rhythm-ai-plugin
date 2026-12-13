@@ -1,6 +1,6 @@
 # Techno | Hipnótico | semilla 20261211
 compases 2 | tono La menor | acordes Am Am G G | swing 0.000 | emocion Hipnótico
-[bateria] 44 notas
+[bateria] 45 notas
 0 6 36 100
 0 6 42 100
 0 6 49 100
@@ -26,9 +26,10 @@ compases 2 | tono La menor | acordes Am Am G G | swing 0.000 | emocion Hipnótic
 84 6 42 100
 84 6 46 100
 96 6 36 100
+96 6 42 100
+96 96 52 100
 108 6 42 100
 108 6 46 100
-114 6 42 100
 120 6 36 100
 120 6 39 100
 132 6 42 100
@@ -79,18 +80,16 @@ compases 2 | tono La menor | acordes Am Am G G | swing 0.000 | emocion Hipnótic
 144 6 71 100
 162 6 62 100
 180 6 67 100
-[synth] 14 notas
+[synth] 12 notas
 0 6 59 100
 24 6 67 100
 36 6 60 100
 48 6 62 100
 60 6 64 100
 72 6 57 100
-84 6 60 100
 96 6 57 100
 120 6 65 100
 132 6 59 100
 144 6 60 100
 156 6 62 100
 168 6 55 100
-180 6 59 100

@@ -1,6 +1,6 @@
 # Gabber 90s | Oscuro | semilla 20261211
 compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
-[bateria] 51 notas
+[bateria] 53 notas
 0 6 36 127
 0 6 49 110
 6 6 70 110
@@ -11,6 +11,7 @@ compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
 24 6 39 123
 24 6 42 113
 30 6 70 109
+36 6 37 85
 36 6 46 116
 36 6 70 110
 48 6 36 127
@@ -25,6 +26,7 @@ compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
 78 6 70 108
 84 6 46 116
 96 6 36 127
+96 96 52 100
 102 6 42 110
 108 6 46 116
 108 6 70 108

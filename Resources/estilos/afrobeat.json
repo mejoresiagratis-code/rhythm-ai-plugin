@@ -25,6 +25,53 @@
     "pluck_patron": 1,
     "synth_rol": 0
   },
+  "progresiones": {
+    "menor": [
+      [
+        0,
+        3,
+        0,
+        4
+      ],
+      [
+        0,
+        6,
+        3,
+        4
+      ],
+      [
+        0,
+        5,
+        3,
+        6
+      ]
+    ],
+    "mayor": [
+      [
+        0,
+        3,
+        4,
+        3
+      ],
+      [
+        0,
+        3,
+        0,
+        4
+      ]
+    ]
+  },
+  "valores": {
+    "bajo": {
+      "densidad": 0.6
+    },
+    "lead": {
+      "densidad": 0.5
+    },
+    "acordes": {
+      "densidad": 0.5
+    }
+  },
   "bateria": {
     "swing": 0.1,
     "carriles": [
@@ -140,8 +187,30 @@
       }
     ]
   },
-  "mas_ritmo": [],
-  "mas_extras": [],
+  "mas_ritmo": [
+    {
+      "pista": "lead",
+      "opcion": "agrupacion",
+      "valor": 16
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 16
+    }
+  ],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 3
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 3
+    }
+  ],
   "emociones": [
     "Alegre",
     "Sensual",

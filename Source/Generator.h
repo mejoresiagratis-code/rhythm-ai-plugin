@@ -93,6 +93,8 @@ namespace RuleGenerator
     // elegidos (SongSettings::stepsPerBar), la corrige y aplica las opciones rítmicas.
     void finish (Track& coarse, const SongSettings&, const Theory::Progression&, const Track* fineDrums, juce::Random&,
                  int gridSteps = kCoarseStepsPerBar);
+    // Pone un golpe por compás en cada pieza de percusión elegida que haya quedado vacía.
+    void fillEmptyPieces (Track&, const SongSettings&);
     // Lleva cada nota al paso más cercano de la rejilla (cell en pasos finos); quita las que se repiten.
     void snapToGrid (Track&, int cell);
 

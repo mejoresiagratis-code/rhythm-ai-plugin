@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "ScreenFit.h"
 #include "Identity.h"
 #include "Style.h"
 
@@ -2507,6 +2508,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     versionLabel.setColour (juce::Label::textColourId, Palette::faint);
     versionLabel.setFont (juce::FontOptions (11.0f));
     addAndMakeVisible (versionLabel);
+    addAndMakeVisible (chips);
 
     styleLabel (styleL, U ("Género"));
     styleLabel (bpmL, "Tempo");
@@ -2830,11 +2832,33 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     refresh();
 
     if (! proc.getUserFlag ("sinConsejos")) tooltips.reset (new juce::TooltipWindow (this, 900));
-    if (proc.getUserFlag ("escalaGuardada")) setScaleFactor (juce::jlimit (80, 150, (int) proc.getUserNumber ("escala", 100)) / 100.0f);
+    // Escala (todo más grande o pequeño: 75-200 %) y Tamaño (la ventana, que da más rejilla) son cosas distintas y se guardan aparte.
+    float scaleNow = 1.0f;
+    if (proc.getUserFlag ("escalaGuardada"))
+    {
+        int best = 100;                                     // una escala guardada de antes (80, 110...) pasa a la más cercana de la lista
+        for (int c : { 75, 90, 100, 125, 150, 175, 200 })
+            if (std::abs (c - (int) proc.getUserNumber ("escala", 100)) < std::abs (best - (int) proc.getUserNumber ("escala", 100))) best = c;
+        scaleNow = (float) best / 100.0f;
+        setScaleFactor (scaleNow);
+    }
 
     setResizable (true, true);
-    setResizeLimits (1140, 660, 1900, 1200);
-    setSize (1320, 812);
+    {
+        // Diseño de 1440 x 900; como mínimo 1200 x 760. Con pantallas pequeñas o escala alta se reduce para que quepa entera.
+        const float scale = scaleNow;
+        const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
+                              ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea : juce::Rectangle<int> (0, 0, 1920, 1080);
+        // Margen para el marco y la barra de título de FL (y su barra de tareas): la ventana nunca debe salirse de la pantalla.
+        const int maxW = juce::jmax (800, (int) ((float) (area.getWidth() - 80) / scale)), maxH = juce::jmax (520, (int) ((float) (area.getHeight() - 160) / scale));
+        const int minW = juce::jmin (1200, maxW), minH = juce::jmin (760, maxH);
+        setResizeLimits (juce::jmin (minW, 700), juce::jmin (minH, 480), maxW, maxH);
+        int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
+        if (w < 1200 || h < 760) { w = 1440; h = 900; }   // un tamaño guardado por una versión anterior que lo encogió
+        // Al abrir nunca por debajo del mínimo de diseño (el ajuste a la pantalla, si hace falta, lo encoge después y no se guarda).
+        setSize (juce::jlimit (juce::jmin (1200, maxW), maxW, w), juce::jlimit (juce::jmin (760, maxH), maxH, h));
+    }
+    sizeReady = true;
     startTimerHz (30);
 
     // La primera vez en este PC se enseña la guía.
@@ -3240,6 +3264,7 @@ void RhythmAIEditor::refreshLiveButtons()
     const int fp = ftr.second;
     const juce::String trackName = ft == Instrument::Drums ? (fp >= 0 ? DrumMap::all()[(size_t) fp].label : U ("kit")) : infoFor (ft).label;
     densityL.setText (eyes.size() > 1 || fp >= 0 ? U ("Densidad ") + trackName : juce::String ("Densidad"), juce::dontSendNotification);
+    if (chipsTick++ % 15 == 0) updateChips();      // dos veces por segundo
     undoButton.setEnabled (proc.canUndo());
     undoButton.setTooltip (proc.canUndo() ? U ("Deshacer: ") + proc.undoName() + " (Ctrl+Z)" : U ("No hay nada que deshacer."));
     {
@@ -3302,10 +3327,82 @@ void RhythmAIEditor::changeListenerCallback (juce::ChangeBroadcaster*)
     refresh();
 }
 
+void StatusChips::setChips (std::vector<Chip> c)
+{
+    if (c.size() == chips.size())
+    {
+        bool same = true;
+        for (size_t i = 0; i < c.size(); ++i) same = same && c[i].name == chips[i].name && c[i].dot == chips[i].dot && c[i].detail == chips[i].detail;
+        if (same) return;
+    }
+    chips = std::move (c);
+    juce::StringArray tips;
+    for (auto& k : chips) tips.add (k.name + ": " + k.detail);
+    setTooltip (tips.joinIntoString ("\n"));
+    repaint();
+}
+
+void StatusChips::paint (juce::Graphics& g)
+{
+    if (chips.empty()) return;
+    const int w = getWidth() / (int) chips.size();
+    auto r = getLocalBounds();
+    g.setFont (juce::FontOptions (12.5f));
+    for (auto& k : chips)
+    {
+        auto cell = r.removeFromLeft (w);
+        g.setColour (k.dot);
+        g.fillEllipse ((float) cell.getX() + 4.0f, (float) cell.getCentreY() - 4.0f, 8.0f, 8.0f);
+        g.setColour (Palette::dim);
+        g.drawText (k.name, cell.withTrimmedLeft (18), juce::Justification::centredLeft, true);
+    }
+}
+
+void RhythmAIEditor::updateChips()
+{
+    const juce::Colour on (0xff3cc9a7), warn (0xfff5c542), off (0xff6b717b);
+    std::vector<StatusChips::Chip> c;
+    switch (proc.getFl().getState())
+    {
+        case FlProject::State::Ready:           c.push_back ({ "FL", U ("conectado"), on }); break;
+        case FlProject::State::ReadyNoPyscript: c.push_back ({ "FL", U ("conectado; falta el script del piano roll"), warn }); break;
+        case FlProject::State::Busy:            c.push_back ({ "FL", U ("ocupado"), warn }); break;
+        case FlProject::State::NoScript:        c.push_back ({ "FL", U ("sin el script del bridge en FL"), warn }); break;
+        default:                                c.push_back ({ "FL", U ("sin conexión (se prueba al abrir Proyecto FL)"), off }); break;
+    }
+    const bool mcp = proc.getMcp().getPort() > 0;
+    c.push_back ({ "Claude", mcp ? U ("listo en el puerto ") + juce::String (proc.getMcp().getPort()) : U ("el servidor MCP no está en marcha"), mcp ? on : off });
+    const bool ia = engineBox.getSelectedId() == 1;
+    c.push_back ({ "IA local", ia ? U ("Ollama elegido") : U ("motor de reglas (sin IA)"), ia ? on : off });
+    chips.setChips (std::move (c));
+}
+
+// La ventana real de FL (con su marco y barra de título) debe caber en el monitor: si se sale, se encoge el plugin.
+void RhythmAIEditor::fitToScreen()
+{
+    auto* peer = getPeer();
+    if (peer == nullptr || ! isShowing()) return;
+    if (fitSkip > 0) { --fitSkip; return; }   // FL aún está moviendo su ventana tras el último ajuste
+    const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
+    if (! r.valid) return;
+    const int margin = 48;   // píxeles de pantalla de aire (marco invisible de Windows y sombra)
+    const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
+    const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
+    if (r.overRight <= 0 && r.overBottom <= 0) return;
+    const int w = juce::jmax (900, getWidth() - (r.overRight > 0 ? dx : 0));
+    const int h = juce::jmax (560, getHeight() - (r.overBottom > 0 ? dy : 0));
+    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 2; }
+}
+
 void RhythmAIEditor::timerCallback()
 {
-    if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
-        bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
+    if (fitTries < 40 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
+    // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
+    if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - lastHostBpm) > 0.01)
+    {
+        lastHostBpm = b;
+        if (std::abs (b - bpmSlider.getValue()) > 0.5) bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
+    }
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());
@@ -4036,7 +4133,41 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.25 · 12 dic 2026 · Un solo Rhythm AI (plan original)\n"
+    return U ("v2.0.47 · 13 dic 2026 · Fase 2, semana 1 (sube la semana 1 entera: 2.0.33 a 2.0.46)\n"
+              "• La ventana deja más aire respecto a la barra de Windows (la fila de Escuchar, Guardar todo y Arrastra a FL ya no queda tapada) y se ajusta durante 12 s.\n"
+              "• El aviso de la IA local cuenta las variaciones que salen de verdad (antes decía una menos si las reglas completaban alguna) y dice cuántas escribió la IA.\n"
+              "\n"
+              "v2.0.45 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Al elegir un género, el tempo del género se queda (antes el tempo de FL lo volvía a poner a los pocos segundos); el plugin solo sigue a FL cuando FL cambia su tempo.\n"
+              "\n"
+              "v2.0.44 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Regla del género para la IA local: cada instrumento que escribe se compara con lo que harían las reglas de ese género (notas por compás y duración de cada nota). Si queda muy lejos (menos de 0,4 o más de 2,5 veces), se rehace con reglas. Una melodía, pad o synth de 1 a 3 notas se descarta siempre.\n"
+              "\n"
+              "v2.0.43 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Claude, la IA local y las reglas se complementan: si Claude no manda un instrumento elegido (o lo manda vacío), lo rellenan las reglas del género; con la IA local pasa igual.\n"
+              "• Cada género usa solo sus instrumentos (los demás quedan apagados y vacíos); hay una prueba que lo vigila en los 21 géneros.\n"
+              "• La IA local: un pad escrito con notas cortas se rehace con reglas (un pad son notas largas).\n"
+              "\n"
+              "v2.0.42 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana abre a tamaño completo y se encoge sola hasta caber en tu pantalla (se mide durante los primeros 6 segundos); ese tamaño reducido no se guarda.\n"
+              "\n"
+              "v2.0.41 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana se abre siempre al tamaño bueno (1440 × 900); el ajuste a la pantalla ya no guarda un tamaño pequeño y se comprueba tres veces, sin encoger de más.\n"
+              "• IA local más exigente: un pluck, lead o synth de menos de 3 notas distintas, un pad que no cambia, o dos instrumentos con casi el mismo ritmo o las mismas notas, se rehacen con reglas.\n"
+              "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"
+              "• Densidad propia por pista y género (y el lead una octava arriba en Newstyle, Trap y Drill).\n"
+              "• La emoción mueve el swing y el open hat (Groovy más swing, Eufórico con open hat a contratiempo).\n"
+              "• Ritmos propios del lead y el pluck en reggaeton, afrobeat, house, trap, drill, lo-fi y el hardcore (solo con 16 pasos por compás).\n"
+              "• Ventana de 1440 × 900 por defecto; se guarda el tamaño que le des. La escala (75-200 %) es aparte, en Ajustes.\n"
+              "• En la barra de arriba, tres puntos de estado: FL, Claude e IA local.\n"
+              "• La ventana siempre cabe en tu pantalla: se mide la ventana real de FL (con su marco) y, si se sale por abajo o por la derecha, el plugin se encoge solo.\n"
+              "• Ninguna pieza de percusión elegida se queda vacía (open hat, tom, hit...); el riser sale también en loops cortos, de un compás.\n"
+              "• La IA local: si escribe un pluck/lead/synth de una sola nota, acordes como notas sueltas o dos instrumentos con el mismo ritmo, ese instrumento se rehace con reglas.\n"
+              "• Los puntos de estado (FL, Claude, IA local) vuelven a verse arriba, más compactos.\n"
+              "• Ningún instrumento del género se queda sin generar: si la IA deja uno vacío, se rehace con reglas.\n"
+              "• Si la IA local escribe una batería pobre (bombo y caja en los mismos golpes, una pieza en casi todos los pasos o un compás casi vacío), se descarta y esa batería se hace con reglas.\n"
+              "\n"
+              "v2.0.25 · 12 dic 2026 · Un solo Rhythm AI (plan original)\n"
               "• Rhythm AI 2 vuelve a ser la evolución de Rhythm AI, no un plugin aparte: misma identidad en FL, mismo instalador (actualiza encima de la 1), misma carpeta de datos (RhythmAI) y un solo servidor para Claude (rhythm-ai). Tus proyectos de la 1 abren con la 2.\n"
               "• En la lista de plugins de FL se llama \"Rhythm AI\", como la 1, para que tus proyectos viejos lo encuentren; dentro se ve Rhythm AI 2.\n"
               "\n"
@@ -4195,10 +4326,12 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     followBox.addItemList ({ U ("Solo con Escuchar (recomendado)"), U ("También con el play de FL") }, 1);
     followBox.setSelectedItemIndex (proc.followHost.load() ? 1 : 0, juce::dontSendNotification);
     followBox.onChange = [this] { proc.followHost = followBox.getSelectedItemIndex() == 1; };
-    styleLabel (scaleL, U ("Tamaño de la interfaz"));
-    const int scales[] = { 80, 90, 100, 110, 125, 150 };
-    for (int i = 0; i < 6; ++i) scaleBox.addItem (juce::String (scales[i]) + " %", scales[i]);
-    const int current = proc.getUserFlag ("escalaGuardada") ? juce::jlimit (80, 150, (int) proc.getUserNumber ("escala", 100)) : 100;
+    styleLabel (scaleL, U ("Escala de la interfaz"));
+    scaleBox.setTooltip (U ("Hace todo más grande o más pequeño (75-200 %). El tamaño de la ventana se cambia arrastrando la esquina y da más rejilla."));
+    const int scales[] = { 75, 90, 100, 125, 150, 175, 200 };
+    for (int i = 0; i < 7; ++i) scaleBox.addItem (juce::String (scales[i]) + " %", scales[i]);
+    int current = proc.getUserFlag ("escalaGuardada") ? juce::jlimit (75, 200, (int) proc.getUserNumber ("escala", 100)) : 100;
+    if (scaleBox.indexOfItemId (current) < 0) current = 100;     // una escala guardada de antes (80, 110...) cae en 100
     scaleBox.setSelectedId (current, juce::dontSendNotification);
     scaleBox.onChange = [this]
     {
@@ -4458,6 +4591,11 @@ bool RhythmAIEditor::keyPressed (const juce::KeyPress& k)
 
 void RhythmAIEditor::resized()
 {
+    if (sizeReady && ! fitting && getWidth() > 0)
+    {
+        proc.setUserNumber ("ventanaAncho", getWidth());
+        proc.setUserNumber ("ventanaAlto", getHeight());
+    }
     auto r = getLocalBounds();
     if (guide != nullptr) guide->setBounds (r);
     helpBar.setBounds (r.removeFromBottom (26).reduced (22, 2));
@@ -4478,6 +4616,8 @@ void RhythmAIEditor::resized()
     top.removeFromRight (6);
     newButton.setBounds (top.removeFromRight (74));
     top.removeFromRight (12);
+    if (top.getWidth() > StatusChips::idealWidth() + 100) chips.setBounds (top.removeFromRight (StatusChips::idealWidth()));
+    else chips.setBounds (0, 0, 0, 0);
     status.setBounds (top);
 
     // Fila 2: ajustes de la canción, descripción y Generar, en un panel.

@@ -29,6 +29,62 @@
       "si_quitas_el_hoover": "Stab"
     }
   },
+  "progresiones": {
+    "menor": [
+      [
+        0,
+        5,
+        6,
+        4
+      ],
+      [
+        0,
+        6,
+        5,
+        6
+      ],
+      [
+        0,
+        5,
+        2,
+        6
+      ],
+      [
+        0,
+        0,
+        5,
+        6
+      ]
+    ],
+    "mayor": [
+      [
+        0,
+        4,
+        5,
+        3
+      ],
+      [
+        0,
+        3,
+        4,
+        0
+      ]
+    ]
+  },
+  "valores": {
+    "bajo": {
+      "densidad": 0.6
+    },
+    "lead": {
+      "densidad": 0.6
+    },
+    "synth": {
+      "densidad": 0.6
+    },
+    "acordes": {
+      "densidad": 0.55
+    }
+  },
   "bateria": {
     "swing": 0.0,
     "carriles": [
@@ -159,6 +215,11 @@
       "pista": "*",
       "opcion": "dinamica",
       "valor": 5
+    },
+    {
+      "pista": "pluck",
+      "opcion": "agrupacion",
+      "valor": 3
     }
   ],
   "mas_extras": [

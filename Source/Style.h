@@ -24,6 +24,9 @@ namespace Style
     // Valores que encajan en el género para "Variar estilo".
     struct Variety { std::vector<int> bass, lead, chords, pluck, synth; juce::StringArray groupings; };
 
+    // Densidad y octava propias de una pista del género (Fase 2, #34). pista = id del instrumento o de la pieza de percusión.
+    struct Level { juce::String track; float density = -1.0f; int octave = 0; bool hasOctave = false; };
+
     struct Genre
     {
         juce::String file;
@@ -33,6 +36,8 @@ namespace Style
         std::vector<Rule> rhythm, extras;
         juce::StringArray moods;         // emociones del género; vacío = todas
         Variety variety;
+        std::vector<Level> levels;
+        std::vector<std::vector<int>> minorProgs, majorProgs;   // progresiones del género (grados, 0 = i); vacío = las genéricas
         juce::var reserved;              // campos para la Fase 2 (progresiones, registro, forma)
     };
 
@@ -43,6 +48,16 @@ namespace Style
 
     // Valor de una regla: la de la pista exacta gana a "melodicas", y esta a "*". fallback si no hay ninguna.
     int ruleValue (const std::vector<Rule>&, const juce::String& trackId, bool melodic, int option, int fallback);
+
+    // Progresión automática del género (Fase 2, #34): sortea entre las del género y, si no tiene, usa las genéricas.
+    // Gasta un solo nextInt del azar, igual que Theory::automatic.
+    Theory::Progression automaticProgression (const SongSettings&, juce::Random&);
+
+    // Pone la densidad y la octava del género en las pistas que siguen en el valor de fábrica (densidad 50 %, octava 0)
+    // y no están fijadas. Lo que el usuario cambió a mano no se toca.
+    void applyLevels (SongSettings&);
+    // Valor propio del género para una pista (nullptr si no tiene).
+    const Level* levelFor (const Genre&, const juce::String& trackId);
 
     const std::vector<Mood::Profile>& moods();
     juce::StringArray loadErrors();                     // vacío si todos los archivos se leyeron bien

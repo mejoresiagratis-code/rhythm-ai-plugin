@@ -118,6 +118,17 @@ namespace
         g.moods = strings (v["emociones"]);
         const auto va = v["variar"];
         g.variety = { ints (va["bajo"]), ints (va["lead"]), ints (va["acordes"]), ints (va["pluck"]), ints (va["synth"]), strings (va["agrupaciones"]) };
+        if (auto* a = v["progresiones"]["menor"].getArray()) for (auto& x : *a) g.minorProgs.push_back (ints (x));
+        if (auto* a = v["progresiones"]["mayor"].getArray()) for (auto& x : *a) g.majorProgs.push_back (ints (x));
+        if (auto* o = v["valores"].getDynamicObject())
+            for (auto& kv : o->getProperties())
+            {
+                Level l;
+                l.track = kv.name.toString();
+                if (kv.value.hasProperty ("densidad")) l.density = (float) (double) kv.value["densidad"];
+                if (kv.value.hasProperty ("octava")) { l.octave = (int) kv.value["octava"]; l.hasOctave = true; }
+                g.levels.push_back (l);
+            }
         g.reserved = v["reservado"];
         return g;
     }
@@ -134,6 +145,8 @@ namespace
         m.leadContour = (int) v["lead_contorno"];
         m.leadIntervals = (int) v["lead_intervalos"];
         m.humanize = (int) v["humanizar"];
+        m.swing = (float) (double) v["swing"];
+        m.openHat = (int) v["open_hat"];
         m.bassMoves = ints (v["bajo_movimientos"]);
         m.leadStyles = ints (v["lead_estilos"]);
         m.chordRhythms = ints (v["acordes_ritmos"]);
@@ -218,6 +231,44 @@ int ruleValue (const std::vector<Rule>& rules, const juce::String& trackId, bool
         else if (r.track == "*") all = r.value;
     }
     return group >= 0 ? group : all >= 0 ? all : fallback;
+}
+
+const Level* levelFor (const Genre& g, const juce::String& trackId)
+{
+    for (auto& l : g.levels) if (l.track == trackId) return &l;
+    return nullptr;
+}
+
+void applyLevels (SongSettings& s)
+{
+    const auto& g = find (s.style);
+    if (g.levels.empty()) return;
+    for (auto& info : allInstruments())
+    {
+        if (info.type == Instrument::Drums) continue;
+        auto& c = s.instruments[(size_t) info.type];
+        if (c.locked) continue;
+        if (const auto* l = levelFor (g, info.id))
+        {
+            if (l->density >= 0.0f && c.density == 0.5f) c.density = l->density;
+            if (l->hasOctave && c.octave == 0) c.octave = l->octave;
+        }
+    }
+    for (int i = 0; i < DrumMap::kNumPieces; ++i)
+    {
+        auto& pc = s.pieces[(size_t) i];
+        if (pc.locked) continue;
+        if (const auto* l = levelFor (g, DrumMap::all()[(size_t) i].id))
+            if (l->density >= 0.0f && pc.density == 0.5f) pc.density = l->density;
+    }
+}
+
+Theory::Progression automaticProgression (const SongSettings& s, juce::Random& rng)
+{
+    const auto& g = find (s.style);
+    const auto& pool = Theory::scales()[(size_t) s.key.scale].minorHarmony ? g.minorProgs : g.majorProgs;
+    if (pool.empty()) return Theory::automatic (s.key, s.bars, rng);
+    return Theory::fromDegrees (s.key, pool[(size_t) rng.nextInt ((int) pool.size())], s.bars);
 }
 
 const std::vector<Mood::Profile>& moods() { return data().moods; }

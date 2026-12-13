@@ -19,7 +19,7 @@ La fuente de verdad es [`ROADMAP.md`](ROADMAP.md), [`docs/2.0/`](docs/2.0/) y [`
 | Ya (v1 estable, v1.0.58) | Hecha. La última 1.x.x; no recibe funciones nuevas |
 | Fase 0 · Pruebas en FL | Hecha (11 dic) |
 | Fase 1 · Base y verdad | Hecha y publicada (v2.0.21; un solo Rhythm AI en v2.0.25) |
-| **Fase 2 · Envío y mejor música** (versión 2.1.0, 4 semanas, solo VST3) | **En marcha desde el 13 dic** (PR #59, semana 1: compose y slice del motor) |
+| **Fase 2 · Envío y mejor música** (versión 2.1.0, 4 semanas, solo VST3) | **En marcha desde el 13 dic**: semana 1 hecha y probada por Pablo (valores por género, compose y slice, base del aspecto, IA local y Claude validadas contra el género); siguiente, semana 2 (#32 enviar a FL, #35, #51). Se trabaja versión por versión: una sola compilación en pruebas |
 | Fase 3 · Vuelta y mixer | Pendiente |
 | Fase 4 · Instalador y skill | Pendiente |
 | Fase 5 · Opcional (.flp, modelos ONNX) | A decidir |

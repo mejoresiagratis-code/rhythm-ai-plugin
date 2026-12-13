@@ -81,6 +81,9 @@ Resolved resolve (const SongSettings& in, juce::int64 seed, const juce::String& 
     // 1. La descripción (palabras clave), solo donde no se eligió nada a mano.
     Description::applyToCopy (s);
 
+    // 1b. Densidad y octava propias del género, donde nadie las cambió.
+    Style::applyLevels (s);
+
     // 2. Emoción.
     juce::String mood = s.mood;
     if (mood == randomName() && forcedMood.isNotEmpty()) mood = forcedMood;
@@ -135,6 +138,15 @@ Resolved resolve (const SongSettings& in, juce::int64 seed, const juce::String& 
             auto& c = s.instruments[(size_t) info.type];
             if (p->dynamics > 0 && c.rhythm[RDynamics] == 0) c.rhythm[RDynamics] = p->dynamics;
             if (p->humanize > 0 && c.rhythm[RHumanize] == 0) c.rhythm[RHumanize] = p->humanize;
+        }
+        if (p->openHat > 0)
+        {
+            const int oh = DrumMap::indexForNote (46);   // open hat
+            if (oh >= 0)
+            {
+                auto& pc = s.pieces[(size_t) oh];
+                if (pc.extra[0] == 0 && RhythmOptions::effectiveExtra (s, Instrument::Drums, oh, 0) == 1) pc.extra[0] = p->openHat;
+            }
         }
         for (auto& pc : s.pieces)
         {
@@ -251,9 +263,9 @@ Theory::Progression progression (const SongSettings& s, const juce::String& mood
     auto parsed = Theory::parse (s.chordsText, s.bars);
     if (! parsed.empty()) return parsed;
     const Profile* p = find (mood);
-    if (p == nullptr) return Theory::automatic (s.key, s.bars, rng);
+    if (p == nullptr) return Style::automaticProgression (s, rng);
     const auto& pool = Theory::scales()[(size_t) s.key.scale].minorHarmony ? p->minorProgs : p->majorProgs;
-    if (pool.empty()) return Theory::automatic (s.key, s.bars, rng);
+    if (pool.empty()) return Style::automaticProgression (s, rng);
     return Theory::fromDegrees (s.key, pool[(size_t) rng.nextInt ((int) pool.size())], s.bars);
 }
 }

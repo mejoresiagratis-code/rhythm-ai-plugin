@@ -48,7 +48,8 @@
       ],
       "acordes_ritmos": [
         1
-      ]
+      ],
+      "swing": -0.04
     },
     {
       "nombre": "Oscuro",
@@ -159,7 +160,8 @@
       "acordes_ritmos": [
         0,
         2
-      ]
+      ],
+      "open_hat": 2
     },
     {
       "nombre": "Épico",
@@ -336,7 +338,9 @@
       "acordes_ritmos": [
         1,
         2
-      ]
+      ],
+      "swing": 0.02,
+      "open_hat": 2
     },
     {
       "nombre": "Hipnótico",
@@ -439,7 +443,9 @@
       ],
       "acordes_ritmos": [
         1
-      ]
+      ],
+      "swing": -0.04,
+      "open_hat": 3
     },
     {
       "nombre": "Nostálgico",
@@ -494,7 +500,8 @@
       "acordes_ritmos": [
         0,
         2
-      ]
+      ],
+      "swing": 0.04
     },
     {
       "nombre": "Chill",
@@ -542,7 +549,8 @@
       "acordes_ritmos": [
         0,
         2
-      ]
+      ],
+      "swing": 0.06
     },
     {
       "nombre": "Sensual",
@@ -592,7 +600,8 @@
       "acordes_ritmos": [
         1,
         0
-      ]
+      ],
+      "swing": 0.06
     },
     {
       "nombre": "Festivo",
@@ -640,7 +649,8 @@
       ],
       "acordes_ritmos": [
         1
-      ]
+      ],
+      "open_hat": 2
     },
     {
       "nombre": "Tenso",
@@ -689,7 +699,9 @@
       "acordes_ritmos": [
         1,
         0
-      ]
+      ],
+      "swing": -0.03,
+      "open_hat": 3
     },
     {
       "nombre": "Soñador",
@@ -738,7 +750,8 @@
       "acordes_ritmos": [
         2,
         0
-      ]
+      ],
+      "swing": 0.03
     },
     {
       "nombre": "Groovy",
@@ -786,7 +799,9 @@
       ],
       "acordes_ritmos": [
         1
-      ]
+      ],
+      "swing": 0.08,
+      "open_hat": 2
     },
     {
       "nombre": "Profundo",
@@ -882,7 +897,8 @@
       "acordes_ritmos": [
         0,
         2
-      ]
+      ],
+      "swing": 0.03
     },
     {
       "nombre": "Psicodélico",
@@ -972,7 +988,8 @@
       ],
       "acordes_ritmos": [
         1
-      ]
+      ],
+      "swing": -0.04
     },
     {
       "nombre": "Rave 90s",
@@ -1021,7 +1038,8 @@
       ],
       "acordes_ritmos": [
         1
-      ]
+      ],
+      "open_hat": 2
     }
   ]
 }

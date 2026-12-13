@@ -25,6 +25,65 @@
     "pluck_patron": 0,
     "synth_rol": 2
   },
+  "progresiones": {
+    "menor": [
+      [
+        0,
+        3,
+        6,
+        2
+      ],
+      [
+        1,
+        4,
+        0,
+        5
+      ],
+      [
+        0,
+        5,
+        3,
+        6
+      ]
+    ],
+    "mayor": [
+      [
+        1,
+        4,
+        0,
+        5
+      ],
+      [
+        0,
+        5,
+        1,
+        4
+      ],
+      [
+        0,
+        2,
+        3,
+        4
+      ]
+    ]
+  },
+  "valores": {
+    "lead": {
+      "densidad": 0.45
+    },
+    "acordes": {
+      "densidad": 0.45
+    },
+    "pad": {
+      "densidad": 0.5
+    },
+    "bajo": {
+      "densidad": 0.35
+    },
+    "hat": {
+      "densidad": 0.35
+    }
+  },
   "bateria": {
     "swing": 0.2,
     "carriles": [
@@ -145,9 +204,30 @@
       "pista": "*",
       "opcion": "humanizar",
       "valor": 2
+    },
+    {
+      "pista": "lead",
+      "opcion": "puntillo",
+      "valor": 4
+    },
+    {
+      "pista": "pluck",
+      "opcion": "puntillo",
+      "valor": 4
     }
   ],
-  "mas_extras": [],
+  "mas_extras": [
+    {
+      "pista": "acordes",
+      "extra": 2,
+      "valor": 4
+    },
+    {
+      "pista": "pad",
+      "extra": 3,
+      "valor": 4
+    }
+  ],
   "emociones": [
     "Nostálgico",
     "Chill",

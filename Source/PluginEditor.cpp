@@ -3415,7 +3415,7 @@ void RhythmAIEditor::fitToScreen()
     const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (sb);
     if (d == nullptr || getWidth() <= 0 || getHeight() <= 0) return;
     const double sy = (double) sb.getHeight() / (double) getHeight(), sx = (double) sb.getWidth() / (double) getWidth();
-    const int overY = sb.getBottom() - (d->userArea.getBottom() - 32);    // 32: marco inferior de la ventana de FL y aire
+    const int overY = sb.getBottom() - (d->userArea.getBottom() - 130);   // 130: marco de FL, aire y ~100 px de holgura por si el primer dibujado sale más alto (2.0.59)
     const int overX = sb.getRight() - (d->userArea.getRight() - 12);
     if (overY <= 0 && overX <= 0)
     {
@@ -3444,6 +3444,13 @@ void RhythmAIEditor::timerCallback()
 {
     // Tras abrir o reabrir, el primer dibujado podía quedar con el diseño del tamaño anterior: se recoloca a los ~0,1, 0,3 y 1 s.
     if (++relayoutTick == 3 || relayoutTick == 10 || relayoutTick == 30) { resized(); repaint(); }
+    if (relayoutTick == 6 && isShowing() && getWidth() > 200)
+    {
+        // Un cambio de tamaño real (+1 px y vuelta) obliga a Windows y a JUCE a rehacer el dibujo desde cero, como hacía el clic.
+        const int w = getWidth(), h = getHeight();
+        fitting = true; setSize (w + 1, h); setSize (w, h); fitting = false; fitSkip = 1;
+        repaint();
+    }
     if (++fitTick % 10 == 0)
     {
         // Durante los primeros 12 s y después cada vez que FL cambia el sitio de la ventana.
@@ -4189,7 +4196,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.58 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.59 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Ventana al reabrir, otro enfoque: se deja ~100 px más de holgura abajo (la ventana se encoge un poco más) para que la fila de abajo se vea aunque el primer dibujado salga más alto, y a los 0,2 s se hace un cambio de tamaño de +1 px y vuelta que obliga a repintar todo desde cero.\n"
+              "\n"
+              "v2.0.58 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Ventana al reabrir: el contenido se recoloca y se repinta al volver a mostrarla (antes el primer dibujado salía unos 80 px más alto, con Escuchar y Arrastra a FL bajo la barra de tareas, hasta hacer clic).\n"
               "\n"
               "v2.0.57 · 13 dic 2026 · Fase 2, semana 1\n"

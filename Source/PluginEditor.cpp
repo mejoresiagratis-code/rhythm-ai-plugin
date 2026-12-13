@@ -3429,8 +3429,21 @@ void RhythmAIEditor::fitToScreen()
     if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 1; }
 }
 
+void RhythmAIEditor::relayoutSoon()
+{
+    if (! sizeReady) return;
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RhythmAIEditor> (this)]
+    {
+        if (safe == nullptr || ! safe->isShowing()) return;
+        safe->resized();     // el diseño se calcula con el tamaño de ahora, no con el de la ventana anterior
+        safe->repaint();
+    });
+}
+
 void RhythmAIEditor::timerCallback()
 {
+    // Tras abrir o reabrir, el primer dibujado podía quedar con el diseño del tamaño anterior: se recoloca a los ~0,1, 0,3 y 1 s.
+    if (++relayoutTick == 3 || relayoutTick == 10 || relayoutTick == 30) { resized(); repaint(); }
     if (++fitTick % 10 == 0)
     {
         // Durante los primeros 12 s y después cada vez que FL cambia el sitio de la ventana.
@@ -4176,7 +4189,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.57 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.58 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Ventana al reabrir: el contenido se recoloca y se repinta al volver a mostrarla (antes el primer dibujado salía unos 80 px más alto, con Escuchar y Arrastra a FL bajo la barra de tareas, hasta hacer clic).\n"
+              "\n"
+              "v2.0.57 · 13 dic 2026 · Fase 2, semana 1\n"
               "• El aviso del arranque ya no dice «Pulsa Generar para usar la IA local»: ahora dice que se crea con las reglas.\n"
               "• Tempo: al reabrir la ventana ya no se copia el de FL encima del del género (Hardstyle 150, Techno 132...); solo se sigue a FL cuando FL cambia su tempo después.\n"
               "• Ventana: si en tu pantalla hizo falta encogerla para que cupiera, al reabrir se abre ya a ese tamaño (se ve la fila de abajo con Escuchar y Arrastra a FL).\n"

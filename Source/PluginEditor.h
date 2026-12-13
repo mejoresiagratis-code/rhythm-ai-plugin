@@ -668,6 +668,8 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    void visibilityChanged() override { relayoutSoon(); }
+    void parentHierarchyChanged() override { relayoutSoon(); }
     bool keyPressed (const juce::KeyPress&) override;   // Ctrl+Z deshace
 
     // Arrastrar un .mid propio a la ventana lo carga como "Tu melodía".
@@ -731,8 +733,9 @@ private:
     void updateChips();
     int chipsTick = 0;
     double lastHostBpm = 0.0;
+    void relayoutSoon();   // al volver a mostrar la ventana: recoloca y repinta (el primer dibujado salía estirado)
     juce::String fitKey;   // pantalla + escala para recordar el tamaño que cupo
-    int fitTries = 0, fitTick = 0;
+    int fitTries = 0, fitTick = 0, relayoutTick = 0;
     bool fitting = false;
     int fitSkip = 0;
     juce::Point<int> lastScreenPos;

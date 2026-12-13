@@ -1,11 +1,11 @@
 # Rhythm AI · plugin VST3 para FL Studio
 
-## Estado (12 dic 2026)
+## Estado (13 dic 2026)
 
 | Línea | Estado | Dónde |
 | --- | --- | --- |
 | **Rhythm AI 1** (v1.0.x) | **Cerrada y funcionando.** La última versión es la [v1.0.58](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases/tag/v1.0.58). Ya no recibe funciones nuevas; solo se tocaría por un fallo grave. Este README describe esta versión. | Código actual de `main`, [Releases](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/releases) |
-| **Rhythm AI 2** (v2.0.x) | **En desarrollo.** Se rehace desde cero integrado en FL Studio (bridge SysEx, envío al piano roll, mixer). La fase Ya, la Fase 0 y la **Fase 1 · Base y verdad** están hechas (v2.0.21, PR #54). **v2.0.25** (PR #56, 12 dic): un solo Rhythm AI; se instala encima de la 1 y abre sus proyectos (probado en el FL de Pablo). **Siguiente: Fase 2 · Envío y mejor música** (4 semanas, versión 2.1.0): plan detallado semana a semana en [docs/2.0/fase-2.md](docs/2.0/fase-2.md); empieza cuando Pablo diga "empieza la Fase 2". | [ROADMAP.md](ROADMAP.md), [propuesta completa](docs/2.0/propuesta-completa.html), [hitos](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/milestones) |
+| **Rhythm AI 2** (v2.0.x) | **En desarrollo.** Se rehace desde cero integrado en FL Studio (bridge SysEx, envío al piano roll, mixer). La fase Ya, la Fase 0 y la **Fase 1 · Base y verdad** están hechas (v2.0.21, PR #54). **v2.0.25** (PR #56, 12 dic): un solo Rhythm AI; se instala encima de la 1 y abre sus proyectos (probado en el FL de Pablo). **Siguiente: Fase 2 · Envío y mejor música** (4 semanas, versión 2.1.0): plan detallado semana a semana en [docs/2.0/fase-2.md](docs/2.0/fase-2.md); **en marcha desde el 13 dic, solo en VST3** (Standalone aparcado, #62); semana 1 en el PR #59 (borrador). Tras la auditoría del 13 dic, #20, #24, #25 y #27 se reabrieron (tienen partes pendientes) y hay issues nuevos #60 a #65. | [ROADMAP.md](ROADMAP.md), [propuesta completa](docs/2.0/propuesta-completa.html), [hitos](https://github.com/mejoresiagratis-code/rhythm-ai-plugin/milestones) |
 
 Rhythm AI 2 es la evolución de la 1, no un plugin aparte ([ADR 0009](docs/adr/0009-un-solo-rhythm-ai.md), 12 dic): el mismo plugin para FL, el mismo instalador (se instala encima de la 1 y abre sus proyectos), la misma carpeta de datos y un solo servidor para Claude (`rhythm-ai`).
 

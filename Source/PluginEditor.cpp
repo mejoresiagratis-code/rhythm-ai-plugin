@@ -3397,8 +3397,12 @@ void RhythmAIEditor::fitToScreen()
 void RhythmAIEditor::timerCallback()
 {
     if (fitTries < 20 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 6 s: FL tarda en colocar su ventana
-    if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
-        bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
+    // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
+    if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - lastHostBpm) > 0.01)
+    {
+        lastHostBpm = b;
+        if (std::abs (b - bpmSlider.getValue()) > 0.5) bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
+    }
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
     melodyButton.setButtonText (proc.isRecording() ? U ("● Grabando (") + juce::String (proc.recordedNoteCount()) + ")" : U ("Tu melodía"));
     undoButton.setEnabled (proc.canUndo());
@@ -4129,7 +4133,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.44 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.45 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Al elegir un género, el tempo del género se queda (antes el tempo de FL lo volvía a poner a los pocos segundos); el plugin solo sigue a FL cuando FL cambia su tempo.\n"
+              "\n"
+              "v2.0.44 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Regla del género para la IA local: cada instrumento que escribe se compara con lo que harían las reglas de ese género (notas por compás y duración de cada nota). Si queda muy lejos (menos de 0,4 o más de 2,5 veces), se rehace con reglas. Una melodía, pad o synth de 1 a 3 notas se descarta siempre.\n"
               "\n"
               "v2.0.43 · 13 dic 2026 · Fase 2, semana 1\n"

@@ -729,6 +729,7 @@ private:
     StatusChips chips;
     void updateChips();
     int chipsTick = 0;
+    double lastHostBpm = 0.0;
     int fitTries = 0, fitTick = 0;
     bool fitting = false;
     int fitSkip = 0;

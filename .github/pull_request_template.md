@@ -15,3 +15,7 @@ Cierra #
 ## Novedades
 
 - [ ] Entrada añadida arriba en `SettingsPanel::changelog()` (con `v1.0.??` hasta fusionar)
+
+## Contexto para otras IA
+
+- [ ] Actualizados `AGENTS.md` y `docs/MEMORIA-PROYECTO.md` con lo que cambia este PR (plan, decisiones, estado, pruebas), o "no cambia nada de eso"

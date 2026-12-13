@@ -1,0 +1,32 @@
+# Avisa (sin bloquear) si un PR a main no toca AGENTS.md ni docs/MEMORIA-PROYECTO.md.
+# Regla de Pablo (13 dic 2026): el contexto para otras IA se actualiza en cada subida.
+name: Contexto al día
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comprobar AGENTS.md y MEMORIA-PROYECTO.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate -q '.[].filename')
+          if echo "$files" | grep -qxE 'AGENTS.md|docs/MEMORIA-PROYECTO.md'; then
+            echo "Contexto actualizado en este PR."
+          else
+            msg="Este PR no toca AGENTS.md ni docs/MEMORIA-PROYECTO.md. Si cambia el plan, una decisión, el estado o las pruebas, actualízalos (CONTRIBUTING.md)."
+            echo "::warning title=Contexto para otras IA::$msg"
+            echo "### Contexto para otras IA" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi

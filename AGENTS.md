@@ -93,5 +93,5 @@ El plugin lleva **su propio servidor MCP** (único servidor `rhythm-ai`). Solo e
 - **Antes de decidir o preguntar, comprueba que no contradice el plan.** Si algo se aparta, dilo en lenguaje claro: si lo pedido se puede, qué más hace falta para seguir el plan, y si tu recomendación es porque está pensada para otra fase o si se pierde algo.
 - Lo que Pablo eligió o aprobó **no se reabre**.
 - Las pruebas en su PC las hacen los agentes por su cuenta (sesión con acceso a su PC, carpeta `Escritorio\claude`), siempre en copia de proyecto y sin pedirle que copie nada. Instalar compilaciones lo hace el hilo/sesión de instalaciones.
-- Apunta cada decisión nueva en la memoria del proyecto y en `docs/MEMORIA-PROYECTO.md`.
+- Apunta cada decisión nueva en la memoria del proyecto y en `docs/MEMORIA-PROYECTO.md`. **En cada subida a `main` actualiza `AGENTS.md` y `docs/MEMORIA-PROYECTO.md`** (regla de Pablo, 13 dic; casilla en la plantilla de PR y aviso en CI `contexto-al-dia.yml`).
 - No guardes contraseñas, tokens ni datos personales en el repo.

@@ -325,7 +325,7 @@ void OllamaGenerator::run()
 {
     juce::Random rng;
     const auto moods = Mood::plan (settings, settings.variations, rng);
-    int produced = 0, delivered = 0;
+    int produced = 0, delivered = 0, aiTracks = 0, ruleTracks = 0;
     juce::String lastError;
 
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
@@ -420,6 +420,7 @@ void OllamaGenerator::run()
                     for (auto& n : rules.notes)
                         if (std::none_of (t.notes.begin(), t.notes.end(), [&] (const Note& o) { return o.pitch == n.pitch; }))
                             t.notes.push_back (n);
+                if (v.find (Instrument::Drums)) ++aiTracks; else ++ruleTracks;
                 RuleGenerator::fillEmptyPieces (t, s);
                 RuleGenerator::applyLockedPieces (t, s, lockedPtr);
                 full.tracks.push_back (std::move (t));
@@ -429,7 +430,8 @@ void OllamaGenerator::run()
                 if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
             auto ruleTrack = RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng);
             if (auto* ai = v.find (info.type))
-                if (followsGenre (ai->notes, ruleTrack.notes, s.bars)) { full.tracks.push_back (*ai); continue; }
+                if (followsGenre (ai->notes, ruleTrack.notes, s.bars)) { full.tracks.push_back (*ai); ++aiTracks; continue; }
+            ++ruleTracks;
             full.tracks.push_back (std::move (ruleTrack));
         }
 
@@ -462,9 +464,8 @@ void OllamaGenerator::run()
 
     juce::String summary;
     if (produced > 0)
-        summary = produced == delivered
-                      ? "Listo: " + juce::String (delivered) + " variaciones con IA local. Elige una y arrastra cada instrumento a su canal."
-                      : "Listo: " + juce::String (delivered) + " variaciones; " + juce::String (produced) + U (" las escribió la IA local y el resto las completaron las reglas. Elige una y arrastra cada instrumento a su canal.");
+        summary = "Listo: " + juce::String (delivered) + " variaciones. De " + juce::String (aiTracks + ruleTracks) + U (" pistas, la IA local escribió ") + juce::String (aiTracks)
+                  + U (" y las reglas del género completaron ") + juce::String (ruleTracks) + U (" (faltaban o no seguían al género). Elige una y arrastra cada instrumento a su canal.");
     else
         summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
     post ([this, summary] { onStatus (summary, true); });

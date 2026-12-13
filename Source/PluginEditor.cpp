@@ -3383,14 +3383,16 @@ void RhythmAIEditor::fitToScreen()
     auto* peer = getPeer();
     if (peer == nullptr || ! isShowing()) return;
     if (fitSkip > 0) { --fitSkip; return; }   // FL aún está moviendo su ventana tras el último ajuste
+    // Primero se intenta subir/mover la ventana del plugin dentro del área útil; solo si no cabe se encoge.
+    if (ScreenFit::moveIntoWorkArea (peer->getNativeHandle())) { fitSkip = 1; return; }
     const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
     if (! r.valid) return;
     const int margin = 48;   // píxeles de pantalla de aire (marco invisible de Windows y sombra)
     const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
     const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
     if (r.overRight <= 0 && r.overBottom <= 0) return;
-    const int w = juce::jmax (900, getWidth() - (r.overRight > 0 ? dx : 0));
-    const int h = juce::jmax (560, getHeight() - (r.overBottom > 0 ? dy : 0));
+    const int w = juce::jmax (1200, getWidth() - (r.overRight > 0 ? dx : 0));
+    const int h = juce::jmax (760, getHeight() - (r.overBottom > 0 ? dy : 0));
     if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 2; }
 }
 
@@ -4133,7 +4135,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.47 · 13 dic 2026 · Fase 2, semana 1 (sube la semana 1 entera: 2.0.33 a 2.0.46)\n"
+    return U ("v2.0.49 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana abre al tamaño bueno (1440 × 900) y, si se sale de la pantalla, primero se sube o se mueve dentro del área útil (sin la barra de Windows); solo se encoge si no cabe, y nunca por debajo de 1200 × 760, donde se ve todo.\n"
+              "• El aviso de la IA local dice cuántas pistas escribió la IA y cuántas completaron las reglas del género.\n"
+              "\n"
+              "v2.0.47 · 13 dic 2026 · Fase 2, semana 1 (sube la semana 1 entera: 2.0.33 a 2.0.46)\n"
               "• La ventana deja más aire respecto a la barra de Windows (la fila de Escuchar, Guardar todo y Arrastra a FL ya no queda tapada) y se ajusta durante 12 s.\n"
               "• El aviso de la IA local cuenta las variaciones que salen de verdad (antes decía una menos si las reglas completaban alguna) y dice cuántas escribió la IA.\n"
               "\n"

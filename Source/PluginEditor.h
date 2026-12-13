@@ -643,6 +643,18 @@ private:
     juce::uint32 lastClaudeCheck = 0;
 };
 
+// Estado de FL, Claude e IA local en la barra de arriba (Fase 2, #37): un punto de color y su nombre.
+class StatusChips : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    struct Chip { juce::String name, detail; juce::Colour dot; };
+    void setChips (std::vector<Chip> c);
+    void paint (juce::Graphics&) override;
+    static int idealWidth() { return 3 * 104; }
+private:
+    std::vector<Chip> chips;
+};
+
 class RhythmAIEditor : public juce::AudioProcessorEditor,
                        public juce::DragAndDropContainer,
                        public juce::FileDragAndDropTarget,
@@ -714,6 +726,10 @@ private:
     std::pair<Instrument, int> focusedTrack() const;
     int eyeIndex (Instrument, int piece) const;
     juce::Label status, versionLabel;
+    StatusChips chips;
+    void updateChips();
+    int chipsTick = 0;
+    bool sizeReady = false;                 // hasta que la ventana está montada no se guarda su tamaño
     juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL, descL;
     juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
     juce::Slider bpmSlider;

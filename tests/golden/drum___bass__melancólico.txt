@@ -4,8 +4,8 @@ compases 2 | tono La menor | acordes F Dm Am Em | swing 0.000 | emocion Melancó
 0 6 36 110
 0 6 42 91
 0 6 49 102
-12 6 42 99
-18 6 42 94
+6 6 42 99
+12 6 42 94
 24 6 38 106
 24 6 42 96
 36 6 42 91
@@ -18,8 +18,8 @@ compases 2 | tono La menor | acordes F Dm Am Em | swing 0.000 | emocion Melancó
 90 6 42 89
 96 6 36 105
 96 6 42 103
-108 6 42 101
-114 6 42 102
+102 6 42 98
+108 6 42 100
 120 6 38 101
 120 6 42 96
 132 6 42 90

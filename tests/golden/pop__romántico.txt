@@ -59,7 +59,7 @@ compases 2 | tono La menor | acordes F Dm Am Em | swing 0.000 | emocion Románti
 48 48 65 102
 48 48 69 92
 48 48 74 101
-96 48 69 100
+96 48 69 101
 96 48 72 92
 96 48 76 101
 144 48 67 96

@@ -60,11 +60,11 @@ compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
 0 12 72 126
 12 12 71 116
 72 12 69 126
-90 6 67 116
+84 6 67 114
 96 12 72 126
 108 12 71 116
 168 12 65 126
-186 6 62 116
+180 6 62 114
 [synth] 48 notas
 0 18 69 118
 0 18 76 118

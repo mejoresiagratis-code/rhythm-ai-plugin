@@ -1,6 +1,6 @@
 # Trap | Melancólico | semilla 20261211
 compases 2 | tono La menor | acordes F Dm Am Em | swing 0.000 | emocion Melancólico
-[bateria] 40 notas
+[bateria] 41 notas
 0 6 36 107
 0 6 42 99
 0 6 49 110
@@ -25,6 +25,7 @@ compases 2 | tono La menor | acordes F Dm Am Em | swing 0.000 | emocion Melancó
 90 6 42 99
 96 6 36 110
 96 6 42 99
+96 96 52 100
 102 6 42 90
 108 6 42 93
 114 6 36 109

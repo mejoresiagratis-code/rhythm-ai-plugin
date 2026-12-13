@@ -1,6 +1,6 @@
 # Hardcore | Agresivo | semilla 20261211
 compases 2 | tono La menor | acordes Am F Am G | swing 0.000 | emocion Agresivo
-[bateria] 34 notas
+[bateria] 36 notas
 0 6 36 127
 0 6 42 114
 0 6 49 110
@@ -17,7 +17,9 @@ compases 2 | tono La menor | acordes Am F Am G | swing 0.000 | emocion Agresivo
 72 6 42 112
 78 6 42 111
 84 6 46 116
+90 6 38 85
 96 6 36 127
+96 96 52 100
 102 6 42 111
 108 6 46 116
 114 6 42 109

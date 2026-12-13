@@ -1,6 +1,6 @@
 # Melodic techno | Melancólico | semilla 20261211
 compases 2 | tono La menor | acordes F Dm Am Em | swing 0.040 | emocion Melancólico
-[bateria] 39 notas
+[bateria] 41 notas
 0 6 36 103
 0 6 49 100
 6 6 70 85
@@ -13,6 +13,7 @@ compases 2 | tono La menor | acordes F Dm Am Em | swing 0.040 | emocion Melancó
 30 6 70 85
 36 6 42 96
 36 6 70 93
+42 6 37 85
 42 6 70 89
 48 6 36 107
 60 6 42 99
@@ -24,6 +25,7 @@ compases 2 | tono La menor | acordes F Dm Am Em | swing 0.040 | emocion Melancó
 84 6 42 95
 90 6 42 91
 96 6 36 109
+96 96 52 100
 102 6 70 86
 108 6 42 92
 114 6 70 90

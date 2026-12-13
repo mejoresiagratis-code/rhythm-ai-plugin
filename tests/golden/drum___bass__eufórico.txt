@@ -1,6 +1,6 @@
 # Drum & Bass | Eufórico | semilla 20261211
 compases 2 | tono La menor | acordes Am G F G | swing 0.000 | emocion Eufórico
-[bateria] 36 notas
+[bateria] 37 notas
 0 6 36 64
 0 6 42 40
 0 6 49 59
@@ -21,6 +21,7 @@ compases 2 | tono La menor | acordes Am G F G | swing 0.000 | emocion Eufórico
 84 6 42 45
 96 6 36 95
 96 6 42 62
+96 96 52 100
 108 6 42 49
 120 6 38 88
 120 6 42 64

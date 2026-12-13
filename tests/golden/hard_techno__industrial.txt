@@ -1,6 +1,6 @@
 # Hard techno | Industrial | semilla 20261211
 compases 2 | tono La menor | acordes Am Bdim Am Bdim | swing 0.000 | emocion Industrial
-[bateria] 38 notas
+[bateria] 39 notas
 0 6 36 127
 0 6 49 123
 6 6 42 113
@@ -22,6 +22,7 @@ compases 2 | tono La menor | acordes Am Bdim Am Bdim | swing 0.000 | emocion Ind
 78 6 42 114
 84 6 46 117
 96 6 36 127
+96 96 52 100
 114 6 42 113
 120 6 36 127
 120 6 39 124

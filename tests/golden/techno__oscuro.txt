@@ -1,6 +1,6 @@
 # Techno | Oscuro | semilla 20261211
 compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
-[bateria] 44 notas
+[bateria] 45 notas
 0 6 36 120
 0 6 42 82
 0 6 49 109
@@ -27,6 +27,7 @@ compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
 84 6 46 86
 96 6 36 125
 96 6 42 86
+96 96 52 100
 108 6 42 73
 108 6 46 90
 120 6 36 118

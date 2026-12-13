@@ -1,6 +1,6 @@
 # Boom Bap | Oscuro | semilla 20261211
 compases 2 | tono La menor | acordes Am Am Am F | swing 0.120 | emocion Oscuro
-[bateria] 30 notas
+[bateria] 31 notas
 0 6 36 109
 0 6 42 85
 0 6 49 112
@@ -16,6 +16,7 @@ compases 2 | tono La menor | acordes Am Am Am F | swing 0.120 | emocion Oscuro
 72 6 38 112
 72 6 42 77
 84 6 42 76
+84 6 46 85
 96 6 36 122
 96 6 42 87
 108 6 42 81

@@ -1,6 +1,6 @@
 # Drill | Oscuro | semilla 20261211
 compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
-[bateria] 19 notas
+[bateria] 21 notas
 0 6 36 115
 0 6 42 85
 0 6 49 105
@@ -10,9 +10,11 @@ compases 2 | tono La menor | acordes Am Am Am F | swing 0.000 | emocion Oscuro
 48 6 42 85
 60 6 42 68
 78 6 42 72
+84 6 37 85
 90 6 42 74
 96 6 36 113
 96 6 42 81
+96 96 52 100
 114 6 42 79
 132 6 42 77
 144 6 38 113

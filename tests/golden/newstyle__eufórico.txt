@@ -1,6 +1,6 @@
 # Newstyle | Eufórico | semilla 20261211
 compases 2 | tono La menor | acordes Am G F G | swing 0.000 | emocion Eufórico
-[bateria] 31 notas
+[bateria] 32 notas
 0 6 36 69
 0 6 49 110
 12 6 42 40
@@ -17,6 +17,7 @@ compases 2 | tono La menor | acordes Am G F G | swing 0.000 | emocion Eufórico
 84 6 42 54
 84 6 46 30
 96 6 36 98 t-4
+96 96 52 100
 108 6 42 52
 108 6 46 30
 120 6 36 105 t-4

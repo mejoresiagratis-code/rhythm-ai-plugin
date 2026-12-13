@@ -1,10 +1,11 @@
 # Boom Bap | Chill | semilla 20261211
 compases 2 | tono La menor | acordes Am G F Dm | swing 0.180 | emocion Chill
-[bateria] 25 notas
+[bateria] 27 notas
 0 6 36 75
 0 6 42 80
 0 6 49 91
 12 6 42 84
+18 6 37 85
 24 6 38 91
 24 6 42 72
 48 6 42 94
@@ -13,6 +14,7 @@ compases 2 | tono La menor | acordes Am G F Dm | swing 0.180 | emocion Chill
 72 6 38 72
 72 6 42 89
 84 6 42 72
+84 6 46 85
 85 6 36 83
 96 6 36 88
 96 6 42 74

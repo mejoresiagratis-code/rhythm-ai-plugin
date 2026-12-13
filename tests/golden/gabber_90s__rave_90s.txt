@@ -1,6 +1,6 @@
 # Gabber 90s | Rave 90s | semilla 20261211
 compases 2 | tono La menor | acordes Am Am F G | swing 0.000 | emocion Rave 90s
-[bateria] 58 notas
+[bateria] 60 notas
 0 6 36 127
 0 6 49 110
 0 6 70 113
@@ -13,6 +13,7 @@ compases 2 | tono La menor | acordes Am Am F G | swing 0.000 | emocion Rave 90s
 24 6 39 123
 24 6 42 113
 30 6 42 111
+36 6 37 85
 36 6 46 117
 42 6 42 110
 42 6 70 110
@@ -33,6 +34,7 @@ compases 2 | tono La menor | acordes Am Am F G | swing 0.000 | emocion Rave 90s
 90 6 42 109
 90 6 70 110
 96 6 36 127 t-4
+96 96 52 100
 96 6 70 111
 102 6 42 109
 102 6 70 109

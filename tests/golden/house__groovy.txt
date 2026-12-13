@@ -1,6 +1,6 @@
 # House | Groovy | semilla 20261211
 compases 2 | tono La menor | acordes Am Am Dm Em | swing 0.140 | emocion Groovy
-[bateria] 53 notas
+[bateria] 54 notas
 0 6 36 119
 0 6 49 109
 12 6 42 68
@@ -30,6 +30,7 @@ compases 2 | tono La menor | acordes Am Am Dm Em | swing 0.140 | emocion Groovy
 84 6 70 45
 90 6 70 47
 96 6 36 126
+96 96 52 100
 102 6 70 45
 108 6 42 69
 108 6 46 74

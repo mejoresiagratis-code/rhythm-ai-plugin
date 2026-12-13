@@ -1,6 +1,6 @@
 # Libre | Agresivo | semilla 20261211
 compases 2 | tono La menor | acordes Am F Am G | swing 0.080 | emocion Agresivo
-[bateria] 62 notas
+[bateria] 63 notas
 0 6 36 124
 0 6 49 123
 12 6 42 114
@@ -35,6 +35,7 @@ compases 2 | tono La menor | acordes Am F Am G | swing 0.080 | emocion Agresivo
 90 6 45 118
 90 6 70 108
 96 6 36 124
+96 96 52 100
 102 6 70 109
 108 6 42 114
 108 6 46 118

@@ -1,6 +1,6 @@
 # Funk | Sensual | semilla 20261211
 compases 2 | tono La menor | acordes Am G F G | swing 0.160 | emocion Sensual
-[bateria] 44 notas
+[bateria] 45 notas
 0 6 36 112
 0 6 42 102
 6 6 42 98
@@ -21,6 +21,7 @@ compases 2 | tono La menor | acordes Am G F G | swing 0.160 | emocion Sensual
 72 6 42 93
 78 6 42 99
 84 6 42 92
+84 6 46 85
 90 6 42 99
 96 6 36 102
 96 6 42 98

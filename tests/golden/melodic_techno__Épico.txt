@@ -1,6 +1,6 @@
 # Melodic techno | Épico | semilla 20261211
 compases 2 | tono La menor | acordes Am F C G | swing 0.040 | emocion Épico
-[bateria] 47 notas
+[bateria] 48 notas
 0 6 36 64
 0 6 49 61
 6 6 42 35
@@ -27,6 +27,7 @@ compases 2 | tono La menor | acordes Am F C G | swing 0.040 | emocion Épico
 84 6 42 45
 90 6 70 35
 96 6 36 95
+96 96 52 100
 102 6 70 35
 108 6 42 54
 108 6 70 36

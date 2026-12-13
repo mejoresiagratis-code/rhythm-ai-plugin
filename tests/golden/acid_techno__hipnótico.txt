@@ -1,6 +1,6 @@
 # Acid techno | Hipnótico | semilla 20261211
 compases 2 | tono La menor | acordes Am Am G G | swing 0.050 | emocion Hipnótico
-[bateria] 39 notas
+[bateria] 40 notas
 0 6 36 100
 0 6 42 100
 0 6 49 100
@@ -22,6 +22,7 @@ compases 2 | tono La menor | acordes Am Am G G | swing 0.050 | emocion Hipnótic
 78 6 42 100
 84 6 42 100
 96 6 36 100
+96 96 52 100
 108 6 42 100
 108 6 46 100
 120 6 36 100

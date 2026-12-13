@@ -1,6 +1,6 @@
 # Drill | Tenso | semilla 20261211
 compases 2 | tono La menor | acordes Am Am F Em | swing 0.000 | emocion Tenso
-[bateria] 19 notas
+[bateria] 21 notas
 0 6 36 63
 0 6 42 46
 0 6 49 57
@@ -10,9 +10,11 @@ compases 2 | tono La menor | acordes Am Am F Em | swing 0.000 | emocion Tenso
 48 6 42 56
 60 6 42 46
 78 6 42 52
+84 6 37 85
 90 6 42 56
 96 6 36 87
 96 6 42 62
+96 96 52 100
 114 6 42 64
 132 6 42 66
 144 6 38 100

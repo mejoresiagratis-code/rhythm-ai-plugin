@@ -3385,7 +3385,7 @@ void RhythmAIEditor::fitToScreen()
     if (fitSkip > 0) { --fitSkip; return; }   // FL aún está moviendo su ventana tras el último ajuste
     const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
     if (! r.valid) return;
-    const int margin = 12;   // píxeles de pantalla de aire
+    const int margin = 48;   // píxeles de pantalla de aire (marco invisible de Windows y sombra)
     const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
     const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
     if (r.overRight <= 0 && r.overBottom <= 0) return;
@@ -3396,7 +3396,7 @@ void RhythmAIEditor::fitToScreen()
 
 void RhythmAIEditor::timerCallback()
 {
-    if (fitTries < 20 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 6 s: FL tarda en colocar su ventana
+    if (fitTries < 40 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
     // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - lastHostBpm) > 0.01)
     {
@@ -4133,7 +4133,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.45 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.46 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana deja más aire respecto a la barra de Windows (la fila de Escuchar, Guardar todo y Arrastra a FL ya no queda tapada) y se ajusta durante 12 s.\n"
+              "• El aviso de la IA local cuenta las variaciones que salen de verdad (antes decía una menos si las reglas completaban alguna) y dice cuántas escribió la IA.\n"
+              "\n"
+              "v2.0.45 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Al elegir un género, el tempo del género se queda (antes el tempo de FL lo volvía a poner a los pocos segundos); el plugin solo sigue a FL cuando FL cambia su tempo.\n"
               "\n"
               "v2.0.44 · 13 dic 2026 · Fase 2, semana 1\n"

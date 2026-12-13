@@ -325,7 +325,7 @@ void OllamaGenerator::run()
 {
     juce::Random rng;
     const auto moods = Mood::plan (settings, settings.variations, rng);
-    int produced = 0;
+    int produced = 0, delivered = 0;
     juce::String lastError;
 
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
@@ -456,12 +456,15 @@ void OllamaGenerator::run()
         }
 
         if (ok) ++produced;
+        ++delivered;
         post ([this, full, i] { onVariation (full, i); });
     }
 
     juce::String summary;
     if (produced > 0)
-        summary = "Listo: " + juce::String (produced) + " variaciones con IA local. Elige una y arrastra cada instrumento a su canal.";
+        summary = produced == delivered
+                      ? "Listo: " + juce::String (delivered) + " variaciones con IA local. Elige una y arrastra cada instrumento a su canal."
+                      : "Listo: " + juce::String (delivered) + " variaciones; " + juce::String (produced) + U (" las escribió la IA local y el resto las completaron las reglas. Elige una y arrastra cada instrumento a su canal.");
     else
         summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
     post ([this, summary] { onStatus (summary, true); });

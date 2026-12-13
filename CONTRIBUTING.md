@@ -27,6 +27,10 @@
 - No guardar punteros a objetos de un `juce::var` temporal (fallo F1): guardar antes el `var` en una variable.
 - 2.0: **nunca esperar a FL en el hilo de mensajes** (ver `docs/adr/0003-fl-link-asincrono.md`).
 
+## Contexto siempre al día (AGENTS.md y MEMORIA-PROYECTO.md)
+
+Pablo pidió (13 dic 2026) que cualquier IA pueda continuar el proyecto con el contexto actual. **En cada subida a `main`** hay que revisar y actualizar [`AGENTS.md`](AGENTS.md) y [`docs/MEMORIA-PROYECTO.md`](docs/MEMORIA-PROYECTO.md): estado de las fases, decisiones nuevas con su fecha, qué está probado en FL y qué no, pendientes y lecciones técnicas. La plantilla de PR tiene una casilla para ello y la compilación avisa (sin bloquear) si un PR a `main` no toca ninguno de los dos.
+
 ## Planificación
 
 - Hoja de ruta y fases: [`ROADMAP.md`](ROADMAP.md).

@@ -903,7 +903,11 @@ Theory::Progression progressionFor (const SongSettings& s, juce::Random& rng)
 
 float swingFor (const SongSettings& s)
 {
-    if (s.swing < 0) return genreSwing (s.style);   // el swing propio del género (0 en techno, house... y hardcore)
+    if (s.swing < 0)    // el swing propio del género (0 en techno, house... y hardcore), más lo que pone la emoción
+    {
+        const auto* p = Mood::find (s.mood);
+        return juce::jlimit (0.0f, 0.5f, genreSwing (s.style) + (p != nullptr ? p->swing : 0.0f));
+    }
     return LiveTweaks::swingValues()[(size_t) juce::jlimit (0, (int) swingChoices() - 1, s.swing)];
 }
 

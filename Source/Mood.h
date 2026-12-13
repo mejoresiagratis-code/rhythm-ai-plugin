@@ -29,6 +29,8 @@ namespace Mood
         int leadContour;                             // extra Contorno del lead (0 = no toca)
         int leadIntervals;                           // extra Intervalos del lead (0 = no toca)
         int humanize;                                // opción Humanizar (0 = no toca)
+        float swing = 0.0f;                          // se suma al swing del género (si el swing es "según género")
+        int openHat = 0;                             // extra Posición del open hat (0 = no toca; 2 = a contratiempo, 3 = al final)
         std::vector<int> bassMoves;                  // movimientos preferidos (0..9); vacío = los del género
         std::vector<int> leadStyles;                 // 0 melódico, 1 rítmico, 2 espaciado
         std::vector<int> chordRhythms;               // 0 sostenido, 1 staccato, 2 arpegiado

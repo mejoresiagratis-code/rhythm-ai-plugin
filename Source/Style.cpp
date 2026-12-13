@@ -145,6 +145,8 @@ namespace
         m.leadContour = (int) v["lead_contorno"];
         m.leadIntervals = (int) v["lead_intervalos"];
         m.humanize = (int) v["humanizar"];
+        m.swing = (float) (double) v["swing"];
+        m.openHat = (int) v["open_hat"];
         m.bassMoves = ints (v["bajo_movimientos"]);
         m.leadStyles = ints (v["lead_estilos"]);
         m.chordRhythms = ints (v["acordes_ritmos"]);

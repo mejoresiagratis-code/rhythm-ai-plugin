@@ -9,6 +9,7 @@ Un archivo JSON por género, embebido en el plugin al compilar. Salieron de las 
   - `bateria`: swing y, por pieza, probabilidad de cada semicorchea (16 pasos) y velocity. "Libre" no tiene: sortea la de otro género.
   - `mas_ritmo` / `mas_extras`: lo que vale "Según género" en "Más". `pista` = pieza, instrumento, `kit`, `melodicas` o `*` (gana la más concreta). Sin regla: 1 (y 0 en figura, puntillo, tresillos, agrupación y posición).
   - `progresiones` (Fase 2, #34): `menor` y `mayor`, listas de progresiones por grados (0 = I o i, 3 = IV o iv, 4 = V o v, 5 = VI, 6 = VII). Con "Automático" y sin emoción elegida se sortea una de estas; con emoción manda la de la emoción. Un género sin lista usa las genéricas de `Theory::automatic`. Cada género tiene al menos 5 en menor: con menos, la prueba de originalidad entre proyectos y la de variedad se acercan al límite.
+  - `valores` (Fase 2, #34): `{"bajo": {"densidad": 0.6, "octava": 0}, "hat": {...}}`. Densidad y octava propias de cada pista (id del instrumento o de la pieza de percusión). Solo se aplican donde nadie las cambió (densidad 50 %, octava 0) y la pista no está fijada; en la traza salen con origen "estilo". La octava -1 en el bajo se sale del rango del instrumento: no se usa.
   - `emociones`: las del género (vacío = todas) y `variar`: valores para "Variar estilo".
   - `reservado`: progresiones, registro y forma para la Fase 2 (`docs/2.0/music-skills.md`). Hoy no se usan.
 - `emociones.json`: las 20 emociones.
@@ -21,3 +22,7 @@ Si cambias un valor que cambia el sonido, regenera los golden files en un commit
 - `segun_genero.synth_rol` es un número (0 Riff, 1 Stab, 2 Contramelodía, 3 Pito) o, cuando el género usa un rol del "Rol extra" (Hardcore, Gabber 90s y Uptempo hardcore usan el Hoover), `{"suena": "Hoover", "si_quitas_el_hoover": "Stab"}`. Así el rol del synth está en un solo sitio y no hay que repetirlo en `mas_extras`.
 - La parte Groove quita los redobles de la familia hardcore a propósito (loop sin redobles); la traza lo marca con origen "parte".
 - `decisiones` (opcional): deja escrito por qué un género suena como suena cuando Pablo lo decide. El plugin no lo lee. Newstyle (12 dic, #26): género propio, distinto de Hardstyle; lead con forma AAAB (el pito repite y cae al final) y acordes completos sin power chord.
+
+## Emociones (Fase 2, #34)
+
+`emociones.json` admite `swing` (se suma al swing del género cuando el swing está en "según género") y `open_hat` (valor del extra Posición del open hat: 2 a contratiempo, 3 al final del compás), además de lo de la Fase 1.

@@ -2113,6 +2113,23 @@ int main (int argc, char** argv)
         CHECK (locked.instruments[(size_t) Instrument::Bass].density == 0.5f, "una pista fijada no cambia de densidad");
     }
 
+    // ---- Fase 2 #34: la emoción toca el swing y el open hat
+    {
+        SongSettings s; s.style = "Techno"; s.bars = 4;
+        s.mood = "Groovy";
+        const auto groovy = Engine::generate (s, 1, 5).front();
+        s.mood = "Agresivo";
+        const auto hard = Engine::generate (s, 1, 5).front();
+        CHECK (groovy.swing > hard.swing + 0.05f, "emoción Groovy da más swing que Agresivo (" << groovy.swing << " / " << hard.swing << ")");
+        s.mood = U ("Eufórico");
+        s.instruments[(size_t) Instrument::Drums].enabled = true;
+        s.pieces[(size_t) DrumMap::indexForNote (46)].enabled = true;
+        const auto rowsE = Engine::explain (s, Engine::generate (s, 1, 5).front());
+        bool found = false;
+        for (auto& r : rowsE) if (r.track == "Open hat" && r.setting == U ("Más/Posición")) { found = true; CHECK (r.value == "A contratiempo", "Eufórico: open hat a contratiempo (" << r.value << ")"); }
+        CHECK (found, "traza: fila de posición del open hat");
+    }
+
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;
     return failures == 0 ? 0 : 1;
 }

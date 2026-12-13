@@ -139,6 +139,15 @@ Resolved resolve (const SongSettings& in, juce::int64 seed, const juce::String& 
             if (p->dynamics > 0 && c.rhythm[RDynamics] == 0) c.rhythm[RDynamics] = p->dynamics;
             if (p->humanize > 0 && c.rhythm[RHumanize] == 0) c.rhythm[RHumanize] = p->humanize;
         }
+        if (p->openHat > 0)
+        {
+            const int oh = DrumMap::indexForNote (46);   // open hat
+            if (oh >= 0)
+            {
+                auto& pc = s.pieces[(size_t) oh];
+                if (pc.extra[0] == 0 && RhythmOptions::effectiveExtra (s, Instrument::Drums, oh, 0) == 1) pc.extra[0] = p->openHat;
+            }
+        }
         for (auto& pc : s.pieces)
         {
             if (p->dynamics > 0 && pc.rhythm[RDynamics] == 0) pc.rhythm[RDynamics] = p->dynamics;

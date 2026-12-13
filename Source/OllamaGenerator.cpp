@@ -464,8 +464,8 @@ void OllamaGenerator::run()
 
     juce::String summary;
     if (produced > 0)
-        summary = "Listo: " + juce::String (delivered) + " variaciones. De " + juce::String (aiTracks + ruleTracks) + U (" pistas, la IA local escribió ") + juce::String (aiTracks)
-                  + U (" y las reglas del género completaron ") + juce::String (ruleTracks) + U (" (faltaban o no seguían al género). Elige una y arrastra cada instrumento a su canal.");
+        summary = "Listo: " + juce::String (delivered) + U (" variaciones. IA: ") + juce::String (aiTracks) + " de " + juce::String (aiTracks + ruleTracks)
+                  + U (" pistas; el resto, reglas del género.");
     else
         summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
     post ([this, summary] { onStatus (summary, true); });

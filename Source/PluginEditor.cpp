@@ -4135,7 +4135,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.49 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.50 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La fila de abajo (Escuchar, Guardar todo, Arrastra a FL) ya no queda tapada por la barra de Windows: se deja más aire abajo.\n"
+              "• El aviso de la IA es más corto: «IA: 1 de 20 pistas; el resto, reglas del género».\n"
+              "\n"
+              "v2.0.49 · 13 dic 2026 · Fase 2, semana 1\n"
               "• La ventana abre al tamaño bueno (1440 × 900) y, si se sale de la pantalla, primero se sube o se mueve dentro del área útil (sin la barra de Windows); solo se encoge si no cabe, y nunca por debajo de 1200 × 760, donde se ve todo.\n"
               "• El aviso de la IA local dice cuántas pistas escribió la IA y cuántas completaron las reglas del género.\n"
               "\n"

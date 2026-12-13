@@ -26,7 +26,7 @@ namespace ScreenFit
         if (mon == nullptr || ! GetMonitorInfo (mon, &mi)) return r;
 
         r.overRight  = (int) win.right  - (int) mi.rcWork.right;
-        r.overBottom = (int) win.bottom - (int) mi.rcWork.bottom;
+        r.overBottom = (int) win.bottom + 40 - (int) mi.rcWork.bottom;   // +40: aire que la barra de Windows se come
         const int ownW = (int) (own.right - own.left);
         r.pxPerUnit = ownW > 0 ? (double) ownW / (double) editorWidthUnits : 1.0;
         r.valid = true;
@@ -52,8 +52,8 @@ namespace ScreenFit
 
         const int w = (int) (win.right - win.left), h = (int) (win.bottom - win.top);
         int x = (int) win.left, y = (int) win.top;
-        const int margin = 8;
-        if (y + h > mi.rcWork.bottom - margin) y = (int) mi.rcWork.bottom - margin - h;
+        const int margin = 8, bottomMargin = 48;   // abajo más aire: la barra de Windows y la sombra de la ventana
+        if (y + h > mi.rcWork.bottom - bottomMargin) y = (int) mi.rcWork.bottom - bottomMargin - h;
         if (y < mi.rcWork.top) y = (int) mi.rcWork.top;
         if (x + w > mi.rcWork.right - margin) x = (int) mi.rcWork.right - margin - w;
         if (x < mi.rcWork.left) x = (int) mi.rcWork.left;

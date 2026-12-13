@@ -201,6 +201,8 @@ static bool drumsLookPoor (const Track& t, int grid, int bars)
 // o dos instrumentos con exactamente el mismo ritmo. Lo que sale pobre se descarta y se rehace con reglas.
 static bool melodicLooksPoor (const Track& t)
 {
+    const bool melodic = t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth || t.type == Instrument::Pad;
+    if (melodic && t.notes.size() < 4) return true;   // una o dos notas en total no es una frase
     if (t.notes.size() < 4) return false;
     std::set<int> pitches;
     for (auto& n : t.notes) pitches.insert (n.pitch);
@@ -306,6 +308,19 @@ void OllamaGenerator::post (std::function<void()> fn)
     juce::MessageManager::callAsync ([flag = alive, fn = std::move (fn)] { if (flag->load()) fn(); });
 }
 
+// Compara lo que escribió la IA con lo que las reglas del género hacen para el mismo instrumento (#35, regla de Pablo 13 dic):
+// cuántas notas por compás y cuánto dura cada una. Fuera de 0,4x a 2,5x del género, no sigue al género y se rehace con reglas.
+static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& ref, int bars)
+{
+    if (ref.empty()) return true;
+    if (ai.empty()) return false;
+    auto avgLen = [] (const std::vector<Note>& v) { double t = 0; for (auto& n : v) t += n.length; return t / (double) v.size(); };
+    const double countRatio = (double) ai.size() / (double) ref.size();
+    const double lenRatio = avgLen (ai) / juce::jmax (1.0, avgLen (ref));
+    juce::ignoreUnused (bars);
+    return countRatio >= 0.4 && countRatio <= 2.5 && lenRatio >= 0.4 && lenRatio <= 2.5;
+}
+
 void OllamaGenerator::run()
 {
     juce::Random rng;
@@ -390,6 +405,18 @@ void OllamaGenerator::run()
                 auto rules = RuleGenerator::generateTrack (info.type, s, prog, nullptr, rng);
                 Track t = v.find (Instrument::Drums) ? *v.find (Instrument::Drums) : rules;
                 if (v.find (Instrument::Drums))
+                {
+                    // Cada pieza de la IA se compara con la del género: si no la sigue, se queda la de las reglas.
+                    for (auto& pc : DrumMap::all())
+                    {
+                        std::vector<Note> mine, ref;
+                        for (auto& n : t.notes) if (n.pitch == pc.note) mine.push_back (n);
+                        for (auto& n : rules.notes) if (n.pitch == pc.note) ref.push_back (n);
+                        if (! mine.empty() && ! ref.empty() && ! followsGenre (mine, ref, s.bars))
+                            t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == pc.note; }), t.notes.end());
+                    }
+                }
+                if (v.find (Instrument::Drums))
                     for (auto& n : rules.notes)
                         if (std::none_of (t.notes.begin(), t.notes.end(), [&] (const Note& o) { return o.pitch == n.pitch; }))
                             t.notes.push_back (n);
@@ -400,8 +427,10 @@ void OllamaGenerator::run()
             }
             if (cfg.locked && lockedSource)
                 if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
-            if (auto* ai = v.find (info.type)) { full.tracks.push_back (*ai); continue; }
-            full.tracks.push_back (RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng));
+            auto ruleTrack = RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng);
+            if (auto* ai = v.find (info.type))
+                if (followsGenre (ai->notes, ruleTrack.notes, s.bars)) { full.tracks.push_back (*ai); continue; }
+            full.tracks.push_back (std::move (ruleTrack));
         }
 
         // Red de seguridad: ningún instrumento del género se queda sin generar. Si algo salió vacío

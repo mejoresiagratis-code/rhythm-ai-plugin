@@ -4129,7 +4129,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.43 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.44 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Regla del género para la IA local: cada instrumento que escribe se compara con lo que harían las reglas de ese género (notas por compás y duración de cada nota). Si queda muy lejos (menos de 0,4 o más de 2,5 veces), se rehace con reglas. Una melodía, pad o synth de 1 a 3 notas se descarta siempre.\n"
+              "\n"
+              "v2.0.43 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Claude, la IA local y las reglas se complementan: si Claude no manda un instrumento elegido (o lo manda vacío), lo rellenan las reglas del género; con la IA local pasa igual.\n"
               "• Cada género usa solo sus instrumentos (los demás quedan apagados y vacíos); hay una prueba que lo vigila en los 21 géneros.\n"
               "• La IA local: un pad escrito con notas cortas se rehace con reglas (un pad son notas largas).\n"

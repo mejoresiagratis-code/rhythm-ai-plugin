@@ -827,6 +827,23 @@ int main (int argc, char** argv)
             OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloPluck, vp, errp);
             CHECK (vp.find (Instrument::Pluck) == nullptr, U ("el crítico descarta el pluck de una sola nota"));
         }
+
+        // Un lead de una sola nota (como salió en la prueba del 13 dic) también se descarta.
+        {
+            auto* pistas = new juce::DynamicObject();
+            juce::Array<juce::var> n, notes; n.add (0); n.add (1); n.add (72); n.add (100); notes.add (juce::var (n));
+            pistas->setProperty ("lead", juce::var (notes));
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("pistas", juce::var (pistas));
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("content", juce::JSON::toString (juce::var (c)));
+            auto* r = new juce::DynamicObject();
+            r->setProperty ("message", juce::var (m));
+            Variation vp; juce::String errp;
+            std::vector<Instrument> soloLead { Instrument::Lead };
+            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloLead, vp, errp);
+            CHECK (vp.find (Instrument::Lead) == nullptr, U ("el crítico descarta el lead de una sola nota"));
+        }
     }
 
     // 6. Llamada real por HTTP a un Ollama (o a un servidor de pruebas) si se pasa la dirección.
@@ -906,6 +923,19 @@ int main (int argc, char** argv)
         CHECK (empties == 0, U ("instrumentos vacíos: ") << empties);
     }
 
+    if (argc > 1 && juce::String (argv[1]) == "--cuenta")
+    {
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            SongSettings s; s.style = g.profile.name; s.bars = 2; applyGenreTracks (s);
+            juce::Random r (5);
+            auto v = RuleGenerator::generateVariation (s, 0, r, nullptr);
+            std::cout << g.profile.name << ":";
+            for (auto& t : v.tracks) if (t.type != Instrument::Drums) std::cout << " " << infoFor (t.type).id << "=" << t.notes.size();
+            std::cout << std::endl;
+        }
+    }
     // 6c. Cada género tiene solo sus instrumentos: los que no usa quedan apagados y vacíos; los que usa, con notas.
     {
         int bad = 0;

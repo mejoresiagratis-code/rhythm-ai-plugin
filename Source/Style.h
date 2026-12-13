@@ -33,6 +33,7 @@ namespace Style
         std::vector<Rule> rhythm, extras;
         juce::StringArray moods;         // emociones del género; vacío = todas
         Variety variety;
+        std::vector<std::vector<int>> minorProgs, majorProgs;   // progresiones del género (grados, 0 = i); vacío = las genéricas
         juce::var reserved;              // campos para la Fase 2 (progresiones, registro, forma)
     };
 
@@ -43,6 +44,10 @@ namespace Style
 
     // Valor de una regla: la de la pista exacta gana a "melodicas", y esta a "*". fallback si no hay ninguna.
     int ruleValue (const std::vector<Rule>&, const juce::String& trackId, bool melodic, int option, int fallback);
+
+    // Progresión automática del género (Fase 2, #34): sortea entre las del género y, si no tiene, usa las genéricas.
+    // Gasta un solo nextInt del azar, igual que Theory::automatic.
+    Theory::Progression automaticProgression (const SongSettings&, juce::Random&);
 
     const std::vector<Mood::Profile>& moods();
     juce::StringArray loadErrors();                     // vacío si todos los archivos se leyeron bien

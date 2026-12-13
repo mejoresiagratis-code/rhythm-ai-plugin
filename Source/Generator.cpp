@@ -898,7 +898,7 @@ namespace RuleGenerator
 Theory::Progression progressionFor (const SongSettings& s, juce::Random& rng)
 {
     auto p = Theory::parse (s.chordsText, s.bars);
-    return p.empty() ? Theory::automatic (s.key, s.bars, rng) : p;
+    return p.empty() ? Style::automaticProgression (s, rng) : p;
 }
 
 float swingFor (const SongSettings& s)

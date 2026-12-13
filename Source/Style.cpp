@@ -118,6 +118,8 @@ namespace
         g.moods = strings (v["emociones"]);
         const auto va = v["variar"];
         g.variety = { ints (va["bajo"]), ints (va["lead"]), ints (va["acordes"]), ints (va["pluck"]), ints (va["synth"]), strings (va["agrupaciones"]) };
+        if (auto* a = v["progresiones"]["menor"].getArray()) for (auto& x : *a) g.minorProgs.push_back (ints (x));
+        if (auto* a = v["progresiones"]["mayor"].getArray()) for (auto& x : *a) g.majorProgs.push_back (ints (x));
         g.reserved = v["reservado"];
         return g;
     }
@@ -218,6 +220,14 @@ int ruleValue (const std::vector<Rule>& rules, const juce::String& trackId, bool
         else if (r.track == "*") all = r.value;
     }
     return group >= 0 ? group : all >= 0 ? all : fallback;
+}
+
+Theory::Progression automaticProgression (const SongSettings& s, juce::Random& rng)
+{
+    const auto& g = find (s.style);
+    const auto& pool = Theory::scales()[(size_t) s.key.scale].minorHarmony ? g.minorProgs : g.majorProgs;
+    if (pool.empty()) return Theory::automatic (s.key, s.bars, rng);
+    return Theory::fromDegrees (s.key, pool[(size_t) rng.nextInt ((int) pool.size())], s.bars);
 }
 
 const std::vector<Mood::Profile>& moods() { return data().moods; }

@@ -251,9 +251,9 @@ Theory::Progression progression (const SongSettings& s, const juce::String& mood
     auto parsed = Theory::parse (s.chordsText, s.bars);
     if (! parsed.empty()) return parsed;
     const Profile* p = find (mood);
-    if (p == nullptr) return Theory::automatic (s.key, s.bars, rng);
+    if (p == nullptr) return Style::automaticProgression (s, rng);
     const auto& pool = Theory::scales()[(size_t) s.key.scale].minorHarmony ? p->minorProgs : p->majorProgs;
-    if (pool.empty()) return Theory::automatic (s.key, s.bars, rng);
+    if (pool.empty()) return Style::automaticProgression (s, rng);
     return Theory::fromDegrees (s.key, pool[(size_t) rng.nextInt ((int) pool.size())], s.bars);
 }
 }

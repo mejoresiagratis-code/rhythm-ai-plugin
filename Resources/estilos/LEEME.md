@@ -8,6 +8,7 @@ Un archivo JSON por género, embebido en el plugin al compilar. Salieron de las 
   - `segun_genero`: movimiento del bajo, ritmo de acordes, estilo del lead, patrón del pluck y rol del synth cuando están en "Según género".
   - `bateria`: swing y, por pieza, probabilidad de cada semicorchea (16 pasos) y velocity. "Libre" no tiene: sortea la de otro género.
   - `mas_ritmo` / `mas_extras`: lo que vale "Según género" en "Más". `pista` = pieza, instrumento, `kit`, `melodicas` o `*` (gana la más concreta). Sin regla: 1 (y 0 en figura, puntillo, tresillos, agrupación y posición).
+  - `progresiones` (Fase 2, #34): `menor` y `mayor`, listas de progresiones por grados (0 = I o i, 3 = IV o iv, 4 = V o v, 5 = VI, 6 = VII). Con "Automático" y sin emoción elegida se sortea una de estas; con emoción manda la de la emoción. Un género sin lista usa las genéricas de `Theory::automatic`. Cada género tiene al menos 5 en menor: con menos, la prueba de originalidad entre proyectos y la de variedad se acercan al límite.
   - `emociones`: las del género (vacío = todas) y `variar`: valores para "Variar estilo".
   - `reservado`: progresiones, registro y forma para la Fase 2 (`docs/2.0/music-skills.md`). Hoy no se usan.
 - `emociones.json`: las 20 emociones.

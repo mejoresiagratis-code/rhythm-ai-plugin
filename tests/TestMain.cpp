@@ -2060,6 +2060,22 @@ int main (int argc, char** argv)
             CHECK (cut[i].bars == clips[i].bars && cut[i].track == clips[i].track, "sliceAll conserva compases y nombre");
     }
 
+    // ---- Fase 2 #34: la progresión automática depende del género
+    {
+        std::set<juce::String> distinct;
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            SongSettings s; s.style = g.profile.name; s.bars = 8;
+            juce::Random rng (31337);
+            const auto p = RuleGenerator::progressionFor (s, rng);
+            CHECK (! p.empty(), "progresión vacía en " << g.profile.name);
+            distinct.insert (Theory::toText (p));
+            CHECK (! g.minorProgs.empty() && ! g.majorProgs.empty(), "género sin progresiones propias: " << g.profile.name);
+        }
+        CHECK (distinct.size() >= 8, "progresión: con la misma semilla solo " << (int) distinct.size() << " distintas entre géneros");
+    }
+
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;
     return failures == 0 ? 0 : 1;
 }

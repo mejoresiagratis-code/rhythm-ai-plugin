@@ -160,6 +160,8 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
     user << "\nInstrumentos:\n";
     for (auto t : wanted) user << describeInstrument (s, t);
 
+    // Los modelos qwen3 / qwen3.5 "piensan" antes de contestar y dejan la respuesta vacía o muy tardía: se apaga ese modo.
+    const bool thinker = model.containsIgnoreCase ("qwen3");
     auto body = obj ({
         { "model", model },
         { "stream", false },
@@ -168,6 +170,7 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
                                                obj ({ { "role", "user" }, { "content", user } }) } },
         { "options", obj ({ { "temperature", 0.9 }, { "num_ctx", 8192 } }) },
     });
+    if (thinker) if (auto* o = body.getDynamicObject()) o->setProperty ("think", false);
     return juce::JSON::toString (body, true);
 }
 

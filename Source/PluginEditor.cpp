@@ -4163,7 +4163,8 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.54 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.55 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Los modelos qwen3 y qwen3.5 ya no «piensan» antes de contestar (se envía think=false a Ollama): antes dejaban la respuesta vacía y no llegaban a tiempo. El modelo se elige en Ajustes > IA local.\n"
               "• Tres interruptores arriba: IA local, Claude y Reglas. Se puede usar solo una fuente, dos o las tres, y se recuerda entre sesiones.\n"
               "• Con las Reglas encendidas completan siempre lo que falte (como en la 2.0.52). Apagadas, nada se rellena ni se descarta: se ve lo que escribió cada fuente; si una variación sale vacía, no se ofrece.\n"
               "• Claude apagado: no se le envía la descripción ni se aceptan sus variaciones. Sin ninguna fuente encendida, Generar avisa y no hace nada.\n"
@@ -4420,7 +4421,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     modelEd.setText (proc.getOllamaModel(), false);
     hostEd.setText (proc.getOllamaHost(), false);
     aiHelp.setText (U ("1. Instala Ollama (gratis).\n2. En una terminal: ollama pull ") + OllamaGenerator::defaultModel()
-                    + U ("\nCon 16 GB de RAM va bien un modelo de 3-4 mil millones de parámetros.\nSin Ollama, usa \"Reglas (instantáneo)\" arriba a la derecha."),
+                    + U ("\nUn modelo de 3-4 mil millones de parámetros cabe en una tarjeta de 6 GB (qwen3 / qwen3.5: se apaga su modo de pensar).\nSin Ollama, apaga «IA local» arriba a la derecha y usa las Reglas."),
                     juce::dontSendNotification);
     aiHelp.setColour (juce::Label::textColourId, Palette::dim);
     aiHelp.setFont (juce::FontOptions (13.0f));

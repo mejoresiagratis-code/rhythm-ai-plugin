@@ -3382,20 +3382,21 @@ void RhythmAIEditor::fitToScreen()
 {
     auto* peer = getPeer();
     if (peer == nullptr || ! isShowing()) return;
+    if (fitSkip > 0) { --fitSkip; return; }   // FL aún está moviendo su ventana tras el último ajuste
     const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
     if (! r.valid) return;
     const int margin = 12;   // píxeles de pantalla de aire
     const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
     const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
     if (r.overRight <= 0 && r.overBottom <= 0) return;
-    const int w = juce::jmax (700, getWidth() - (r.overRight > 0 ? dx : 0));
-    const int h = juce::jmax (480, getHeight() - (r.overBottom > 0 ? dy : 0));
-    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; }
+    const int w = juce::jmax (900, getWidth() - (r.overRight > 0 ? dx : 0));
+    const int h = juce::jmax (560, getHeight() - (r.overBottom > 0 ? dy : 0));
+    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 2; }
 }
 
 void RhythmAIEditor::timerCallback()
 {
-    if (fitTries < 3 && ++fitTick % 45 == 0) { ++fitTries; fitToScreen(); }   // cada 1,5 s, tres veces como máximo: FL tarda en mover su ventana
+    if (fitTries < 20 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 6 s: FL tarda en colocar su ventana
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
         bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
@@ -4128,7 +4129,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.41 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.42 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana abre a tamaño completo y se encoge sola hasta caber en tu pantalla (se mide durante los primeros 6 segundos); ese tamaño reducido no se guarda.\n"
+              "\n"
+              "v2.0.41 · 13 dic 2026 · Fase 2, semana 1\n"
               "• La ventana se abre siempre al tamaño bueno (1440 × 900); el ajuste a la pantalla ya no guarda un tamaño pequeño y se comprueba tres veces, sin encoger de más.\n"
               "• IA local más exigente: un pluck, lead o synth de menos de 3 notas distintas, un pad que no cambia, o dos instrumentos con casi el mismo ritmo o las mismas notas, se rehacen con reglas.\n"
               "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"

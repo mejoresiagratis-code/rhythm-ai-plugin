@@ -731,6 +731,7 @@ private:
     int chipsTick = 0;
     int fitTries = 0, fitTick = 0;
     bool fitting = false;
+    int fitSkip = 0;
     void fitToScreen();
     bool sizeReady = false;                 // hasta que la ventana está montada no se guarda su tamaño
     juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL, descL;

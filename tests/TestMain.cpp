@@ -316,6 +316,48 @@ int main (int argc, char** argv)
             int repeated = 0;
             for (auto& v : t2) repeated += prev.contains (v.chords) ? 1 : 0;
             CHECK (repeated <= 1, U ("tanda siguiente: como mucho 1 progresión repetida de la anterior (") << repeated << ")");
+            // 2.0.61: memoria de 3 tandas; la tercera tampoco repite las de la primera.
+            for (auto& v : t2) prev.addIfNotAlreadyThere (v.chords);
+            int rep3 = 0;
+            for (auto& v : Engine::generate (hs, 4, 779, nullptr, &prev)) rep3 += prev.contains (v.chords) ? 1 : 0;
+            CHECK (rep3 <= 1, U ("tercera tanda: como mucho 1 progresión repetida de las dos anteriores (") << rep3 << ")");
+            // El lead de cada carácter (Llena incluida) no sale más pobre que el de los demás, ni con muy pocas notas.
+            {
+                std::map<int, std::pair<int, int>> leadBy;   // carácter -> (notas, variaciones)
+                int poor = 0, checked = 0;
+                for (auto& st : { "Hardstyle", "Techno", "Gabber 90s", "House", "Hard techno" })
+                    for (int sd = 1; sd <= 25; ++sd)
+                    {
+                        SongSettings x;
+                        x.style = st;
+                        x.bpm = genreFor (x.style).bpm;
+                        x.bars = 4;
+                        applyGenreTracks (x);
+                        x.instruments[(size_t) Instrument::Lead].enabled = true;
+                        for (auto& v : Engine::generate (x, 4, sd * 7919))
+                            if (auto* l = v.find (Instrument::Lead))
+                            {
+                                leadBy[v.character].first += (int) l->notes.size();
+                                ++leadBy[v.character].second;
+                                ++checked;
+                                int first = 1 << 30;
+                                for (auto& n : l->notes) first = juce::jmin (first, n.step);
+                                if ((int) l->notes.size() < x.bars * 2 || first >= kStepsPerBar)
+                                {
+                                    ++poor;
+                                    std::cout << "    lead pobre: " << st << " semilla " << sd * 7919 << " " << v.name << " notas " << l->notes.size() << " primera " << first << std::endl;
+                                }
+                            }
+                    }
+                juce::String line;
+                for (auto& kv : leadBy) line << kv.first << ":" << juce::String ((double) kv.second.first / juce::jmax (1, kv.second.second), 1) << " ";
+                std::cout << "  notas del lead por caracter: " << line << " pobres: " << poor << " de " << checked << std::endl;
+                const double recta = (double) leadBy[0].first / juce::jmax (1, leadBy[0].second);
+                for (auto& kv : leadBy)   // la Sobria es menos densa a propósito, pero no la mitad
+                    CHECK ((double) kv.second.first / juce::jmax (1, kv.second.second) >= (kv.first == 3 ? 0.6 : 0.8) * recta,
+                           U ("el lead del carácter ") << kv.first << U (" no sale más pobre que el de la Recta"));
+                CHECK (poor == 0, U ("ningún lead con muy pocas notas o que empiece pasado el primer compás: ") << poor);
+            }
             // Rehacer una pista con su carácter da lo mismo que al generarla.
             auto copy = t1[1];
             RuleGenerator::regenerateTrack (copy, hs, Instrument::Lead, -1);

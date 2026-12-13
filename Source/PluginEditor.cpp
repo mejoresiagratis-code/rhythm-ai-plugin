@@ -4207,7 +4207,13 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.60 · 13 dic 2026 · Fase 2, semanas 2-3 (#34, #36, #51)\n"
+    return U ("v2.0.61 · 13 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Lead, pluck y synth: si una línea sale pobre (menos de 2 notas por compás o empieza pasado el primer compás) se vuelve a sortear; la Sobria ya no baja la densidad por debajo de 0,3.\n"
+              "• Acordes: el plugin recuerda las 3 últimas tandas y evita repetir sus progresiones (antes solo la última).\n"
+              "• Bajo: antes de cada cambio de acorde, a veces nota de paso hacia el siguiente o salto de octava (no en el reverse bass de hardstyle ni en el rumble).\n"
+              "• Bombo a negras: al final de cada frase de 4 compases, un remate distinto en cada variación (golpe extra, corte antes de volver o doble golpe).\n"
+              "\n"
+              "v2.0.60 · 13 dic 2026 · Fase 2, semanas 2-3 (#34, #36, #51)\n"
               "• Más variedad con las reglas: cada Generar trae 4 variaciones con carácter distinto y su nombre (Recta, Llena, Sobria y Síncopas, en orden al azar; con más de 4, también Pregunta y respuesta, Fantasmas, Redoble y Relleno y síncopas).\n"
               "• Acordes: las progresiones del género salen a veces empezando por otro acorde, con los dos del medio cambiados o cerrando en la dominante (en menor, mayor: como el Mi mayor de Medievalbueno). No se repiten dentro de la tanda y, si se puede, tampoco las de la tanda anterior (con semilla fija todo sigue saliendo igual).\n"
               "• Charles: la mitad de las veces, otro dibujo en lugar del de la plantilla (contratiempo, semicorcheas con acento o galope).\n"

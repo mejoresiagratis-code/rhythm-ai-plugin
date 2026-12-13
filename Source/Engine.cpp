@@ -44,10 +44,10 @@ std::vector<Variation> generate (const SongSettings& s, int count, juce::int64 s
     {
         const int ch = order[(size_t) i % order.size()];
         auto v = RuleGenerator::generateVariation (s, i, r, locked, moods[i], ch);
-        for (int tries = 0; freeChords && tries < 12; ++tries)
+        for (int tries = 0; freeChords && tries < 16; ++tries)
         {
             const bool repeatsBatch = used.contains (v.chords);
-            const bool repeatsLast = avoidChords != nullptr && tries < 6 && avoidChords->contains (v.chords);
+            const bool repeatsLast = avoidChords != nullptr && tries < 10 && avoidChords->contains (v.chords);
             if (! repeatsBatch && ! repeatsLast) break;
             v = RuleGenerator::generateVariation (s, i, r, locked, moods[i], ch);
         }

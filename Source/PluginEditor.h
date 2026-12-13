@@ -736,7 +736,7 @@ private:
     void relayoutSoon();   // al volver a mostrar la ventana: recoloca y repinta (el primer dibujado salía estirado)
     juce::String fitKey;   // pantalla + escala para recordar el tamaño que cupo
     int fitTries = 0, fitTick = 0, relayoutTick = 0;
-    bool fitting = false;
+    bool fitting = false, grownBack = false;
     int fitSkip = 0;
     juce::Point<int> lastScreenPos;
     void fitToScreen();

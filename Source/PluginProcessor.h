@@ -338,6 +338,7 @@ private:
     SamplePlayer samplePlayer;
 
     OllamaGenerator ollama;
+    juce::StringArray lastBatchChords;   // acordes de la última tanda de reglas (para no repetirlos en la siguiente)
     DrumSynth drumSynth;
     ToneSynth toneSynth;
     std::unique_ptr<juce::PropertiesFile> userSettings;

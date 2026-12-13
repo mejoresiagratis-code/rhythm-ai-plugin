@@ -77,12 +77,16 @@ void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locke
     const int count = juce::jlimit (1, 8, settings.variations);
     // Semilla: la pedida una vez (MCP, "Repetir semilla"), la fija o una nueva. Con la misma semilla y los
     // mismos ajustes salen las mismas variaciones.
+    const bool freshSeed = nextSeed <= 0 && fixedSeed <= 0;
     const juce::int64 seed = nextSeed > 0 ? nextSeed : fixedSeed > 0 ? fixedSeed : Engine::newSeed (rng);
     nextSeed = 0;
     lastSeed = seed;
     generatedWith = settings;
     const int previous = selected;
-    variations = Engine::generate (settings, count, seed, locked ? &*locked : nullptr);
+    // Con semilla nueva, se evitan los acordes de la tanda anterior (con semilla fija o pedida, todo se repite igual).
+    variations = Engine::generate (settings, count, seed, locked ? &*locked : nullptr, freshSeed ? &lastBatchChords : nullptr);
+    lastBatchChords.clear();
+    for (auto& v : variations) lastBatchChords.addIfNotAlreadyThere (v.chords);
     // Se queda en la misma posición que tenía elegida (antes volvía siempre a la 1).
     selected = variations.empty() ? -1 : juce::jlimit (0, (int) variations.size() - 1, juce::jmax (0, previous));
     statusText = status;

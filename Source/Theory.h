@@ -35,6 +35,9 @@ namespace Theory
     Progression automatic (const Key& key, int bars, juce::Random& rng);
     // Progresión a partir de grados de la escala (0 = I/i ... 6 = VII), repartida en los compases.
     Progression fromDegrees (const Key& key, std::vector<int> degrees, int bars);
+    // Más variedad (2.0.60): la progresión del género tal cual, empezando por otro acorde, con los dos del medio cambiados
+    // o cerrando en la dominante (en menor, mayor: el acorde prestado de Medievalbueno, Mi mayor en La menor).
+    Progression varied (const Key& key, std::vector<int> degrees, int bars, juce::Random& rng);
     juce::String toText (const Progression&);
     const Chord& chordAt (const Progression&, int step);
 

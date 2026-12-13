@@ -145,6 +145,31 @@ Progression automatic (const Key& key, int bars, juce::Random& rng)
     return fromDegrees (key, options[(size_t) rng.nextInt ((int) options.size())], bars);
 }
 
+Progression varied (const Key& key, std::vector<int> degrees, int bars, juce::Random& rng)
+{
+    const float r = rng.nextFloat();
+    bool borrow = false;
+    const int n = (int) degrees.size();
+    if (n >= 3 && r >= 0.4f && r < 0.6f)
+        std::rotate (degrees.begin(), degrees.begin() + 1 + rng.nextInt (n - 1), degrees.end());
+    else if (n >= 4 && r >= 0.6f && r < 0.8f && degrees[1] != degrees[2])
+        std::swap (degrees[1], degrees[2]);
+    else if (n >= 3 && r >= 0.8f && degrees[(size_t) n - 2] != 4 && degrees[0] != 4)
+    {
+        degrees[(size_t) n - 1] = 4;
+        borrow = scales()[(size_t) key.scale].minorHarmony;
+    }
+    auto p = fromDegrees (key, degrees, bars);
+    if (borrow)
+        for (auto& c : p)
+            if (c.root == (key.root + 7) % 12 && c.intervals.size() >= 2 && c.intervals[1] == 3)
+            {
+                c.intervals[1] = 4;
+                c.symbol = symbolFor (c.root, c.intervals);
+            }
+    return p;
+}
+
 Progression fromDegrees (const Key& key, std::vector<int> degrees, int bars)
 {
     const auto& sc = scales()[(size_t) key.scale];

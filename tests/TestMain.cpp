@@ -298,6 +298,29 @@ int main (int argc, char** argv)
         CHECK (a.size() == 8, "motor: 8 variaciones");
         CHECK (notesOf (a) == notesOf (b), "motor: misma semilla, mismas notas");
         CHECK (notesOf (a) != notesOf (c), "motor: otra semilla, otras notas");
+        // 2.0.60: cada tanda trae 4 caracteres distintos (Recta, Llena, Sobria, Síncopas), nombres distintos y acordes
+        // sin repetir dentro de la tanda; con la memoria, la tanda siguiente evita los acordes de la anterior si puede.
+        {
+            SongSettings hs;
+            hs.style = "Hardstyle";
+            hs.bpm = genreFor (hs.style).bpm;
+            applyGenreTracks (hs);
+            const auto t1 = Engine::generate (hs, 4, 777);
+            juce::StringArray names, chordsSeen, prev;
+            std::set<int> chars;
+            for (auto& v : t1) { names.addIfNotAlreadyThere (v.name); chordsSeen.addIfNotAlreadyThere (v.chords); chars.insert (v.character); prev.add (v.chords); }
+            CHECK (names.size() == 4, U ("tanda: 4 nombres distintos"));
+            CHECK (chordsSeen.size() == 4, U ("tanda: 4 progresiones distintas"));
+            CHECK (chars == std::set<int> ({ 0, 1, 2, 3 }), U ("tanda: Recta, Llena, Síncopas y Sobria"));
+            const auto t2 = Engine::generate (hs, 4, 778, nullptr, &prev);
+            int repeated = 0;
+            for (auto& v : t2) repeated += prev.contains (v.chords) ? 1 : 0;
+            CHECK (repeated <= 1, U ("tanda siguiente: como mucho 1 progresión repetida de la anterior (") << repeated << ")");
+            // Rehacer una pista con su carácter da lo mismo que al generarla.
+            auto copy = t1[1];
+            RuleGenerator::regenerateTrack (copy, hs, Instrument::Lead, -1);
+            CHECK (copy.find (Instrument::Lead)->notes.size() == t1[1].find (Instrument::Lead)->notes.size(), U ("rehacer el lead con su carácter, igual"));
+        }
         juce::Random seeds (7);
         for (int i = 0; i < 200; ++i) { const auto x = Engine::newSeed (seeds); CHECK (x >= 1 && x <= Engine::kMaxSeed, "semilla fuera de rango " << x); }
 

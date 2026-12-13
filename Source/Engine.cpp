@@ -23,13 +23,37 @@ namespace Origin
 
 juce::int64 newSeed (juce::Random& rng) { return 1 + (juce::int64) rng.nextInt ((int) kMaxSeed); }
 
-std::vector<Variation> generate (const SongSettings& s, int count, juce::int64 seed, const Variation* locked)
+std::vector<Variation> generate (const SongSettings& s, int count, juce::int64 seed, const Variation* locked, const juce::StringArray* avoidChords)
 {
     juce::Random r (seed);
     const auto moods = Mood::plan (s, count, r);   // "Al azar": una emoción distinta en cada variación
+    // Carácter de cada variación (2.0.60): las 4 primeras, claramente distintas (Recta, Llena, Sobria y Síncopas en
+    // orden al azar); las demás, el resto de recetas. Con su propio generador para no mover los sorteos de siempre.
+    juce::Random cr (seed ^ 0x5DEECE66Dll);
+    std::vector<int> first { 0, 1, 3, 2 }, rest { 4, 5, 6, 7 };
+    for (int i = (int) first.size() - 1; i > 0; --i) std::swap (first[(size_t) i], first[(size_t) cr.nextInt (i + 1)]);
+    for (int i = (int) rest.size() - 1; i > 0; --i) std::swap (rest[(size_t) i], rest[(size_t) cr.nextInt (i + 1)]);
+    std::vector<int> order = first;
+    order.insert (order.end(), rest.begin(), rest.end());
+
+    // Acordes: sin repetir dentro de la tanda y, si se puede, tampoco los de la tanda anterior (memoria del plugin).
+    const bool freeChords = s.chordsText.trim().isEmpty() && s.part != Arrange::Song;
+    juce::StringArray used;
     std::vector<Variation> out;
     for (int i = 0; i < count; ++i)
-        out.push_back (RuleGenerator::generateVariation (s, i, r, locked, moods[i]));
+    {
+        const int ch = order[(size_t) i % order.size()];
+        auto v = RuleGenerator::generateVariation (s, i, r, locked, moods[i], ch);
+        for (int tries = 0; freeChords && tries < 12; ++tries)
+        {
+            const bool repeatsBatch = used.contains (v.chords);
+            const bool repeatsLast = avoidChords != nullptr && tries < 6 && avoidChords->contains (v.chords);
+            if (! repeatsBatch && ! repeatsLast) break;
+            v = RuleGenerator::generateVariation (s, i, r, locked, moods[i], ch);
+        }
+        used.add (v.chords);
+        out.push_back (std::move (v));
+    }
     return out;
 }
 

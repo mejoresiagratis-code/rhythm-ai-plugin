@@ -3415,13 +3415,24 @@ void RhythmAIEditor::fitToScreen()
     const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (sb);
     if (d == nullptr || getWidth() <= 0 || getHeight() <= 0) return;
     const double sy = (double) sb.getHeight() / (double) getHeight(), sx = (double) sb.getWidth() / (double) getWidth();
-    const int overY = sb.getBottom() - (d->userArea.getBottom() - 130);   // 130: marco de FL, aire y ~100 px de holgura por si el primer dibujado sale más alto (2.0.59)
+    // 2.0.59: 130 px de margen al abrir (el primer dibujado puede salir ~80 px más alto); 2.0.60: pasado 1,5 s, ya repintada,
+    // la ventana recupera altura hasta dejar 40 px (marco de FL y aire), sin pasar del tamaño de diseño.
+    const bool settled = relayoutTick >= 45;
+    const int margin = settled ? 40 : 130;
+    const int overY = sb.getBottom() - (d->userArea.getBottom() - margin);
     const int overX = sb.getRight() - (d->userArea.getRight() - 12);
     if (overY <= 0 && overX <= 0)
     {
-        // Cabe: si ya se había encogido, se recuerda este tamaño para la próxima vez que se abra.
-        if (fitKey.isNotEmpty() && fitTries > 3 && (getWidth() < 1440 || getHeight() < 900))
+        // Cabe: si ya se había encogido, se recuerda este tamaño (el de la apertura) para la próxima vez que se abra.
+        if (! settled && fitKey.isNotEmpty() && fitTries > 3 && (getWidth() < 1440 || getHeight() < 900))
         { proc.setUserNumber (fitKey + "_w", getWidth()); proc.setUserNumber (fitKey + "_h", getHeight()); }
+        // Ya repintada: si sobra sitio abajo, crece una vez (sin guardarlo).
+        if (settled && ! grownBack && overY < -20 && getHeight() < 900)
+        {
+            grownBack = true;
+            const int h = juce::jmin (900, getHeight() + (int) std::floor ((double) -overY / juce::jmax (0.1, sy)));
+            if (h > getHeight()) { fitting = true; setSize (getWidth(), h); fitting = false; fitSkip = 1; repaint(); }
+        }
         return;
     }
     const int w = juce::jmax (1100, getWidth() - (overX > 0 ? (int) std::ceil ((double) overX / juce::jmax (0.1, sx)) : 0));
@@ -4196,7 +4207,14 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.59 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.60 · 13 dic 2026 · Fase 2, semanas 2-3 (#34, #36, #51)\n"
+              "• Más variedad con las reglas: cada Generar trae 4 variaciones con carácter distinto y su nombre (Recta, Llena, Sobria y Síncopas, en orden al azar; con más de 4, también Pregunta y respuesta, Fantasmas, Redoble y Relleno y síncopas).\n"
+              "• Acordes: las progresiones del género salen a veces empezando por otro acorde, con los dos del medio cambiados o cerrando en la dominante (en menor, mayor: como el Mi mayor de Medievalbueno). No se repiten dentro de la tanda y, si se puede, tampoco las de la tanda anterior (con semilla fija todo sigue saliendo igual).\n"
+              "• Charles: la mitad de las veces, otro dibujo en lugar del de la plantilla (contratiempo, semicorcheas con acento o galope).\n"
+              "• Lead: el motivo que se repite cambia la cola en cada repetición, y en el compás 4 de cada frase va al contrario (pregunta y respuesta).\n"
+              "• Ventana: tras 1,5 s, ya bien dibujada, recupera altura si sobra sitio abajo (sin pasar de 900).\n"
+              "\n"
+              "v2.0.59 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Ventana al reabrir, otro enfoque: se deja ~100 px más de holgura abajo (la ventana se encoge un poco más) para que la fila de abajo se vea aunque el primer dibujado salga más alto, y a los 0,2 s se hace un cambio de tamaño de +1 px y vuelta que obliga a repintar todo desde cero.\n"
               "\n"
               "v2.0.58 · 13 dic 2026 · Fase 2, semana 1\n"

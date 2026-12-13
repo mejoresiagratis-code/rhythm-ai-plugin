@@ -268,7 +268,7 @@ Theory::Progression automaticProgression (const SongSettings& s, juce::Random& r
     const auto& g = find (s.style);
     const auto& pool = Theory::scales()[(size_t) s.key.scale].minorHarmony ? g.minorProgs : g.majorProgs;
     if (pool.empty()) return Theory::automatic (s.key, s.bars, rng);
-    return Theory::fromDegrees (s.key, pool[(size_t) rng.nextInt ((int) pool.size())], s.bars);
+    return Theory::varied (s.key, pool[(size_t) rng.nextInt ((int) pool.size())], s.bars, rng);
 }
 
 const std::vector<Mood::Profile>& moods() { return data().moods; }

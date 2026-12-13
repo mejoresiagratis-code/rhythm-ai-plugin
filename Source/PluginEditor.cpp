@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "ScreenFit.h"
 #include "Identity.h"
 #include "Style.h"
 
@@ -2851,7 +2852,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         // Margen para el marco y la barra de título de FL (y su barra de tareas): la ventana nunca debe salirse de la pantalla.
         const int maxW = juce::jmax (800, (int) ((float) (area.getWidth() - 80) / scale)), maxH = juce::jmax (520, (int) ((float) (area.getHeight() - 160) / scale));
         const int minW = juce::jmin (1200, maxW), minH = juce::jmin (760, maxH);
-        setResizeLimits (minW, minH, maxW, maxH);
+        setResizeLimits (juce::jmin (minW, 700), juce::jmin (minH, 480), maxW, maxH);
         const int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
         setSize (juce::jlimit (minW, maxW, w), juce::jlimit (minH, maxH, h));
     }
@@ -3374,8 +3375,25 @@ void RhythmAIEditor::updateChips()
     chips.setChips (std::move (c));
 }
 
+// La ventana real de FL (con su marco y barra de título) debe caber en el monitor: si se sale, se encoge el plugin.
+void RhythmAIEditor::fitToScreen()
+{
+    auto* peer = getPeer();
+    if (peer == nullptr || ! isShowing()) return;
+    const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
+    if (! r.valid) return;
+    const int margin = 12;   // píxeles de pantalla de aire
+    const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
+    const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
+    if (r.overRight <= 0 && r.overBottom <= 0) return;
+    const int w = juce::jmax (700, getWidth() - (r.overRight > 0 ? dx : 0));
+    const int h = juce::jmax (480, getHeight() - (r.overBottom > 0 ? dy : 0));
+    if (w != getWidth() || h != getHeight()) setSize (w, h);
+}
+
 void RhythmAIEditor::timerCallback()
 {
+    if (fitTries < 12 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
         bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
@@ -4108,14 +4126,15 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.37 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.38 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"
               "• Densidad propia por pista y género (y el lead una octava arriba en Newstyle, Trap y Drill).\n"
               "• La emoción mueve el swing y el open hat (Groovy más swing, Eufórico con open hat a contratiempo).\n"
               "• Ritmos propios del lead y el pluck en reggaeton, afrobeat, house, trap, drill, lo-fi y el hardcore (solo con 16 pasos por compás).\n"
               "• Ventana de 1440 × 900 por defecto; se guarda el tamaño que le des. La escala (75-200 %) es aparte, en Ajustes.\n"
               "• En la barra de arriba, tres puntos de estado: FL, Claude e IA local.\n"
-              "• La ventana siempre cabe en tu pantalla (deja margen para el marco y la barra de tareas).\n"
+              "• La ventana siempre cabe en tu pantalla: se mide la ventana real de FL (con su marco) y, si se sale por abajo o por la derecha, el plugin se encoge solo.\n"
+              "• Ningún instrumento del género se queda sin generar: si la IA deja uno vacío, se rehace con reglas.\n"
               "• Si la IA local escribe una batería pobre (bombo y caja en los mismos golpes, una pieza en casi todos los pasos o un compás casi vacío), se descarta y esa batería se hace con reglas.\n"
               "\n"
               "v2.0.25 · 12 dic 2026 · Un solo Rhythm AI (plan original)\n"

@@ -91,6 +91,7 @@ target_sources(RhythmAI PRIVATE
     Source/Style.cpp
     Source/Engine.cpp
     Source/Compose.cpp
+    Source/ScreenFit.cpp
     Source/Description.cpp
     Source/McpFormat.cpp
     Source/McpServer.cpp

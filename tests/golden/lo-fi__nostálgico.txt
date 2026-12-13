@@ -34,12 +34,12 @@ compases 2 | tono La menor | acordes G Am G F | swing 0.240 | emocion Nostálgic
 180 6 42 97
 180 6 70 95
 [bajo] 7 notas
-0 18 31 105
-18 30 31 96
+0 18 31 101
+18 30 31 95
 48 48 33 111
 96 18 31 108
-114 30 31 95
-144 12 29 101
+114 30 31 101
+144 12 29 102
 156 36 29 95
 [acordes] 20 notas
 0 48 55 95

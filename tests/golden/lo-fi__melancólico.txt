@@ -34,12 +34,12 @@ compases 2 | tono La menor | acordes Em F Dm Am | swing 0.200 | emocion Melancó
 180 6 42 97
 180 6 70 95
 [bajo] 7 notas
-0 18 28 105
-18 30 28 96
+0 18 28 101
+18 30 28 95
 48 48 29 111
 96 18 38 108
-114 30 38 95
-144 12 33 101
+114 30 38 101
+144 12 33 102
 156 36 33 95
 [acordes] 20 notas
 0 48 62 95

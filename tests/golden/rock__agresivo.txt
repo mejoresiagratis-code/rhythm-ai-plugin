@@ -47,7 +47,7 @@ compases 2 | tono La menor | acordes G Am F Am | swing 0.000 | emocion Agresivo
 186 6 45 118
 [bajo] 8 notas
 0 12 31 123
-36 12 43 117
+36 12 35 117
 48 12 33 124
 60 12 33 117
 96 12 29 124

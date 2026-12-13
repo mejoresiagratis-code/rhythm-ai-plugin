@@ -38,7 +38,7 @@ compases 2 | tono La menor | acordes G Am G F | swing 0.000 | emocion Eufórico
 186 6 42 59
 [bajo] 10 notas
 0 36 31 59
-36 12 43 51
+36 12 35 51
 48 12 33 73
 60 18 33 55
 78 18 45 63

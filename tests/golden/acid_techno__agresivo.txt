@@ -1,5 +1,5 @@
 # Acid techno | Agresivo | semilla 20261211
-compases 2 | tono La menor | acordes Am F Am G | swing 0.050 | emocion Agresivo
+compases 2 | tono La menor | acordes Am F Am G | swing 0.010 | emocion Agresivo
 [bateria] 40 notas
 0 6 36 126
 0 6 42 117

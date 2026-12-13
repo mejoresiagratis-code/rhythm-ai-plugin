@@ -1,5 +1,5 @@
 # Lo-fi | Chill | semilla 20261211
-compases 2 | tono La menor | acordes Am G F Dm | swing 0.200 | emocion Chill
+compases 2 | tono La menor | acordes Am G F Dm | swing 0.260 | emocion Chill
 [bateria] 24 notas
 0 6 36 78
 0 6 42 90

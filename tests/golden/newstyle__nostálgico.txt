@@ -1,5 +1,5 @@
 # Newstyle | Nostálgico | semilla 20261211
-compases 2 | tono La menor | acordes Am G F G | swing 0.000 | emocion Nostálgico
+compases 2 | tono La menor | acordes Am G F G | swing 0.040 | emocion Nostálgico
 [bateria] 29 notas
 0 6 36 109
 0 6 49 110

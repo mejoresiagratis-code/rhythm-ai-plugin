@@ -1,5 +1,5 @@
 # Lo-fi | Nostálgico | semilla 20261211
-compases 2 | tono La menor | acordes Am G F G | swing 0.200 | emocion Nostálgico
+compases 2 | tono La menor | acordes Am G F G | swing 0.240 | emocion Nostálgico
 [bateria] 33 notas
 0 6 36 107
 0 6 42 103

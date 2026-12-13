@@ -1,5 +1,5 @@
 # Boom Bap | Nostálgico | semilla 20261211
-compases 2 | tono La menor | acordes Am G F G | swing 0.120 | emocion Nostálgico
+compases 2 | tono La menor | acordes Am G F G | swing 0.160 | emocion Nostálgico
 [bateria] 27 notas
 0 6 36 109
 0 6 42 102

@@ -1,5 +1,5 @@
 # Afrobeat | Alegre | semilla 20261211
-compases 2 | tono La menor | acordes F G C C | swing 0.100 | emocion Alegre
+compases 2 | tono La menor | acordes F G C C | swing 0.120 | emocion Alegre
 [bateria] 61 notas
 0 6 36 112
 0 6 42 102

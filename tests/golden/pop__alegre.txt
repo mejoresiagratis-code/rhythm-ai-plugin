@@ -1,5 +1,5 @@
 # Pop | Alegre | semilla 20261211
-compases 2 | tono La menor | acordes F G C C | swing 0.000 | emocion Alegre
+compases 2 | tono La menor | acordes F G C C | swing 0.020 | emocion Alegre
 [bateria] 32 notas
 0 6 36 112
 0 6 42 78

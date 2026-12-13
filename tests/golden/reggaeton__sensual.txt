@@ -1,5 +1,5 @@
 # Reggaeton | Sensual | semilla 20261211
-compases 2 | tono La menor | acordes Am G F G | swing 0.000 | emocion Sensual
+compases 2 | tono La menor | acordes Am G F G | swing 0.060 | emocion Sensual
 [bateria] 40 notas
 0 6 36 112
 0 6 42 94

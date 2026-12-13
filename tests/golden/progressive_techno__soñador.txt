@@ -1,5 +1,5 @@
 # Progressive techno | Soñador | semilla 20261211
-compases 2 | tono La menor | acordes F C G Am | swing 0.030 | emocion Soñador
+compases 2 | tono La menor | acordes F C G Am | swing 0.060 | emocion Soñador
 [bateria] 34 notas
 0 6 36 86
 0 6 49 81

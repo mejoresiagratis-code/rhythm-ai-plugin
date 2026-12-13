@@ -1,5 +1,5 @@
 # Afrobeat | Sensual | semilla 20261211
-compases 2 | tono La menor | acordes Am G F G | swing 0.100 | emocion Sensual
+compases 2 | tono La menor | acordes Am G F G | swing 0.160 | emocion Sensual
 [bateria] 60 notas
 0 6 36 106
 0 6 42 101

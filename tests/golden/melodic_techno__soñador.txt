@@ -1,5 +1,5 @@
 # Melodic techno | Soñador | semilla 20261211
-compases 2 | tono La menor | acordes F C G Am | swing 0.040 | emocion Soñador
+compases 2 | tono La menor | acordes F C G Am | swing 0.070 | emocion Soñador
 [bateria] 39 notas
 0 6 36 83
 0 6 49 80

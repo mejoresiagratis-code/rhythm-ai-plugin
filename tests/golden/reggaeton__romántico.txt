@@ -1,5 +1,5 @@
 # Reggaeton | Romántico | semilla 20261211
-compases 2 | tono La menor | acordes F Dm Am Em | swing 0.000 | emocion Romántico
+compases 2 | tono La menor | acordes F Dm Am Em | swing 0.030 | emocion Romántico
 [bateria] 40 notas
 0 6 36 112
 0 6 42 94

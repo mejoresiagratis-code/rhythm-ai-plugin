@@ -835,6 +835,35 @@ int main (int argc, char** argv)
         }
     }
 
+    // 6b. Ningún instrumento del género se queda sin generar (pedido de Pablo, 13 dic).
+    {
+        int empties = 0;
+        for (auto& g : Style::genres())
+        {
+            if (g.profile.name == "Libre") continue;
+            for (int part : { (int) Arrange::Groove })
+                for (int seed = 0; seed < 4; ++seed)
+                {
+                    SongSettings s;
+                    s.style = g.profile.name;
+                    s.bpm = g.profile.bpm;
+                    s.variations = 1;
+                    for (auto& info : allInstruments()) s.instruments[(size_t) info.type].enabled = true;
+                    for (auto& pc : s.pieces) pc.enabled = true;
+                    s.part = (Arrange::Part) part;
+                    juce::Random r (1000 + seed);
+                    auto v = RuleGenerator::generateVariation (s, seed, r, nullptr);
+                    for (auto& info : allInstruments())
+                    {
+                        auto* t = v.find (info.type);
+                        const bool empty = t == nullptr || t->notes.empty();
+                        if (empty && empties++ < 12) std::cout << "  vacío: " << g.profile.name << " " << info.id << " parte " << part << " semilla " << seed << std::endl;
+                    }
+                }
+        }
+        CHECK (empties == 0, U ("instrumentos vacíos: ") << empties);
+    }
+
     // 7. Variaciones de una melodía propia.
     {
         auto checkMelody = [&] (const std::vector<Variation>& vs, const juce::String& ctx)

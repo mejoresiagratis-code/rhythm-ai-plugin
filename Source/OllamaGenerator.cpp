@@ -348,6 +348,15 @@ void OllamaGenerator::run()
             full.tracks.push_back (RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng));
         }
 
+        // Red de seguridad: ningún instrumento del género se queda sin generar. Si algo salió vacío
+        // (la IA no escribió nada útil o se corrigió hasta quedar sin notas), se rehace con reglas.
+        for (auto& t : full.tracks)
+        {
+            if (! t.notes.empty() || (s.instruments[(size_t) t.type].locked && lockedSource)) continue;
+            for (int tries = 0; tries < 4 && t.notes.empty(); ++tries)
+                t = RuleGenerator::generateTrack (t.type, s, prog, full.find (Instrument::Drums), rng);
+        }
+
         // Forma de la parte (entradas y salidas), también sobre lo que escribió la IA.
         for (auto& t : full.tracks) Arrange::shapeTrack (t, s, s.part, full.bars);
 

@@ -2547,11 +2547,30 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     rootBox.addItemList (Theory::rootNames(), 1);
     scaleBox.addItemList (Theory::scaleNames(), 1);
     countBox.addItemList ({ "1", "2", "3", "4", "5", "6", "8" }, 1);
-    engineBox.addItem ("IA local (Ollama)", 1);
-    engineBox.addItem (U ("Reglas (instantáneo)"), 2);
-    engineBox.setSelectedId (1, juce::dontSendNotification);
-    engineBox.setTooltip (U ("IA local: gratis, en tu PC, necesita Ollama. Reglas: instantáneo y sin instalar nada."));
-    engineBox.setColour (juce::ComboBox::backgroundColourId, Palette::panel);
+    {
+        struct Src { juce::TextButton* b; int which; const char* tip; };
+        for (auto& sr : { Src { &srcAiButton, 0, "IA local (Ollama): gratis, en tu PC. Apagada, no se usa." },
+                          Src { &srcClaudeButton, 1, "Claude: recibe tu descripción y sus variaciones se aceptan. Apagado, ni una cosa ni la otra." },
+                          Src { &srcRulesButton, 2, "Reglas del género: instantáneo, y completan lo que falte. Apagadas, nada se rellena ni se descarta: se ve lo que escribió cada fuente." } })
+        {
+            sr.b->setClickingTogglesState (true);
+            sr.b->setToggleState (sr.which == 0 ? proc.sourceLocalAI() : sr.which == 1 ? proc.sourceClaude() : proc.sourceRules(), juce::dontSendNotification);
+            sr.b->setColour (juce::TextButton::buttonColourId, Palette::panel);
+            sr.b->setColour (juce::TextButton::buttonOnColourId, Palette::accent);
+            sr.b->setColour (juce::TextButton::textColourOnId, Palette::bg);
+            sr.b->setTooltip (U (sr.tip));
+            const int which = sr.which;
+            auto* btn = sr.b;
+            sr.b->onClick = [this, which, btn]
+            {
+                proc.setSource (which, btn->getToggleState());
+                descChips.recheckClaude();
+                descChips.update (descriptionEditor.getText(), proc.sourceLocalAI());
+                if (proc.sourcesText() == "ninguna") proc.statusText = U ("Ninguna fuente encendida: no se puede generar. Enciende IA local, Claude o Reglas.");
+                status.setText (proc.statusText, juce::dontSendNotification);
+            };
+        }
+    }
 
     bpmSlider.setSliderStyle (juce::Slider::IncDecButtons);
     bpmSlider.setRange (50.0, 300.0, 1.0);
@@ -2570,7 +2589,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
             for (auto& in : now) present |= in.key == off[i];
             if (! present) off.remove (i);
         }
-        descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1);
+        descChips.update (descriptionEditor.getText(), proc.sourceLocalAI());
     };
     descChips.onComplete = [this] (const juce::String& word)
     {
@@ -2589,7 +2608,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         descriptionEditor.moveCaretToEnd();
         descriptionEditor.grabKeyboardFocus();
     };
-    descChips.onChanged = [this] { descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1); };
+    descChips.onChanged = [this] { descChips.update (descriptionEditor.getText(), proc.sourceLocalAI()); };
     varyBox.addItemList (Mood::varyNames(), 1);
     energyBox.addItemList (Mood::energyNames(), 1);
     for (auto* cb : { &moodBox, &varyBox, &energyBox })
@@ -2612,8 +2631,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     ideasButton.setColour (juce::TextButton::buttonColourId, Palette::cell);
     ideasButton.onClick = [this] { showIdeasMenu(); };
     addAndMakeVisible (ideasButton);
-    engineBox.onChange = [this] { descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1); };
-    for (auto* ed : { &chordsEditor, &descriptionEditor })
+        for (auto* ed : { &chordsEditor, &descriptionEditor })
     {
         ed->setFont (juce::FontOptions (13.5f));
         ed->setIndents (8, 6);
@@ -2662,7 +2680,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
 
     for (auto* c : std::initializer_list<juce::Component*> {
              &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &descL, &styleBox, &barsBox, &rootBox,
-             &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
+             &scaleBox, &countBox, &srcAiButton, &srcClaudeButton, &srcRulesButton, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
              &settingsButton, &saveAllButton, &playButton, &soloButton, &muteButton, &monoButton, &densityL, &swingL,
              &dragArea, &newButton })
         addAndMakeVisible (c);
@@ -2673,7 +2691,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     {
         if (proc.isGenerating()) { proc.cancelGeneration(); return; }
         readGlobals();
-        proc.generate (engineBox.getSelectedId() == 1);
+        proc.generate (true);
         refresh();
     };
     for (auto* b : { &settingsButton, &newButton, &melodyButton, &presetButton })
@@ -2799,7 +2817,9 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelp (ideasButton, U ("Ideas para la descripción"), U ("Ejemplos y todas las palabras que entiende el plugin, por grupos. Al elegir una se añade a la descripción."));
     setHelpOnly (descChips, U ("Lo que he entendido de la descripción. Clic en una etiqueta para quitarla; las grises no se aplican porque ya lo elegiste a mano en la pista. Mientras escribes, clic en una sugerencia la completa."));
     setHelp (generateButton, U ("Crear las variaciones"), U ("Usa los ajustes de arriba y las pistas activas. Las pistas con Fijar se conservan."));
-    setHelp (engineBox, U ("Quién genera"), U ("IA local: gratis en tu PC con Ollama, más variada. Reglas: instantáneo y sin instalar nada."));
+    setHelp (srcAiButton, U ("IA local"), U ("Enciende o apaga la IA local (Ollama). Con ella apagada solo escriben las otras fuentes."));
+    setHelp (srcClaudeButton, U ("Claude"), U ("Enciende o apaga Claude: si está apagado no se le envía la descripción ni se aceptan sus variaciones."));
+    setHelp (srcRulesButton, U ("Reglas del género"), U ("Encendidas completan siempre lo que falte. Apagadas, nada se rellena ni se descarta: ves lo que escribió cada fuente."));
     setHelp (settingsButton, U ("Ajustes"), U ("Modelo de Ollama y cuándo suena el plugin (solo con Escuchar o también con el play de FL)."));
     setHelpOnly (presetButton, presetButton.getTooltip() + U (" También puedes arrastrar un .rhythmai al plugin."));
     setHelpOnly (newButton, U ("Empieza de cero. Útil si FL abre el plugin con la configuración de otro proyecto."));
@@ -3044,7 +3064,7 @@ void RhythmAIEditor::loadGlobals()
     varyBox.setSelectedItemIndex (juce::jlimit (0, 2, s.vary), juce::dontSendNotification);
     energyBox.setSelectedItemIndex (juce::jlimit (0, 4, s.energy), juce::dontSendNotification);
     partSelector.setPart (s.part);
-    descChips.update (s.description, engineBox.getSelectedId() == 1);
+    descChips.update (s.description, proc.sourceLocalAI());
     trackList.refresh();
     pruneEyes();
     refreshPanels();
@@ -3372,8 +3392,8 @@ void RhythmAIEditor::updateChips()
     }
     const bool mcp = proc.getMcp().getPort() > 0;
     c.push_back ({ "Claude", mcp ? U ("listo en el puerto ") + juce::String (proc.getMcp().getPort()) : U ("el servidor MCP no está en marcha"), mcp ? on : off });
-    const bool ia = engineBox.getSelectedId() == 1;
-    c.push_back ({ "IA local", ia ? U ("Ollama elegido") : U ("motor de reglas (sin IA)"), ia ? on : off });
+    const bool ia = proc.sourceLocalAI();
+    c.push_back ({ "IA local", ia ? U ("encendida (Ollama)") : U ("apagada"), ia ? on : off });
     chips.setChips (std::move (c));
 }
 
@@ -4143,9 +4163,10 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.53 · 13 dic 2026 · Fase 2, semana 1\n"
-              "• La IA local aporta lo que escribe, como en la 1.0.58: se quita el filtro «lejos del género» (notas y duración) y los de batería pobre, pad corto, acordes sueltos y mismo ritmo.\n"
-              "• Solo se rehace con reglas lo que sale vacío, con menos de 3 notas o con una sola altura. Las reglas completan siempre lo que falte.\n"
+    return U ("v2.0.54 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Tres interruptores arriba: IA local, Claude y Reglas. Se puede usar solo una fuente, dos o las tres, y se recuerda entre sesiones.\n"
+              "• Con las Reglas encendidas completan siempre lo que falte (como en la 2.0.52). Apagadas, nada se rellena ni se descarta: se ve lo que escribió cada fuente; si una variación sale vacía, no se ofrece.\n"
+              "• Claude apagado: no se le envía la descripción ni se aceptan sus variaciones. Sin ninguna fuente encendida, Generar avisa y no hace nada.\n"
               "\n"
               "v2.0.52 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Si la IA local falla o tarda, las reglas del género completan siempre las variaciones pedidas (nunca falta ninguna).\n"
@@ -4639,7 +4660,11 @@ void RhythmAIEditor::resized()
     top.removeFromRight (6);
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (6);
-    engineBox.setBounds (top.removeFromRight (170));
+    srcRulesButton.setBounds (top.removeFromRight (58));
+    top.removeFromRight (3);
+    srcClaudeButton.setBounds (top.removeFromRight (58));
+    top.removeFromRight (3);
+    srcAiButton.setBounds (top.removeFromRight (64));
     top.removeFromRight (6);
     melodyButton.setBounds (top.removeFromRight (130));
     top.removeFromRight (6);
@@ -5436,7 +5461,7 @@ void DescriptionChips::update (const juce::String& text, bool ollama)
     const auto now = juce::Time::getMillisecondCounter();
     if (lastClaudeCheck == 0 || now - lastClaudeCheck > 4000)
     {
-        claudeOk = proc.sendDescriptionToClaude() && proc.claudeAvailable();
+        claudeOk = proc.sourceClaude() && proc.sendDescriptionToClaude() && proc.claudeAvailable();
         lastClaudeCheck = juce::jmax ((juce::uint32) 1, now);
     }
     for (auto& w : Description::suggestions (text, 4))

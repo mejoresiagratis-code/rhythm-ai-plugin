@@ -62,6 +62,13 @@ public:
     // --- Descripción para Claude: petición pendiente que Claude atiende con sus herramientas ---
     juce::var claudeRequest;                        // void = ninguna
     bool claudeAvailable() const;                   // Claude Code instalado o Claude Desktop conectado
+    // Fuentes de música (2.0.53, pedido de Pablo): IA local, Claude y motor de reglas se pueden encender y apagar por separado.
+    // Con las reglas apagadas nada se rellena ni se descarta: se ve lo que escribió cada fuente. Se guardan entre sesiones.
+    bool sourceLocalAI() const { return userSettings->getBoolValue ("fuenteIA", true); }
+    bool sourceClaude() const  { return userSettings->getBoolValue ("fuenteClaude", true); }
+    bool sourceRules() const   { return userSettings->getBoolValue ("fuenteReglas", true); }
+    void setSource (int which, bool on);   // 0 IA local, 1 Claude, 2 Reglas
+    juce::String sourcesText() const;      // "IA local + Claude + Reglas" (lo que está encendido)
     bool sendDescriptionToClaude() const { return ! getUserFlag ("sinDescripcionAClaude"); }
     juce::var takeClaudeRequest();                  // herramienta peticion_pendiente
     juce::String claudeCodePath() const;            // vacío si no está

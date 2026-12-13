@@ -790,7 +790,7 @@ int main (int argc, char** argv)
         Variation v2;
         CHECK (! OllamaGenerator::parseVariation (R"({"error":"model 'x' not found"})", s, prog, wanted, v2, err2) && err2.contains ("not found"), "error de Ollama");
 
-        // 2.0.53: ya no se descarta la batería "pobre" de la IA (decisión de Pablo); solo la vacía se rehace con reglas.
+        // Crítico: bombo y caja en los 16 golpes del primer compás y el segundo casi vacío → se descarta (se rehace con reglas).
         {
             auto* d = new juce::DynamicObject();
             d->setProperty ("kick", "XXXXXXXXXXXXXXXX|X...............");
@@ -806,8 +806,13 @@ int main (int argc, char** argv)
             r->setProperty ("message", juce::var (m));
             Variation vp; juce::String errp;
             std::vector<Instrument> soloDrums { Instrument::Drums };
-            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloDrums, vp, errp);
-            CHECK (vp.find (Instrument::Drums) != nullptr, U ("la batería de la IA con notas se conserva (sin filtro de pobreza)"));
+            const juce::var rvar (r);
+            OllamaGenerator::parseVariation (juce::JSON::toString (rvar), s, prog, soloDrums, vp, errp);
+            CHECK (vp.find (Instrument::Drums) == nullptr, U ("el crítico descarta la batería pobre de la IA"));
+            // Reglas apagadas (2.0.54): sin críticos, se ve lo que escribió la IA.
+            Variation vq; juce::String errq;
+            OllamaGenerator::parseVariation (juce::JSON::toString (rvar), s, prog, soloDrums, vq, errq, nullptr, false);
+            CHECK (vq.find (Instrument::Drums) != nullptr, U ("sin reglas no se descarta la batería pobre de la IA"));
         }
 
         // Un pluck que repite la misma nota en los 16 pasos se descarta.

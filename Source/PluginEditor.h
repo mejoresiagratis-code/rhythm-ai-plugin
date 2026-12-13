@@ -622,6 +622,7 @@ class DescriptionChips : public juce::Component, public juce::TooltipClient
 public:
     explicit DescriptionChips (RhythmAIProcessor& p) : proc (p) {}
     void update (const juce::String& text, bool ollama);
+    void recheckClaude() { lastClaudeCheck = 0; }
     std::function<void (const juce::String& word)> onComplete;
     std::function<void()> onChanged;
     void paint (juce::Graphics&) override;
@@ -737,7 +738,8 @@ private:
     void fitToScreen();
     bool sizeReady = false;                 // hasta que la ventana está montada no se guarda su tamaño
     juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL, descL;
-    juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
+    juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox;
+    juce::TextButton srcAiButton { "IA local" }, srcClaudeButton { "Claude" }, srcRulesButton { "Reglas" };   // fuentes de música (2.0.54)
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     // Estilo: emoción (propias del género, "Al azar" o según género), variar estilo y energía.

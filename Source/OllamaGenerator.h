@@ -29,7 +29,7 @@ public:
     ~OllamaGenerator() override;
 
     bool start (const SongSettings&, const juce::String& model, const juce::String& host,
-                std::optional<Variation> locked, VariationCallback, StatusCallback);
+                std::optional<Variation> locked, VariationCallback, StatusCallback, bool rulesOn = true);
     bool isBusy() const { return isThreadRunning(); }
     void cancel() { signalThreadShouldExit(); }
 
@@ -40,13 +40,14 @@ public:
     static juce::String buildRequestBody (const SongSettings&, const Theory::Progression&, const juce::String& model,
                                           const std::vector<Instrument>& wanted);
     static bool parseVariation (const juce::String& responseBody, const SongSettings&, const Theory::Progression&,
-                                const std::vector<Instrument>& wanted, Variation& out, juce::String& error, IaRejects* rejects = nullptr);
+                                const std::vector<Instrument>& wanted, Variation& out, juce::String& error, IaRejects* rejects = nullptr, bool critics = true);
 
 private:
     void run() override;
     void post (std::function<void()>);
 
     SongSettings settings;
+    bool rulesOn = true;   // false: nada se rellena ni se descarta; se ve lo que escribió la IA
     juce::String modelName, hostUrl;
     std::optional<Variation> lockedSource;
     VariationCallback onVariation;

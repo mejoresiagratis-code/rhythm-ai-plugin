@@ -54,6 +54,22 @@ void RhythmAIProcessor::setOllamaModel (const juce::String& m) { userSettings->s
 juce::String RhythmAIProcessor::getOllamaHost() const { return userSettings->getValue ("ollamaHost", OllamaGenerator::defaultHost()); }
 void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->setValue ("ollamaHost", h.trim()); userSettings->saveIfNeeded(); }
 
+void RhythmAIProcessor::setSource (int which, bool on)
+{
+    userSettings->setValue (which == 0 ? "fuenteIA" : which == 1 ? "fuenteClaude" : "fuenteReglas", on);
+    userSettings->saveIfNeeded();
+    sendChangeMessage();
+}
+
+juce::String RhythmAIProcessor::sourcesText() const
+{
+    juce::StringArray on;
+    if (sourceLocalAI()) on.add (U ("IA local"));
+    if (sourceClaude())  on.add ("Claude");
+    if (sourceRules())   on.add ("Reglas");
+    return on.isEmpty() ? U ("ninguna") : on.joinIntoString (" + ");
+}
+
 // ----------------------------------------------------------------------------- Generación
 
 void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
@@ -172,8 +188,25 @@ juce::var RhythmAIProcessor::takeClaudeRequest()
     return r;
 }
 
-void RhythmAIProcessor::generate (bool useAI)
+void RhythmAIProcessor::generate (bool wantAI)
 {
+    // Fuentes encendidas (la IA solo escribe loops cortos: el tema entero lo arma el motor de reglas).
+    const bool useAI = wantAI && sourceLocalAI() && settings.part != Arrange::Song;
+    if (! useAI && ! sourceRules())
+    {
+        const bool claudeOnly = sourceClaude() && settings.description.isNotEmpty() && sendDescriptionToClaude() && claudeAvailable();
+        if (claudeOnly)
+        {
+            askClaude (Description::summary (settings));
+            statusText = U ("Solo Claude está encendido: le envié la petición. Las variaciones llegarán cuando las mande; nada se rellena con reglas.");
+        }
+        else if (wantAI && sourceLocalAI())
+            statusText = U ("El tema entero lo arma el motor de reglas, que está apagado. Enciende «Reglas» o elige otra parte.");
+        else
+            statusText = U ("No hay ninguna fuente que genere (encendidas: ") + sourcesText() + U ("). Enciende IA local o Reglas; con solo Claude escribe una descripción.");
+        sendChangeMessage();
+        return;
+    }
     pushUndo (U ("Generar"));
     std::optional<Variation> locked;
     if (auto* v = getSelected()) locked = *v;
@@ -204,7 +237,7 @@ void RhythmAIProcessor::generate (bool useAI)
                                : U ("Generado con el motor de reglas.");
         if (hasDescription) st << " " << (understood.isNotEmpty() ? understood + "." : U ("De la descripción no reconocí palabras clave."));
         generateWithRules (locked, withNotes (st));
-        if (hasDescription && sendDescriptionToClaude() && claudeAvailable()) { askClaude (understood); sendChangeMessage(); }
+        if (hasDescription && sourceClaude() && sendDescriptionToClaude() && claudeAvailable()) { askClaude (understood); sendChangeMessage(); }
         return;
     }
 
@@ -212,12 +245,12 @@ void RhythmAIProcessor::generate (bool useAI)
     selected = -1;
     publishSelected();
 
-    const bool claude = hasDescription && sendDescriptionToClaude() && claudeAvailable();
+    const bool claude = hasDescription && sourceClaude() && sendDescriptionToClaude() && claudeAvailable();
     ollama.start (settings, getOllamaModel(), getOllamaHost(), locked,
         [this] (Variation v, int) { addVariation (std::move (v)); },
         [this, locked, withNotes, understood, hasDescription] (juce::String status, bool finished)
         {
-            if (finished && variations.empty())
+            if (finished && variations.empty() && sourceRules())
             {
                 // Ollama no respondió: reglas + palabras clave, y se dice claro.
                 juce::String st = status;
@@ -231,7 +264,7 @@ void RhythmAIProcessor::generate (bool useAI)
                 statusText = finished ? withNotes (status) : status;
                 sendChangeMessage();
             }
-        });
+        }, sourceRules());
     if (claude) askClaude (understood);
     sendChangeMessage();
 }
@@ -1563,6 +1596,13 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
     }
     else if (action == "variaciones")
     {
+        if (! sourceClaude())
+        {
+            ok = false;
+            errors.add (U ("Claude está apagado en el plugin (interruptor «Claude» de arriba): no se aceptan sus variaciones. Pídele a Pablo que lo encienda."));
+        }
+        else
+        {
         applySettings();
         std::vector<Variation> parsed;
         if (auto* arr = cmd["variaciones"].getArray())
@@ -1577,6 +1617,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         {
             // Claude, la IA local y las reglas se complementan: lo que Claude no mandó (o mandó vacío) de las pistas
             // elegidas, y las piezas de percusión vacías, lo rellenan las reglas del género.
+            if (sourceRules())
             {
                 juce::Random fillRng (juce::Time::currentTimeMillis());
                 for (auto& v : parsed)
@@ -1611,6 +1652,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
             publishSelected();
             sendChangeMessage();
             done.add (statusText);
+        }
         }
     }
     else if (action == "melodia")

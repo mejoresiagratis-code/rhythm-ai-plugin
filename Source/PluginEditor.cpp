@@ -2848,9 +2848,10 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         const float scale = scaleNow;
         const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
                               ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea : juce::Rectangle<int> (0, 0, 1920, 1080);
-        const int maxW = juce::jmax (900, (int) ((float) area.getWidth() / scale)), maxH = juce::jmax (600, (int) ((float) area.getHeight() / scale) - 40);
+        // Margen para el marco y la barra de título de FL (y su barra de tareas): la ventana nunca debe salirse de la pantalla.
+        const int maxW = juce::jmax (800, (int) ((float) (area.getWidth() - 80) / scale)), maxH = juce::jmax (520, (int) ((float) (area.getHeight() - 160) / scale));
         const int minW = juce::jmin (1200, maxW), minH = juce::jmin (760, maxH);
-        setResizeLimits (minW, minH, juce::jmax (minW, juce::jmax (maxW, 1900)), juce::jmax (minH, juce::jmax (maxH, 1200)));
+        setResizeLimits (minW, minH, maxW, maxH);
         const int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
         setSize (juce::jlimit (minW, maxW, w), juce::jlimit (minH, maxH, h));
     }
@@ -4107,13 +4108,15 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.36 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.37 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"
               "• Densidad propia por pista y género (y el lead una octava arriba en Newstyle, Trap y Drill).\n"
               "• La emoción mueve el swing y el open hat (Groovy más swing, Eufórico con open hat a contratiempo).\n"
               "• Ritmos propios del lead y el pluck en reggaeton, afrobeat, house, trap, drill, lo-fi y el hardcore (solo con 16 pasos por compás).\n"
               "• Ventana de 1440 × 900 por defecto; se guarda el tamaño que le des. La escala (75-200 %) es aparte, en Ajustes.\n"
               "• En la barra de arriba, tres puntos de estado: FL, Claude e IA local.\n"
+              "• La ventana siempre cabe en tu pantalla (deja margen para el marco y la barra de tareas).\n"
+              "• Si la IA local escribe una batería pobre (bombo y caja en los mismos golpes, una pieza en casi todos los pasos o un compás casi vacío), se descarta y esa batería se hace con reglas.\n"
               "\n"
               "v2.0.25 · 12 dic 2026 · Un solo Rhythm AI (plan original)\n"
               "• Rhythm AI 2 vuelve a ser la evolución de Rhythm AI, no un plugin aparte: misma identidad en FL, mismo instalador (actualiza encima de la 1), misma carpeta de datos (RhythmAI) y un solo servidor para Claude (rhythm-ai). Tus proyectos de la 1 abren con la 2.\n"

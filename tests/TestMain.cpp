@@ -789,6 +789,26 @@ int main (int argc, char** argv)
         juce::String err2;
         Variation v2;
         CHECK (! OllamaGenerator::parseVariation (R"({"error":"model 'x' not found"})", s, prog, wanted, v2, err2) && err2.contains ("not found"), "error de Ollama");
+
+        // Crítico: bombo y caja en los 16 golpes del primer compás y el segundo casi vacío → se descarta (se rehace con reglas).
+        {
+            auto* d = new juce::DynamicObject();
+            d->setProperty ("kick", "XXXXXXXXXXXXXXXX|X...............");
+            d->setProperty ("snare", "XXXXXXXXXXXXXXXX|................");
+            auto* pistas = new juce::DynamicObject();
+            pistas->setProperty ("bateria", juce::var (d));
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("nombre", "pobre");
+            c->setProperty ("pistas", juce::var (pistas));
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("content", juce::JSON::toString (juce::var (c)));
+            auto* r = new juce::DynamicObject();
+            r->setProperty ("message", juce::var (m));
+            Variation vp; juce::String errp;
+            std::vector<Instrument> soloDrums { Instrument::Drums };
+            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloDrums, vp, errp);
+            CHECK (vp.find (Instrument::Drums) == nullptr, U ("el crítico descarta la batería pobre de la IA"));
+        }
     }
 
     // 6. Llamada real por HTTP a un Ollama (o a un servidor de pruebas) si se pasa la dirección.

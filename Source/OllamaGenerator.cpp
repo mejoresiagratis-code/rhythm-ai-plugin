@@ -1,4 +1,6 @@
 #include "OllamaGenerator.h"
+#include <set>
+#include <algorithm>
 #include "Tweaks.h"
 #include "Arrange.h"
 #include "Mood.h"
@@ -165,6 +167,34 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
     return juce::JSON::toString (body, true);
 }
 
+// Crítico básico (#35): ritmos de percusión que la IA escribe pobres y que no se deben ofrecer.
+// Pobre = bombo y caja pisando casi los mismos golpes, una pieza en casi todos los pasos, o un compás casi vacío.
+static bool drumsLookPoor (const Track& t, int grid, int bars)
+{
+    auto steps = [&] (int note) { std::set<int> r; for (auto& n : t.notes) if (n.pitch == note) r.insert (n.step); return r; };
+    const auto kick = steps (36), snare = steps (38);
+    if (kick.size() >= 4 && ! snare.empty())
+    {
+        int both = 0;
+        for (int k : kick) both += (int) snare.count (k);
+        if (both * 2 > (int) kick.size()) return true;
+    }
+    for (auto& piece : DrumMap::all())
+    {
+        if (piece.note == DrumMap::kRiserNote) continue;
+        const auto st = steps (piece.note);
+        if (grid >= 8 && (int) st.size() >= bars * grid * 9 / 10 && bars * grid > 0) return true;
+    }
+    if (bars >= 2)
+    {
+        std::vector<int> perBar ((size_t) bars, 0);
+        for (auto& n : t.notes) if (n.pitch != DrumMap::kRiserNote) { const int b = n.step / juce::jmax (1, grid); if (b >= 0 && b < bars) ++perBar[(size_t) b]; }
+        const int most = *std::max_element (perBar.begin(), perBar.end());
+        for (int c : perBar) if (most >= 6 && c * 4 < most) return true;
+    }
+    return false;
+}
+
 bool OllamaGenerator::parseVariation (const juce::String& responseBody, const SongSettings& s, const Theory::Progression& prog,
                                       const std::vector<Instrument>& wanted, Variation& out, juce::String& error)
 {
@@ -209,6 +239,7 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                     t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
         }
 
+        if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) continue;   // se rehace con reglas
         RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }

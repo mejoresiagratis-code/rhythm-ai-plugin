@@ -855,7 +855,7 @@ int main (int argc, char** argv)
 
     // 6b. Ningún instrumento del género se queda sin generar (pedido de Pablo, 13 dic).
     {
-        int empties = 0, piecesEmpty = 0;
+        int empties = 0, piecesEmpty = 0, pairsTotal = 0, pairsCopy = 0;
         for (auto& g : Style::genres())
         {
             if (g.profile.name == "Libre") continue;
@@ -871,6 +871,23 @@ int main (int argc, char** argv)
                     s.part = (Arrange::Part) part;
                     juce::Random r (1000 + seed);
                     auto v = RuleGenerator::generateVariation (s, seed, r, nullptr);
+                    {
+                        // Cuántos pares de melódicos (pad, lead, pluck, synth) salen casi copias (mismo ritmo).
+                        std::vector<const Track*> mel;
+                        for (auto it : { Instrument::Pad, Instrument::Lead, Instrument::Pluck, Instrument::Synth })
+                            if (auto* t = v.find (it)) mel.push_back (t);
+                        for (size_t a = 0; a < mel.size(); ++a)
+                            for (size_t b = a + 1; b < mel.size(); ++b)
+                            {
+                                std::set<int> oa, ob, both;
+                                for (auto& n : mel[a]->notes) oa.insert (n.step);
+                                for (auto& n : mel[b]->notes) ob.insert (n.step);
+                                for (int x : oa) if (ob.count (x)) both.insert (x);
+                                const double jac = (double) both.size() / (double) juce::jmax<size_t> (1, oa.size() + ob.size() - both.size());
+                                ++pairsTotal;
+                                if (jac >= 0.7 && oa.size() >= 6) ++pairsCopy;
+                            }
+                    }
                     if (auto* d = v.find (Instrument::Drums))
                         for (auto& pc : DrumMap::all())
                         {
@@ -885,6 +902,7 @@ int main (int argc, char** argv)
                     }
                 }
         }
+        std::cout << "  pares de melódicos casi copia (mismo ritmo): " << pairsCopy << " de " << pairsTotal << std::endl;
         CHECK (empties == 0, U ("instrumentos vacíos: ") << empties);
     }
 

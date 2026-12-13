@@ -1,5 +1,6 @@
 #include "OllamaGenerator.h"
 #include <set>
+#include <iterator>
 #include <map>
 #include <algorithm>
 #include "Tweaks.h"
@@ -203,7 +204,10 @@ static bool melodicLooksPoor (const Track& t)
     if (t.notes.size() < 4) return false;
     std::set<int> pitches;
     for (auto& n : t.notes) pitches.insert (n.pitch);
-    if ((t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth) && t.notes.size() >= 8 && pitches.size() < 2)
+    // Una melodía de una o dos notas no es una melodía (lead, pluck, synth); un pad que no cambia con los acordes tampoco.
+    if ((t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth) && t.notes.size() >= 6 && pitches.size() < 3)
+        return true;
+    if (t.type == Instrument::Pad && t.notes.size() >= 4 && pitches.size() < 3)
         return true;
     if (t.type == Instrument::Chords)
     {
@@ -265,13 +269,24 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
         if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) continue;   // se rehace con reglas
         RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
         if (type != Instrument::Drums && melodicLooksPoor (t)) continue;
-        // Dos melódicos con exactamente el mismo ritmo: el segundo se rehace con reglas.
+        // Dos melódicos con casi el mismo ritmo (o tocando las mismas notas): el segundo se rehace con reglas.
         if (type != Instrument::Drums && type != Instrument::Bass && t.notes.size() >= 6)
         {
             const auto mine = onsetsOf (t);
+            std::set<int> myPitchClasses;
+            for (auto& n : t.notes) myPitchClasses.insert (n.pitch % 12);
             bool same = false;
             for (auto& o : out.tracks)
-                if (o.type != Instrument::Drums && o.type != Instrument::Bass && o.notes.size() >= 6 && onsetsOf (o) == mine) same = true;
+            {
+                if (o.type == Instrument::Drums || o.type == Instrument::Bass || o.notes.size() < 6) continue;
+                const auto theirs = onsetsOf (o);
+                std::vector<int> both;
+                std::set_intersection (mine.begin(), mine.end(), theirs.begin(), theirs.end(), std::back_inserter (both));
+                const double jac = (double) both.size() / (double) juce::jmax<size_t> (1, mine.size() + theirs.size() - both.size());
+                std::set<int> theirPc;
+                for (auto& n : o.notes) theirPc.insert (n.pitch % 12);
+                if (jac >= 0.7 || (myPitchClasses == theirPc && jac >= 0.4)) same = true;
+            }
             if (same) continue;
         }
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));

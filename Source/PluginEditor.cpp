@@ -2853,8 +2853,10 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         const int maxW = juce::jmax (800, (int) ((float) (area.getWidth() - 80) / scale)), maxH = juce::jmax (520, (int) ((float) (area.getHeight() - 160) / scale));
         const int minW = juce::jmin (1200, maxW), minH = juce::jmin (760, maxH);
         setResizeLimits (juce::jmin (minW, 700), juce::jmin (minH, 480), maxW, maxH);
-        const int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
-        setSize (juce::jlimit (minW, maxW, w), juce::jlimit (minH, maxH, h));
+        int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
+        if (w < 1200 || h < 760) { w = 1440; h = 900; }   // un tamaño guardado por una versión anterior que lo encogió
+        // Al abrir nunca por debajo del mínimo de diseño (el ajuste a la pantalla, si hace falta, lo encoge después y no se guarda).
+        setSize (juce::jlimit (juce::jmin (1200, maxW), maxW, w), juce::jlimit (juce::jmin (760, maxH), maxH, h));
     }
     sizeReady = true;
     startTimerHz (30);
@@ -3388,12 +3390,12 @@ void RhythmAIEditor::fitToScreen()
     if (r.overRight <= 0 && r.overBottom <= 0) return;
     const int w = juce::jmax (700, getWidth() - (r.overRight > 0 ? dx : 0));
     const int h = juce::jmax (480, getHeight() - (r.overBottom > 0 ? dy : 0));
-    if (w != getWidth() || h != getHeight()) setSize (w, h);
+    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; }
 }
 
 void RhythmAIEditor::timerCallback()
 {
-    if (fitTries < 12 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }
+    if (fitTries < 3 && ++fitTick % 45 == 0) { ++fitTries; fitToScreen(); }   // cada 1,5 s, tres veces como máximo: FL tarda en mover su ventana
     if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - bpmSlider.getValue()) > 0.5)
         bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
     generateButton.setButtonText (proc.isGenerating() ? "Cancelar" : "Generar");
@@ -4126,7 +4128,9 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.40 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.41 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana se abre siempre al tamaño bueno (1440 × 900); el ajuste a la pantalla ya no guarda un tamaño pequeño y se comprueba tres veces, sin encoger de más.\n"
+              "• IA local más exigente: un pluck, lead o synth de menos de 3 notas distintas, un pad que no cambia, o dos instrumentos con casi el mismo ritmo o las mismas notas, se rehacen con reglas.\n"
               "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"
               "• Densidad propia por pista y género (y el lead una octava arriba en Newstyle, Trap y Drill).\n"
               "• La emoción mueve el swing y el open hat (Groovy más swing, Eufórico con open hat a contratiempo).\n"
@@ -4564,7 +4568,7 @@ bool RhythmAIEditor::keyPressed (const juce::KeyPress& k)
 
 void RhythmAIEditor::resized()
 {
-    if (sizeReady && getWidth() > 0)
+    if (sizeReady && ! fitting && getWidth() > 0)
     {
         proc.setUserNumber ("ventanaAncho", getWidth());
         proc.setUserNumber ("ventanaAlto", getHeight());

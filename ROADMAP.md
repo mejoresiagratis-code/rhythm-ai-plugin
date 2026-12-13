@@ -7,7 +7,7 @@ Rhythm AI 2.0 se rehace desde cero e integrado en FL Studio 2026, con el bridge 
 - Decisiones de arquitectura (ADR): [`docs/adr/`](docs/adr/)
 - Maqueta: [`docs/2.0/maqueta/`](docs/2.0/maqueta/)
 
-## Dónde estamos (12 dic 2026)
+## Dónde estamos (13 dic 2026)
 
 - **Versión 1 cerrada:** la v1.0.58 (PR 49, 11 dic) es la última 1.x.x. Funciona y sigue disponible en Releases; no recibe funciones nuevas.
 - **Hechas:** fase Ya (issues #7-#9) y Fase 0 (issues #10-#19, probada en el FL 26.1.3 de Pablo con el kit RAI-Fase0-0.1.12).

@@ -1,6 +1,6 @@
 # Rhythm AI · plugin VST3 para FL Studio
 
-## Estado (12 dic 2026)
+## Estado (13 dic 2026)
 
 | Línea | Estado | Dónde |
 | --- | --- | --- |

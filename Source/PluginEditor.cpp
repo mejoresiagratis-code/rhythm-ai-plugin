@@ -4133,7 +4133,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.46 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.47 · 13 dic 2026 · Fase 2, semana 1 (sube la semana 1 entera: 2.0.33 a 2.0.46)\n"
               "• La ventana deja más aire respecto a la barra de Windows (la fila de Escuchar, Guardar todo y Arrastra a FL ya no queda tapada) y se ajusta durante 12 s.\n"
               "• El aviso de la IA local cuenta las variaciones que salen de verdad (antes decía una menos si las reglas completaban alguna) y dice cuántas escribió la IA.\n"
               "\n"
@@ -4409,7 +4409,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     // Acerca de
     nameL.setText (rai::kAppName, juce::dontSendNotification);
     nameL.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    versionL.setText (juce::String ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
+    versionL.setText (U ("Versión ") + JucePlugin_VersionString + U (" · compilada el ") + __DATE__, juce::dontSendNotification);
     versionL.setColour (juce::Label::textColourId, Palette::accent);
     versionL.setFont (juce::FontOptions (14.0f));
     infoL.setText (U ("Ideas MIDI con IA local para FL Studio.\n"

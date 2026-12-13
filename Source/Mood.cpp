@@ -81,6 +81,9 @@ Resolved resolve (const SongSettings& in, juce::int64 seed, const juce::String& 
     // 1. La descripción (palabras clave), solo donde no se eligió nada a mano.
     Description::applyToCopy (s);
 
+    // 1b. Densidad y octava propias del género, donde nadie las cambió.
+    Style::applyLevels (s);
+
     // 2. Emoción.
     juce::String mood = s.mood;
     if (mood == randomName() && forcedMood.isNotEmpty()) mood = forcedMood;

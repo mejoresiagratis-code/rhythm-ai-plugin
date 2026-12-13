@@ -207,9 +207,25 @@ static int composeDump (const juce::String& path, int count, juce::int64 seed)
     return juce::File (path).replaceWithText (juce::JSON::toString (juce::var (cases), true)) ? 0 : 1;
 }
 
+// #34: cuántos ajustes (pista + nombre) valen lo mismo en todos los géneros (menos Libre). Se imprime para llevar la cuenta.
+static int sameEverywhereCount (int* total = nullptr)
+{
+    std::map<juce::String, std::set<juce::String>> values;
+    for (auto& g : Style::genres())
+    {
+        if (g.profile.name == "Libre") continue;
+        for (auto& r : Engine::styleTable (g.profile.name)) values[r.track + "|" + r.setting].insert (r.value);
+    }
+    int same = 0;
+    for (auto& kv : values) if (kv.second.size() == 1) ++same;
+    if (total != nullptr) *total = (int) values.size();
+    return same;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 1 && juce::String (argv[1]) == "--igual") { int t = 0; const int n = sameEverywhereCount (&t); std::cout << "iguales en todos los generos: " << n << " de " << t << std::endl; if (argc > 2) { std::map<juce::String, std::set<juce::String>> v; for (auto& g : Style::genres()) { if (g.profile.name == "Libre") continue; for (auto& r : Engine::styleTable (g.profile.name)) v[r.track + "|" + r.setting].insert (r.value); } for (auto& kv : v) if (kv.second.size() == 1) std::cout << kv.first << " = " << *kv.second.begin() << std::endl; } return 0; }
     if (argc > 1 && juce::String (argv[1]) == "--audio") return audioToMidiCli (argc, argv);
     if (argc > 4 && juce::String (argv[1]) == "--compose-dump") return composeDump (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getLargeIntValue());
     if (argc > 2 && juce::String (argv[1]) == "--tabla")
@@ -2074,6 +2090,27 @@ int main (int argc, char** argv)
             CHECK (! g.minorProgs.empty() && ! g.majorProgs.empty(), "género sin progresiones propias: " << g.profile.name);
         }
         CHECK (distinct.size() >= 8, "progresión: con la misma semilla solo " << (int) distinct.size() << " distintas entre géneros");
+    }
+
+    // ---- Fase 2 #34: densidad y octava propias del género
+    {
+        SongSettings s; s.style = "Boom Bap"; s.bars = 4;
+        auto rowOf = [] (const std::vector<Engine::TraceRow>& rows, const juce::String& track, const juce::String& setting) -> const Engine::TraceRow*
+        {
+            for (auto& r : rows) if (r.track == track && r.setting == setting) return &r;
+            return nullptr;
+        };
+        const auto v = Engine::generate (s, 1, 77).front();
+        const auto rows = Engine::explain (s, v);
+        const auto* dens = rowOf (rows, "Bajo", "Densidad");
+        CHECK (dens != nullptr && dens->value == "40 %" && dens->origin == Engine::Origin::style, "Boom Bap: densidad del bajo propia del género");
+        SongSettings own = s; own.instruments[(size_t) Instrument::Bass].density = 0.8f;
+        const auto rows2 = Engine::explain (own, Engine::generate (own, 1, 77).front());
+        const auto* d2 = rowOf (rows2, "Bajo", "Densidad");
+        CHECK (d2 != nullptr && d2->value == "80 %" && d2->origin == Engine::Origin::user, "lo que el usuario puso no se pisa");
+        SongSettings locked = s; locked.instruments[(size_t) Instrument::Bass].locked = true;
+        Style::applyLevels (locked);
+        CHECK (locked.instruments[(size_t) Instrument::Bass].density == 0.5f, "una pista fijada no cambia de densidad");
     }
 
     std::cout << (failures == 0 ? "TODO OK" : juce::String (failures) + " fallos") << std::endl;

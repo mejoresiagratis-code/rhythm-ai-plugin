@@ -61,6 +61,23 @@
       ]
     ]
   },
+  "valores": {
+    "bajo": {
+      "densidad": 0.4
+    },
+    "lead": {
+      "densidad": 0.45
+    },
+    "acordes": {
+      "densidad": 0.5
+    },
+    "pad": {
+      "densidad": 0.4
+    },
+    "hat": {
+      "densidad": 0.4
+    }
+  },
   "bateria": {
     "swing": 0.12,
     "carriles": [

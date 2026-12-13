@@ -74,6 +74,20 @@
       ]
     ]
   },
+  "valores": {
+    "bajo": {
+      "densidad": 0.7
+    },
+    "lead": {
+      "densidad": 0.5
+    },
+    "pluck": {
+      "densidad": 0.5
+    },
+    "synth": {
+      "densidad": 0.55
+    }
+  },
   "bateria": {
     "swing": 0.0,
     "carriles": [

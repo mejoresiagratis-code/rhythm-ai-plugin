@@ -61,6 +61,17 @@
       ]
     ]
   },
+  "valores": {
+    "bajo": {
+      "densidad": 0.5
+    },
+    "lead": {
+      "densidad": 0.5
+    },
+    "hat": {
+      "densidad": 0.7
+    }
+  },
   "bateria": {
     "swing": 0.0,
     "carriles": [

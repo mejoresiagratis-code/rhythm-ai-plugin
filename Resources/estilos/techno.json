@@ -80,6 +80,23 @@
       ]
     ]
   },
+  "valores": {
+    "pluck": {
+      "densidad": 0.45
+    },
+    "lead": {
+      "densidad": 0.5
+    },
+    "acordes": {
+      "densidad": 0.4
+    },
+    "synth": {
+      "densidad": 0.45
+    },
+    "hat": {
+      "densidad": 0.55
+    }
+  },
   "bateria": {
     "swing": 0.0,
     "carriles": [

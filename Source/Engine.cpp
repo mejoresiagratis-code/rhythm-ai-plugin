@@ -87,7 +87,7 @@ namespace
     // Las etapas por las que pasan los ajustes al generar (las mismas que buildVariation).
     struct Stages
     {
-        SongSettings user, part, desc, mood, full;
+        SongSettings user, part, desc, gen, mood, full;      // gen = desc + densidad y octava del género
         juce::String moodName, partName;
         juce::int64 seed = 0;
     };
@@ -101,6 +101,8 @@ namespace
         st.part = Arrange::partSettings (user, part);
         st.desc = st.part;
         Description::applyToCopy (st.desc);
+        st.gen = st.desc;
+        Style::applyLevels (st.gen);
         auto noVary = st.part;
         noVary.vary = 0;
         st.mood = Mood::resolve (noVary, seed, forcedMood).settings;
@@ -114,9 +116,10 @@ namespace
     juce::String originOf (const Stages& st, const Get& get, bool genreWhenZero, juce::String& detail)
     {
         static const SongSettings factory;
-        const int u = get (st.user), p = get (st.part), d = get (st.desc), m = get (st.mood), r = get (st.full);
+        const int u = get (st.user), p = get (st.part), d = get (st.desc), g = get (st.gen), m = get (st.mood), r = get (st.full);
         if (r != m) { detail = "Variar estilo, semilla " + juce::String (st.seed); return Origin::random; }
-        if (m != d) { detail = st.moodName; return Origin::mood; }
+        if (m != g) { detail = st.moodName; return Origin::mood; }
+        if (g != d) { detail = Style::find (st.user.style).file; return Origin::style; }
         if (d != p) { detail = U ("palabras de la descripción"); return Origin::description; }
         if (p != u) { detail = "parte " + st.partName; return Origin::part; }
         if (r == 0 && genreWhenZero) return Origin::style;

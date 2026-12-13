@@ -4126,7 +4126,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.38 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.39 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"
               "• Densidad propia por pista y género (y el lead una octava arriba en Newstyle, Trap y Drill).\n"
               "• La emoción mueve el swing y el open hat (Groovy más swing, Eufórico con open hat a contratiempo).\n"

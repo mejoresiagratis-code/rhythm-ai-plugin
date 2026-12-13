@@ -731,6 +731,7 @@ private:
     void updateChips();
     int chipsTick = 0;
     double lastHostBpm = 0.0;
+    juce::String fitKey;   // pantalla + escala para recordar el tamaño que cupo
     int fitTries = 0, fitTick = 0;
     bool fitting = false;
     int fitSkip = 0;

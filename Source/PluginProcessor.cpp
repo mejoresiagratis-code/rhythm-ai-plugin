@@ -15,7 +15,7 @@ RhythmAIProcessor::RhythmAIProcessor()
     for (auto& r : sampleRoot) r = 60;
     settings.stepsPerBar = validStepsPerBar ((int) getUserNumber ("pasosPorCompas", kCoarseStepsPerBar));   // la última rejilla elegida
 
-    generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
+    generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para crear con las reglas.");
     startTimerHz (10);
     // fl_estado, fl_canales, fl_mixer, fl_patrones: en el hilo del servidor, nunca en el de mensajes (ADR 0003).
     mcp.setDirectHandler ([this] (const juce::String& tool, const juce::var&) -> juce::var

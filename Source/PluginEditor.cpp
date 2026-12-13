@@ -2875,6 +2875,10 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         setResizeLimits (juce::jmin (minW, 700), juce::jmin (minH, 480), maxW, maxH);
         int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
         if (w < 1200 || h < 760) { w = 1440; h = 900; }   // un tamaño guardado por una versión anterior que lo encogió
+        // Si en esta pantalla y escala ya hizo falta encoger la ventana para que cupiera, se abre directamente a ese tamaño.
+        fitKey = "ajusteCabe_" + juce::String (area.getWidth()) + "x" + juce::String (area.getHeight()) + "_" + juce::String ((int) (scale * 100.0f));
+        if (const int fw = (int) proc.getUserNumber (fitKey + "_w", 0), fh = (int) proc.getUserNumber (fitKey + "_h", 0); fw >= 1100 && fh >= 600)
+        { w = juce::jmin (w, fw); h = juce::jmin (h, fh); }
         // Al abrir nunca por debajo del mínimo de diseño (el ajuste a la pantalla, si hace falta, lo encoge después y no se guarda).
         setSize (juce::jlimit (juce::jmin (1200, maxW), maxW, w), juce::jlimit (juce::jmin (760, maxH), maxH, h));
     }
@@ -3413,7 +3417,13 @@ void RhythmAIEditor::fitToScreen()
     const double sy = (double) sb.getHeight() / (double) getHeight(), sx = (double) sb.getWidth() / (double) getWidth();
     const int overY = sb.getBottom() - (d->userArea.getBottom() - 32);    // 32: marco inferior de la ventana de FL y aire
     const int overX = sb.getRight() - (d->userArea.getRight() - 12);
-    if (overY <= 0 && overX <= 0) return;
+    if (overY <= 0 && overX <= 0)
+    {
+        // Cabe: si ya se había encogido, se recuerda este tamaño para la próxima vez que se abra.
+        if (fitKey.isNotEmpty() && fitTries > 3 && (getWidth() < 1440 || getHeight() < 900))
+        { proc.setUserNumber (fitKey + "_w", getWidth()); proc.setUserNumber (fitKey + "_h", getHeight()); }
+        return;
+    }
     const int w = juce::jmax (1100, getWidth() - (overX > 0 ? (int) std::ceil ((double) overX / juce::jmax (0.1, sx)) : 0));
     const int h = juce::jmax (600, getHeight() - (overY > 0 ? (int) std::ceil ((double) overY / juce::jmax (0.1, sy)) : 0));
     if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 1; }
@@ -3428,8 +3438,11 @@ void RhythmAIEditor::timerCallback()
         if (fitTries < 40 || where != lastScreenPos) { ++fitTries; lastScreenPos = where; fitToScreen(); }
     }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
     // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
-    if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - lastHostBpm) > 0.01)
+    if (auto b = proc.hostBpm.load(); b > 0.0 && lastHostBpm <= 0.0)
+        lastHostBpm = b;   // la primera lectura (al abrir o reabrir la ventana) solo se anota: no pisa el tempo del género ni el guardado
+    else if (auto b2 = proc.hostBpm.load(); b2 > 0.0 && std::abs (b2 - lastHostBpm) > 0.01)
     {
+        const double b = b2;
         lastHostBpm = b;
         if (std::abs (b - bpmSlider.getValue()) > 0.5) bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
     }
@@ -4163,7 +4176,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.56 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.57 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• El aviso del arranque ya no dice «Pulsa Generar para usar la IA local»: ahora dice que se crea con las reglas.\n"
+              "• Tempo: al reabrir la ventana ya no se copia el de FL encima del del género (Hardstyle 150, Techno 132...); solo se sigue a FL cuando FL cambia su tempo después.\n"
+              "• Ventana: si en tu pantalla hizo falta encogerla para que cupiera, al reabrir se abre ya a ese tamaño (se ve la fila de abajo con Escuchar y Arrastra a FL).\n"
+              "\n"
+              "v2.0.56 · 13 dic 2026 · Fase 2, semana 1\n"
               "• El plugin abre de fábrica solo con las Reglas encendidas; IA local y Claude se activan con sus interruptores de arriba (se recuerda lo que elijas). Si ya habías tocado los interruptores, se respeta tu elección.\n"
               "\n"
               "v2.0.55 · 13 dic 2026 · Fase 2, semana 1\n"

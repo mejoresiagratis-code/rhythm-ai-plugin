@@ -170,64 +170,16 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
     return juce::JSON::toString (body, true);
 }
 
-// Crítico básico (#35): ritmos de percusión que la IA escribe pobres y que no se deben ofrecer.
-// Pobre = bombo y caja pisando casi los mismos golpes, una pieza en casi todos los pasos, o un compás casi vacío.
-static bool drumsLookPoor (const Track& t, int grid, int bars)
-{
-    auto steps = [&] (int note) { std::set<int> r; for (auto& n : t.notes) if (n.pitch == note) r.insert (n.step); return r; };
-    const auto kick = steps (36), snare = steps (38);
-    if (kick.size() >= 4 && ! snare.empty())
-    {
-        int both = 0;
-        for (int k : kick) both += (int) snare.count (k);
-        if (both * 2 > (int) kick.size()) return true;
-    }
-    for (auto& piece : DrumMap::all())
-    {
-        if (piece.note == DrumMap::kRiserNote) continue;
-        const auto st = steps (piece.note);
-        if (grid >= 8 && (int) st.size() >= bars * grid * 9 / 10 && bars * grid > 0) return true;
-    }
-    if (bars >= 2)
-    {
-        std::vector<int> perBar ((size_t) bars, 0);
-        for (auto& n : t.notes) if (n.pitch != DrumMap::kRiserNote) { const int b = n.step / juce::jmax (1, grid); if (b >= 0 && b < bars) ++perBar[(size_t) b]; }
-        const int most = *std::max_element (perBar.begin(), perBar.end());
-        for (int c : perBar) if (most >= 6 && c * 4 < most) return true;
-    }
-    return false;
-}
-
 // Crítico de melódicos: una nota repetida sin cambiar nunca (pluck/lead/synth), acordes tocados como notas sueltas,
 // o dos instrumentos con exactamente el mismo ritmo. Lo que sale pobre se descarta y se rehace con reglas.
 // 0 = bien; 1 pocas notas; 2 menos de 3 notas distintas; 3 pad corto; 4 acordes como notas sueltas.
 static int melodicPoorReason (const Track& t)
 {
     const bool melodic = t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth || t.type == Instrument::Pad;
-    if (melodic && t.notes.size() < 4) return 1;   // una o dos notas en total no es una frase
-    if (t.notes.size() < 4) return 0;
+    if (melodic && t.notes.size() < 3) return 1;   // una o dos notas en total no es una frase
     std::set<int> pitches;
     for (auto& n : t.notes) pitches.insert (n.pitch);
-    // Una melodía de una o dos notas no es una melodía (lead, pluck, synth); un pad que no cambia con los acordes tampoco.
-    if ((t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth) && t.notes.size() >= 6 && pitches.size() < 3)
-        return 2;
-    if (t.type == Instrument::Pad && t.notes.size() >= 4 && pitches.size() < 3)
-        return 2;
-    // Un pad son notas largas (más de medio compás de media); si la IA lo escribe como notas cortas, no sigue al género.
-    if (t.type == Instrument::Pad)
-    {
-        long total = 0;
-        for (auto& n : t.notes) total += n.length;
-        if (total / (long) t.notes.size() < kStepsPerBar / 2) return 3;
-    }
-    if (t.type == Instrument::Chords)
-    {
-        std::map<int, int> perOnset;
-        for (auto& n : t.notes) ++perOnset[n.step];
-        int chordsOnsets = 0;
-        for (auto& kv : perOnset) chordsOnsets += kv.second >= 3 ? 1 : 0;
-        if (chordsOnsets * 2 < (int) perOnset.size()) return 4;
-    }
+    if (melodic && pitches.size() < 2) return 2;   // una sola altura
     return 0;
 }
 
@@ -259,7 +211,6 @@ juce::String IaRejects::fullText() const
     return p.isEmpty() ? U ("sin descartes") : p.joinIntoString (", ");
 }
 
-static std::set<int> onsetsOf (const Track& t) { std::set<int> r; for (auto& n : t.notes) r.insert (n.step); return r; }
 
 bool OllamaGenerator::parseVariation (const juce::String& responseBody, const SongSettings& s, const Theory::Progression& prog,
                                       const std::vector<Instrument>& wanted, Variation& out, juce::String& error, IaRejects* rej)
@@ -308,7 +259,6 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
         }
 
         if (t.notes.empty()) { ++R.missing; continue; }   // la IA no escribió esta pista
-        if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) { ++R.poorDrums; continue; }   // se rehace con reglas
         RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
         if (type != Instrument::Drums)
             if (const int why = melodicPoorReason (t))
@@ -316,26 +266,6 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                 (why == 1 ? R.few : why == 2 ? R.oneNote : why == 3 ? R.padShort : R.chordsLoose)++;
                 continue;
             }
-        // Dos melódicos con casi el mismo ritmo (o tocando las mismas notas): el segundo se rehace con reglas.
-        if (type != Instrument::Drums && type != Instrument::Bass && t.notes.size() >= 6)
-        {
-            const auto mine = onsetsOf (t);
-            std::set<int> myPitchClasses;
-            for (auto& n : t.notes) myPitchClasses.insert (n.pitch % 12);
-            bool same = false;
-            for (auto& o : out.tracks)
-            {
-                if (o.type == Instrument::Drums || o.type == Instrument::Bass || o.notes.size() < 6) continue;
-                const auto theirs = onsetsOf (o);
-                std::vector<int> both;
-                std::set_intersection (mine.begin(), mine.end(), theirs.begin(), theirs.end(), std::back_inserter (both));
-                const double jac = (double) both.size() / (double) juce::jmax<size_t> (1, mine.size() + theirs.size() - both.size());
-                std::set<int> theirPc;
-                for (auto& n : o.notes) theirPc.insert (n.pitch % 12);
-                if (jac >= 0.7 || (myPitchClasses == theirPc && jac >= 0.4)) same = true;
-            }
-            if (same) { ++R.sameRhythm; continue; }
-        }
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }
     return ! out.tracks.empty();
@@ -346,19 +276,12 @@ void OllamaGenerator::post (std::function<void()> fn)
     juce::MessageManager::callAsync ([flag = alive, fn = std::move (fn)] { if (flag->load()) fn(); });
 }
 
-// Compara lo que escribió la IA con lo que las reglas del género hacen para el mismo instrumento (#35, regla de Pablo 13 dic):
-// cuántas notas por compás y cuánto dura cada una. Fuera de 0,4x a 2,5x del género, no sigue al género y se rehace con reglas.
+// 2.0.53 (decisión de Pablo, 13 dic): ya no se compara con las reglas del género (notas ni duración); la IA aporta lo que escribe,
+// como en la 1.0.58. Solo se rehace con reglas lo que viene vacío.
 static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& ref, int bars, IaRejects* rej = nullptr)
 {
-    if (ref.empty()) return true;
-    if (ai.empty()) return false;
-    auto avgLen = [] (const std::vector<Note>& v) { double t = 0; for (auto& n : v) t += n.length; return t / (double) v.size(); };
-    const double countRatio = (double) ai.size() / (double) ref.size();
-    const double lenRatio = avgLen (ai) / juce::jmax (1.0, avgLen (ref));
-    juce::ignoreUnused (bars);
-    const bool countOk = countRatio >= 0.4 && countRatio <= 2.5, lenOk = lenRatio >= 0.4 && lenRatio <= 2.5;
-    if (rej != nullptr) { if (! countOk) ++rej->farCount; else if (! lenOk) ++rej->farLen; }
-    return countOk && lenOk;
+    juce::ignoreUnused (ref, bars, rej);
+    return ! ai.empty();
 }
 
 void OllamaGenerator::run()

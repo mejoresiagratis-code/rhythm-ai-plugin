@@ -4143,7 +4143,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.52 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.53 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La IA local aporta lo que escribe, como en la 1.0.58: se quita el filtro «lejos del género» (notas y duración) y los de batería pobre, pad corto, acordes sueltos y mismo ritmo.\n"
+              "• Solo se rehace con reglas lo que sale vacío, con menos de 3 notas o con una sola altura. Las reglas completan siempre lo que falte.\n"
+              "\n"
+              "v2.0.52 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Si la IA local falla o tarda, las reglas del género completan siempre las variaciones pedidas (nunca falta ninguna).\n"
               "• Tiempo máximo de espera a la IA: 150 s la primera variación, 75 s las siguientes y 5 min en total; después, reglas.\n"
               "• El aviso de descartes es más corto (las 3 causas más frecuentes); el detalle completo queda en ia-descartes.log.\n"

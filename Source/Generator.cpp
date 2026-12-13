@@ -1244,6 +1244,37 @@ enum Recipe { RBase, RFill, RSync, RBreak, RResponse, RGhosts, RRoll, RFillSync,
 
 namespace RuleGenerator
 {
+// Ninguna pieza de percusión elegida se queda sin generar (Pablo, 13 dic). Si salió vacía (poca densidad, patrón escaso,
+// loop corto para el riser, o una IA que no escribió nada), se pone un golpe en su sitio más probable.
+void fillEmptyPieces (Track& t, const SongSettings& s)
+{
+    if (t.type != Instrument::Drums) return;
+    if (s.part != Arrange::Groove && s.part != Arrange::Drop) return;   // en intro, build, break y outro los silencios son a propósito
+    const auto& tmpl = s.style.equalsIgnoreCase ("Libre") ? Style::drumsFor ("Libre") : Style::drumsFor (s.style);
+    for (size_t i = 0; i < DrumMap::all().size(); ++i)
+    {
+        auto& piece = DrumMap::all()[i];
+        if (! s.pieces[i].enabled || s.pieces[i].locked) continue;
+        if (std::any_of (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == piece.note; })) continue;
+        const juce::String id (piece.id);
+        if (id == "riser")
+        {
+            const int len = juce::jmin (s.bars * kStepsPerBar, kStepsPerBar);
+            t.notes.push_back ({ s.bars * kStepsPerBar - len, len, piece.note, 100 });
+            continue;
+        }
+        auto prob = defaultPattern (id);
+        for (auto& lt : tmpl.lanes)
+            if (DrumMap::noteFor (lt.piece) == piece.note) prob = lt.prob;
+        int best = -1;
+        float bestP = 0.0f;
+        for (int k = 0; k < 16; ++k) if (prob[(size_t) k] > bestP) { bestP = prob[(size_t) k]; best = k; }
+        if (best < 0) best = 14;
+        t.notes.push_back ({ best * kSixteenth, kSixteenth, piece.note, 85 });   // un solo golpe: no pisa a la densidad
+    }
+    std::sort (t.notes.begin(), t.notes.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
+}
+
 Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progression& prog, const Track* drumTrack, juce::Random& rng, int variation)
 {
     // Los generadores piensan en semicorcheas; luego se pasa a la rejilla fina y se aplican las opciones rítmicas.
@@ -1332,7 +1363,7 @@ static Variation buildVariation (const SongSettings& userSettings, int index, ju
         juce::Random tr (trackSeed (v.seed, info.type));
         auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), tr, index);
         Arrange::shapeTrack (t, s, part, s.bars);
-        if (info.type == Instrument::Drums) applyLockedPieces (t, s, locked);
+        if (info.type == Instrument::Drums) { fillEmptyPieces (t, s); applyLockedPieces (t, s, locked); }
         v.tracks.push_back (std::move (t));
     }
     // Las pistas fijadas mandan: las demás no chocan con ellas.
@@ -1578,6 +1609,7 @@ bool regenerateTrack (Variation& v, const SongSettings& userSettings, Instrument
     juce::Random tr (trackSeed (v.seed, type));
     auto t = generateTrack (type, s, prog, type == Instrument::Drums ? nullptr : v.find (Instrument::Drums), tr, v.index);
     Arrange::shapeTrack (t, s, v.part, s.bars);
+    if (type == Instrument::Drums) fillEmptyPieces (t, s);
     if (type == Instrument::Drums && old != nullptr)
     {
         if (piece >= 0) mergePiece (s, t);

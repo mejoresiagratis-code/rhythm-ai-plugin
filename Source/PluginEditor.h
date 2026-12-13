@@ -650,7 +650,7 @@ public:
     struct Chip { juce::String name, detail; juce::Colour dot; };
     void setChips (std::vector<Chip> c);
     void paint (juce::Graphics&) override;
-    static int idealWidth() { return 3 * 104; }
+    static int idealWidth() { return 3 * 80; }
 private:
     std::vector<Chip> chips;
 };

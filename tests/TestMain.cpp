@@ -469,12 +469,12 @@ int main (int argc, char** argv)
         for (auto& c : s.instruments) c.enabled = true;
         for (auto id : { "clap", "open_hat", "cymbal", "riser" }) s.pieces[(size_t) DrumMap::indexForNote (DrumMap::noteFor (id))].enabled = true;
         {
-            // En loops de 2 compases el riser no sale (subiría cada 2 compases).
+            // En loops de 2 compases el riser sale de un compás (ninguna pieza elegida se queda sin generar, 13 dic).
             s.bars = 2;
             auto shortLoop = RuleGenerator::generateVariation (s, 0, rng, nullptr);
             bool riser = false;
             if (auto* d = shortLoop.find (Instrument::Drums)) for (auto& n : d->notes) riser |= n.pitch == DrumMap::kRiserNote;
-            CHECK (! riser, "riser en loop corto");
+            CHECK (riser, "riser en loop corto");
             // Con la duración elegida en Más sí sale (1 compás al final).
             const int ri = DrumMap::indexForNote (DrumMap::kRiserNote);
             s.pieces[(size_t) ri].extra[0] = 2;
@@ -809,6 +809,24 @@ int main (int argc, char** argv)
             OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloDrums, vp, errp);
             CHECK (vp.find (Instrument::Drums) == nullptr, U ("el crítico descarta la batería pobre de la IA"));
         }
+
+        // Un pluck que repite la misma nota en los 16 pasos se descarta.
+        {
+            juce::Array<juce::var> notes;
+            for (int i = 0; i < 16; ++i) { juce::Array<juce::var> n; n.add (i); n.add (1); n.add (60); n.add (100); notes.add (juce::var (n)); }
+            auto* pistas = new juce::DynamicObject();
+            pistas->setProperty ("pluck", juce::var (notes));
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("pistas", juce::var (pistas));
+            auto* m = new juce::DynamicObject();
+            m->setProperty ("content", juce::JSON::toString (juce::var (c)));
+            auto* r = new juce::DynamicObject();
+            r->setProperty ("message", juce::var (m));
+            Variation vp; juce::String errp;
+            std::vector<Instrument> soloPluck { Instrument::Pluck };
+            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloPluck, vp, errp);
+            CHECK (vp.find (Instrument::Pluck) == nullptr, U ("el crítico descarta el pluck de una sola nota"));
+        }
     }
 
     // 6. Llamada real por HTTP a un Ollama (o a un servidor de pruebas) si se pasa la dirección.
@@ -837,7 +855,7 @@ int main (int argc, char** argv)
 
     // 6b. Ningún instrumento del género se queda sin generar (pedido de Pablo, 13 dic).
     {
-        int empties = 0;
+        int empties = 0, piecesEmpty = 0;
         for (auto& g : Style::genres())
         {
             if (g.profile.name == "Libre") continue;
@@ -853,6 +871,12 @@ int main (int argc, char** argv)
                     s.part = (Arrange::Part) part;
                     juce::Random r (1000 + seed);
                     auto v = RuleGenerator::generateVariation (s, seed, r, nullptr);
+                    if (auto* d = v.find (Instrument::Drums))
+                        for (auto& pc : DrumMap::all())
+                        {
+                            if (std::none_of (d->notes.begin(), d->notes.end(), [&] (const Note& n) { return n.pitch == pc.note; }) && piecesEmpty++ < 40)
+                                std::cout << "  pieza vacía: " << g.profile.name << " " << pc.id << " compases " << s.bars << " semilla " << seed << std::endl;
+                        }
                     for (auto& info : allInstruments())
                     {
                         auto* t = v.find (info.type);

@@ -4126,7 +4126,7 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.39 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.40 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Cada género tiene sus propios acordes: progresiones, tipo de acorde (quintas en hardcore, séptimas en boom bap, novenas en lo-fi), voces del pad y registro del lead. Lo que eliges tú a mano manda.\n"
               "• Densidad propia por pista y género (y el lead una octava arriba en Newstyle, Trap y Drill).\n"
               "• La emoción mueve el swing y el open hat (Groovy más swing, Eufórico con open hat a contratiempo).\n"
@@ -4134,6 +4134,9 @@ juce::String SettingsPanel::changelog()
               "• Ventana de 1440 × 900 por defecto; se guarda el tamaño que le des. La escala (75-200 %) es aparte, en Ajustes.\n"
               "• En la barra de arriba, tres puntos de estado: FL, Claude e IA local.\n"
               "• La ventana siempre cabe en tu pantalla: se mide la ventana real de FL (con su marco) y, si se sale por abajo o por la derecha, el plugin se encoge solo.\n"
+              "• Ninguna pieza de percusión elegida se queda vacía (open hat, tom, hit...); el riser sale también en loops cortos, de un compás.\n"
+              "• La IA local: si escribe un pluck/lead/synth de una sola nota, acordes como notas sueltas o dos instrumentos con el mismo ritmo, ese instrumento se rehace con reglas.\n"
+              "• Los puntos de estado (FL, Claude, IA local) vuelven a verse arriba, más compactos.\n"
               "• Ningún instrumento del género se queda sin generar: si la IA deja uno vacío, se rehace con reglas.\n"
               "• Si la IA local escribe una batería pobre (bombo y caja en los mismos golpes, una pieza en casi todos los pasos o un compás casi vacío), se descarta y esa batería se hace con reglas.\n"
               "\n"
@@ -4586,7 +4589,7 @@ void RhythmAIEditor::resized()
     top.removeFromRight (6);
     newButton.setBounds (top.removeFromRight (74));
     top.removeFromRight (12);
-    if (top.getWidth() > StatusChips::idealWidth() + 260) chips.setBounds (top.removeFromRight (StatusChips::idealWidth()));
+    if (top.getWidth() > StatusChips::idealWidth() + 100) chips.setBounds (top.removeFromRight (StatusChips::idealWidth()));
     else chips.setBounds (0, 0, 0, 0);
     status.setBounds (top);
 

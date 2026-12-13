@@ -1,5 +1,6 @@
 #include "OllamaGenerator.h"
 #include <set>
+#include <map>
 #include <algorithm>
 #include "Tweaks.h"
 #include "Arrange.h"
@@ -195,6 +196,28 @@ static bool drumsLookPoor (const Track& t, int grid, int bars)
     return false;
 }
 
+// Crítico de melódicos: una nota repetida sin cambiar nunca (pluck/lead/synth), acordes tocados como notas sueltas,
+// o dos instrumentos con exactamente el mismo ritmo. Lo que sale pobre se descarta y se rehace con reglas.
+static bool melodicLooksPoor (const Track& t)
+{
+    if (t.notes.size() < 4) return false;
+    std::set<int> pitches;
+    for (auto& n : t.notes) pitches.insert (n.pitch);
+    if ((t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth) && t.notes.size() >= 8 && pitches.size() < 2)
+        return true;
+    if (t.type == Instrument::Chords)
+    {
+        std::map<int, int> perOnset;
+        for (auto& n : t.notes) ++perOnset[n.step];
+        int chordsOnsets = 0;
+        for (auto& kv : perOnset) chordsOnsets += kv.second >= 3 ? 1 : 0;
+        if (chordsOnsets * 2 < (int) perOnset.size()) return true;
+    }
+    return false;
+}
+
+static std::set<int> onsetsOf (const Track& t) { std::set<int> r; for (auto& n : t.notes) r.insert (n.step); return r; }
+
 bool OllamaGenerator::parseVariation (const juce::String& responseBody, const SongSettings& s, const Theory::Progression& prog,
                                       const std::vector<Instrument>& wanted, Variation& out, juce::String& error)
 {
@@ -241,6 +264,16 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
 
         if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) continue;   // se rehace con reglas
         RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
+        if (type != Instrument::Drums && melodicLooksPoor (t)) continue;
+        // Dos melódicos con exactamente el mismo ritmo: el segundo se rehace con reglas.
+        if (type != Instrument::Drums && type != Instrument::Bass && t.notes.size() >= 6)
+        {
+            const auto mine = onsetsOf (t);
+            bool same = false;
+            for (auto& o : out.tracks)
+                if (o.type != Instrument::Drums && o.type != Instrument::Bass && o.notes.size() >= 6 && onsetsOf (o) == mine) same = true;
+            if (same) continue;
+        }
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }
     return ! out.tracks.empty();
@@ -338,6 +371,7 @@ void OllamaGenerator::run()
                     for (auto& n : rules.notes)
                         if (std::none_of (t.notes.begin(), t.notes.end(), [&] (const Note& o) { return o.pitch == n.pitch; }))
                             t.notes.push_back (n);
+                RuleGenerator::fillEmptyPieces (t, s);
                 RuleGenerator::applyLockedPieces (t, s, lockedPtr);
                 full.tracks.push_back (std::move (t));
                 continue;

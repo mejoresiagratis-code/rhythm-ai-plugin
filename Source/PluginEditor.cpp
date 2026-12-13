@@ -4143,7 +4143,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.51 · 13 dic 2026 · Fase 2, semana 1\n"
+    return U ("v2.0.52 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Si la IA local falla o tarda, las reglas del género completan siempre las variaciones pedidas (nunca falta ninguna).\n"
+              "• Tiempo máximo de espera a la IA: 150 s la primera variación, 75 s las siguientes y 5 min en total; después, reglas.\n"
+              "• El aviso de descartes es más corto (las 3 causas más frecuentes); el detalle completo queda en ia-descartes.log.\n"
+              "\n"
+              "v2.0.51 · 13 dic 2026 · Fase 2, semana 1\n"
               "• Ventana: otro método. Se mide dónde está la ventana en la pantalla y cuánto sitio útil le queda desde ahí (sin la barra de Windows), y se encoge justo lo necesario (mínimo 1100 × 600); se recalcula cada vez que FL la mueve. La rejilla puede ser más baja.\n"
               "• El aviso de la IA local cuenta por qué se descarta lo que escribe (sin notas, pocas notas, mismo ritmo, lejos del género...) y lo guarda en %APPDATA%\\RhythmAI\\ia-descartes.log para afinar los filtros con datos reales.\n"
               "\n"

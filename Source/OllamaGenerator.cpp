@@ -1,5 +1,6 @@
 #include "OllamaGenerator.h"
 #include <set>
+#include <chrono>
 #include <iterator>
 #include <map>
 #include <algorithm>
@@ -232,6 +233,19 @@ static int melodicPoorReason (const Track& t)
 
 juce::String IaRejects::shortText() const
 {
+    // Nombres cortos; lo "lejos del género" (notas y duración) va junto. Solo las 3 causas más frecuentes.
+    std::vector<std::pair<int, juce::String>> items {
+        { missing, U ("vacías") }, { few, U ("cortas") }, { oneNote, U ("1-2 notas") }, { padShort, "pad" }, { chordsLoose, "acordes" },
+        { sameRhythm, "ritmo" }, { poorDrums, U ("batería") }, { farCount + farLen, U ("género") } };
+    std::sort (items.begin(), items.end(), [] (const auto& x, const auto& y) { return x.first > y.first; });
+    juce::StringArray p;
+    for (size_t k = 0; k < items.size() && k < 3; ++k)
+        if (items[k].first > 0) p.add (items[k].second + " " + juce::String (items[k].first));
+    return p.joinIntoString (", ");
+}
+
+juce::String IaRejects::fullText() const
+{
     juce::StringArray p;
     if (missing)     p.add (U ("sin notas ") + juce::String (missing));
     if (few)         p.add (U ("pocas ") + juce::String (few));
@@ -242,10 +256,8 @@ juce::String IaRejects::shortText() const
     if (poorDrums)   p.add (U ("batería pobre ") + juce::String (poorDrums));
     if (farCount)    p.add (U ("lejos del género (notas) ") + juce::String (farCount));
     if (farLen)      p.add (U ("lejos del género (duración) ") + juce::String (farLen));
-    return p.joinIntoString (", ");
+    return p.isEmpty() ? U ("sin descartes") : p.joinIntoString (", ");
 }
-
-juce::String IaRejects::fullText() const { return shortText().isEmpty() ? U ("sin descartes") : shortText(); }
 
 static std::set<int> onsetsOf (const Track& t) { std::set<int> r; for (auto& n : t.notes) r.insert (n.step); return r; }
 
@@ -355,6 +367,8 @@ void OllamaGenerator::run()
     const auto moods = Mood::plan (settings, settings.variations, rng);
     int produced = 0, delivered = 0, aiTracks = 0, ruleTracks = 0;
     IaRejects totalRej;
+    int aiFailures = 0;
+    const auto startedAt = std::chrono::steady_clock::now();
     juce::String lastError;
 
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
@@ -388,13 +402,14 @@ void OllamaGenerator::run()
 
         juce::String error;
         bool ok = false;
-        if (! wanted.empty())
+        const bool aiDown = aiFailures >= 2 || (std::chrono::steady_clock::now() - startedAt) > std::chrono::minutes (5);
+        if (! wanted.empty() && ! aiDown)
         {
             int status = 0;
             auto url = juce::URL (hostUrl + "/api/chat").withPOSTData (buildRequestBody (s, prog, modelName, wanted));
             auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
                                .withExtraHeaders ("Content-Type: application/json\r\n")
-                               .withConnectionTimeoutMs (240000)
+                               .withConnectionTimeoutMs (i == 0 ? 150000 : 75000)   // la 1.ª tarda más (carga el modelo); si no llega, lo cubren las reglas
                                .withStatusCode (&status)
                                .withHttpRequestCmd ("POST");
 
@@ -408,9 +423,11 @@ void OllamaGenerator::run()
 
         if (! ok && ! wanted.empty())
         {
-            lastError = error;
-            if (error == "no se pudo conectar con Ollama") break;   // no tiene sentido reintentar el resto
+            if (aiDown) { if (lastError.isEmpty()) lastError = U ("sin respuesta a tiempo"); }
+            else { lastError = error; ++aiFailures; }
+            // Nunca faltan variaciones: lo que la IA no entregue (o tras 2 fallos seguidos, todo lo que quede) lo hacen las reglas.
         }
+        else if (ok) aiFailures = 0;
 
         // Lo que la IA no haya escrito (o los bloqueados) se completa con reglas.
         Variation full;
@@ -494,8 +511,8 @@ void OllamaGenerator::run()
     juce::String summary;
     if (produced > 0 || (delivered > 0 && totalRej.total() > 0 && lastError.isEmpty()))
     {
-        summary = "Listo: " + juce::String (delivered) + U (" variaciones. IA: ") + juce::String (aiTracks) + " de " + juce::String (aiTracks + ruleTracks)
-                  + U (" pistas. Descartes: ") + totalRej.fullText() + ".";
+        summary = "Listo: " + juce::String (delivered) + U (" variaciones. IA ") + juce::String (aiTracks) + "/" + juce::String (aiTracks + ruleTracks)
+                  + U (" pistas") + (totalRej.total() > 0 ? U (" · descartes: ") + totalRej.shortText() : juce::String());
         // Registro con el detalle, para afinar los filtros con datos reales.
         auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI");
         dir.createDirectory();
@@ -503,6 +520,6 @@ void OllamaGenerator::run()
                                                           + "/" + juce::String (aiTracks + ruleTracks) + "  " + totalRej.fullText() + "\n");
     }
     else
-        summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
+        summary = U ("Ollama no respondió a tiempo (") + lastError + U ("). Las ") + juce::String (delivered) + U (" variaciones son del motor de reglas del género.");
     post ([this, summary] { onStatus (summary, true); });
 }

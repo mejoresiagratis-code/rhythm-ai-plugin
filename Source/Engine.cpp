@@ -46,7 +46,11 @@ std::vector<Variation> generate (const SongSettings& s, int count, juce::int64 s
         auto v = RuleGenerator::generateVariation (s, i, r, locked, moods[i], ch);
         for (int tries = 0; freeChords && tries < 16; ++tries)
         {
-            const bool repeatsBatch = used.contains (v.chords);
+            // 2.0.62: como mucho 2 variaciones de la tanda acaban en el mismo acorde (en Techno salían las 4 en Mi).
+            const auto ending = juce::StringArray::fromTokens (v.chords, " ", {});
+            int sameEnding = 0;
+            for (auto& u : used) if (juce::StringArray::fromTokens (u, " ", {}).joinIntoString (" ").endsWith (" " + ending[ending.size() - 1])) ++sameEnding;
+            const bool repeatsBatch = used.contains (v.chords) || (tries < 10 && sameEnding >= 2);
             const bool repeatsLast = avoidChords != nullptr && tries < 10 && avoidChords->contains (v.chords);
             if (! repeatsBatch && ! repeatsLast) break;
             v = RuleGenerator::generateVariation (s, i, r, locked, moods[i], ch);

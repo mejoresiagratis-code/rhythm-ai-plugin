@@ -378,10 +378,10 @@ namespace
             }
 
             // 2.0.61 (#51): remate del bombo al final de cada frase de 4 compases (bombo a negras con "Según género"):
-            // un golpe extra antes del 4, un corte en el último tiempo (antes de volver) o doble golpe. Uno por variación.
+            // un golpe extra antes del 4, un corte en el último tiempo (antes de volver) o doble golpe. Uno por variación, siempre.
             if (id == "kick" && cfg.pattern == 0 && validStepsPerBar (s.stepsPerBar) >= 16 && hasAnchors && prob[0] >= 0.99f && prob[4] >= 0.99f && prob[8] >= 0.99f)
             {
-                const int remate = rng.nextInt (4);   // 0 nada, 1 golpe extra, 2 corte, 3 doble
+                const int remate = 1 + rng.nextInt (3);   // 1 golpe extra, 2 corte, 3 doble (2.0.62: siempre hay remate)
                 for (int end = juce::jmin (4, s.bars) * 16; remate != 0 && end <= total; end += juce::jmin (4, s.bars) * 16)
                 {
                     const int lastBeat = end - 4;
@@ -1402,8 +1402,16 @@ Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progr
         auto poor = [&s] (const Track& x)
         {
             int first = 1 << 30;
-            for (auto& n : x.notes) first = juce::jmin (first, n.step);
-            return (int) x.notes.size() < s.bars * 2 || first >= kStepsPerBar;
+            std::vector<int> perBar ((size_t) juce::jmax (1, s.bars), 0);
+            for (auto& n : x.notes)
+            {
+                first = juce::jmin (first, n.step);
+                if (const int b = n.step / kStepsPerBar; b >= 0 && b < s.bars) ++perBar[(size_t) b];
+            }
+            // 2.0.62: tampoco vale un compás casi vacío (menos de 2 notas) antes del último.
+            bool emptyBar = false;
+            for (int b = 0; b + 1 < s.bars; ++b) emptyBar |= perBar[(size_t) b] < 2;
+            return (int) x.notes.size() < s.bars * 2 || first >= kStepsPerBar || emptyBar;
         };
         for (int tries = 0; tries < 8 && poor (t); ++tries)
         {

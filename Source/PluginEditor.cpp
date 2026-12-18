@@ -4207,7 +4207,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.61 · 13 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+    return U ("v2.0.62 · 14 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Lead, pluck y synth: tampoco vale un compás casi vacío (menos de 2 notas) antes del último; se vuelve a sortear (en House, la Sobria dejaba el compás 2 casi vacío).\n"
+              "• Bombo a negras: el remate al final de cada frase sale siempre, también en la Recta.\n"
+              "• Acordes: como mucho 2 variaciones de una tanda acaban en el mismo acorde (en Techno salían las 4 en Mi).\n"
+              "\n"
+              "v2.0.61 · 13 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
               "• Lead, pluck y synth: si una línea sale pobre (menos de 2 notas por compás o empieza pasado el primer compás) se vuelve a sortear; la Sobria ya no baja la densidad por debajo de 0,3.\n"
               "• Acordes: el plugin recuerda las 3 últimas tandas y evita repetir sus progresiones (antes solo la última).\n"
               "• Bajo: antes de cada cambio de acorde, a veces nota de paso hacia el siguiente o salto de octava (no en el reverse bass de hardstyle ni en el rumble).\n"

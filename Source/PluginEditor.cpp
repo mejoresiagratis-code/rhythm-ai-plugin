@@ -4207,7 +4207,11 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.62 · 14 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+    return U ("v2.0.63 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Bombo a negras: el remate de la frase sale de verdad siempre (en Techno, la Recta quedaba a veces con 4 negras iguales): el golpe extra busca un hueco libre y el corte vale también al final del loop. En la familia Hardcore, donde el bombo hace de bajo, no se corta: golpe extra o doble.\n"
+              "• Synth: si un compás (antes del último) se queda sin ningún golpe, se vuelve a sortear (en House Sobria salía un solo acorde en los compases 1 y 4).\n"
+              "\n"
+              "v2.0.62 · 14 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
               "• Lead, pluck y synth: tampoco vale un compás casi vacío (menos de 2 notas) antes del último; se vuelve a sortear (en House, la Sobria dejaba el compás 2 casi vacío).\n"
               "• Bombo a negras: el remate al final de cada frase sale siempre, también en la Recta.\n"
               "• Acordes: como mucho 2 variaciones de una tanda acaban en el mismo acorde (en Techno salían las 4 en Mi).\n"

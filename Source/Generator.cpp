@@ -1,4 +1,5 @@
 #include "Generator.h"
+#include <set>
 #include "Mood.h"
 #include "Melody.h"
 #include "Rhythm.h"
@@ -381,13 +382,22 @@ namespace
             // un golpe extra antes del 4, un corte en el último tiempo (antes de volver) o doble golpe. Uno por variación, siempre.
             if (id == "kick" && cfg.pattern == 0 && validStepsPerBar (s.stepsPerBar) >= 16 && hasAnchors && prob[0] >= 0.99f && prob[4] >= 0.99f && prob[8] >= 0.99f)
             {
-                const int remate = 1 + rng.nextInt (3);   // 1 golpe extra, 2 corte, 3 doble (2.0.62: siempre hay remate)
+                // En la familia Hardcore el bombo hace de bajo: ahí no se corta (solo golpe extra o doble).
+                const bool kickIsBass = genreFor (s.style).family == "Hardcore";
+                int remate = 1 + rng.nextInt (3);   // 1 golpe extra, 2 corte, 3 doble (2.0.62: siempre hay remate)
+                if (kickIsBass && remate == 2) remate = 3;
                 for (int end = juce::jmin (4, s.bars) * 16; remate != 0 && end <= total; end += juce::jmin (4, s.bars) * 16)
                 {
                     const int lastBeat = end - 4;
                     auto has = [&t, &piece] (int st) { return std::any_of (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.step == st && n.pitch == piece.note; }); };
-                    if (remate == 1 && ! has (lastBeat - 2)) t.notes.push_back ({ lastBeat - 2, 1, piece.note, humanize (baseVel - 15, rng) });
-                    else if (remate == 2 && end < total)
+                    // 2.0.63: el golpe extra busca un hueco libre (antes, si ya había bombo ahí, no quedaba remate) y el
+                    // corte también vale al final del loop (antes, en un loop de 4 compases, el corte no hacía nada).
+                    if (remate == 1)
+                    {
+                        for (int st : { lastBeat - 2, lastBeat + 2, lastBeat - 1, lastBeat + 3 })
+                            if (! has (st)) { t.notes.push_back ({ st, 1, piece.note, humanize (baseVel - 15, rng) }); break; }
+                    }
+                    else if (remate == 2)
                         t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == piece.note && n.step >= lastBeat && n.step < end; }), t.notes.end());
                     else if (remate == 3)
                     {
@@ -1399,18 +1409,20 @@ Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progr
     if ((type == Instrument::Lead || type == Instrument::Pluck || type == Instrument::Synth)
         && s.instruments[(size_t) type].density >= 0.3f && ! s.instruments[(size_t) type].locked)
     {
-        auto poor = [&s] (const Track& x)
+        auto poor = [&s, type] (const Track& x)
         {
             int first = 1 << 30;
-            std::vector<int> perBar ((size_t) juce::jmax (1, s.bars), 0);
+            std::vector<std::set<int>> perBar ((size_t) juce::jmax (1, s.bars));
             for (auto& n : x.notes)
             {
                 first = juce::jmin (first, n.step);
-                if (const int b = n.step / kStepsPerBar; b >= 0 && b < s.bars) ++perBar[(size_t) b];
+                if (const int b = n.step / kStepsPerBar; b >= 0 && b < s.bars) perBar[(size_t) b].insert (n.step);
             }
-            // 2.0.62: tampoco vale un compás casi vacío (menos de 2 notas) antes del último.
+            // 2.0.62: tampoco vale un compás casi vacío antes del último (se cuentan golpes, no notas: un acorde es
+            // un golpe). Lead y pluck: menos de 2 golpes; synth (stabs): ninguno (2.0.63, House Sobria).
+            const size_t minHits = type == Instrument::Synth ? 1 : 2;
             bool emptyBar = false;
-            for (int b = 0; b + 1 < s.bars; ++b) emptyBar |= perBar[(size_t) b] < 2;
+            for (int b = 0; b + 1 < s.bars; ++b) emptyBar |= perBar[(size_t) b].size() < minHits;
             return (int) x.notes.size() < s.bars * 2 || first >= kStepsPerBar || emptyBar;
         };
         for (int tries = 0; tries < 8 && poor (t); ++tries)

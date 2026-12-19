@@ -358,6 +358,29 @@ int main (int argc, char** argv)
                            U ("el lead del carácter ") << kv.first << U (" no sale más pobre que el de la Recta"));
                 CHECK (poor == 0, U ("ningún lead con muy pocas notas o que empiece pasado el primer compás: ") << poor);
             }
+            // 2.0.63: con bombo a negras, el último compás de cada frase nunca es igual al anterior (siempre hay remate).
+            {
+                int same = 0, checked = 0;
+                for (auto& st : { "Techno", "Hardstyle", "House", "Gabber 90s" })
+                    for (int sd = 1; sd <= 30; ++sd)
+                    {
+                        SongSettings x;
+                        x.style = st;
+                        x.bpm = genreFor (x.style).bpm;
+                        x.bars = 4;
+                        applyGenreTracks (x);
+                        for (auto& v : Engine::generate (x, 4, sd * 104729))
+                            if (auto* d = v.find (Instrument::Drums))
+                            {
+                                std::set<int> b3, b4;
+                                for (auto& n : d->notes)
+                                    if (n.pitch == 36) { if (n.step / kStepsPerBar == 2) b3.insert (n.step % kStepsPerBar); if (n.step / kStepsPerBar == 3) b4.insert (n.step % kStepsPerBar); }
+                                if (b3.size() == 4 && b3 == b4) { ++same; if (same <= 3) std::cout << "    sin remate: " << st << " " << sd * 104729 << " " << v.name << std::endl; }
+                                ++checked;
+                            }
+                    }
+                CHECK (same == 0, U ("el bombo a negras siempre remata la frase: ") << same << " de " << checked);
+            }
             // Rehacer una pista con su carácter da lo mismo que al generarla.
             auto copy = t1[1];
             RuleGenerator::regenerateTrack (copy, hs, Instrument::Lead, -1);

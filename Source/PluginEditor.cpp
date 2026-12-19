@@ -2662,7 +2662,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     // Al elegir un género se proponen su tempo y su escala típicos (se pueden cambiar).
     styleBox.onChange = [this]
     {
-        if (styleBox.getSelectedItemIndex() < 0) return;     // texto libre: no toca nada
+        // Escrito a mano (2.0.64): si el texto nombra un género, se aplica igual que al elegirlo de la lista.
+        if (styleBox.getSelectedItemIndex() < 0 && ! Style::known (styleBox.getText())) return;   // texto libre sin género
         auto& g = genreFor (styleBox.getText());
         bpmSlider.setValue (g.bpm, juce::dontSendNotification);
         scaleBox.setSelectedItemIndex (g.minor ? 1 : 0, juce::dontSendNotification);
@@ -4207,7 +4208,12 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.63 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+    return U ("v2.0.64 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Las tarjetas de variación salen siempre en el mismo orden: Recta, Llena, Sobria y Síncopas.\n"
+              "• Si escribes el género a mano (por ejemplo \"house\"), el tempo, la escala y las pistas se ajustan igual que al elegirlo de la lista.\n"
+              "• Synth: un compás con un solo golpe corto también se vuelve a sortear (House Sobria).\n"
+              "\n"
+              "v2.0.63 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
               "• Bombo a negras: el remate de la frase sale de verdad siempre (en Techno, la Recta quedaba a veces con 4 negras iguales): el golpe extra busca un hueco libre y el corte vale también al final del loop. En la familia Hardcore, donde el bombo hace de bajo, no se corta: golpe extra o doble.\n"
               "• Synth: si un compás (antes del último) se queda sin ningún golpe, se vuelve a sortear (en House Sobria salía un solo acorde en los compases 1 y 4).\n"
               "\n"

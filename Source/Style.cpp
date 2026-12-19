@@ -212,6 +212,15 @@ const Genre& find (const juce::String& style)
     return d.genres.back();
 }
 
+bool known (const juce::String& style)
+{
+    if (style.trim().isEmpty()) return false;
+    const auto& d = data();
+    for (auto& g : d.genres) if (style.containsIgnoreCase (g.profile.name)) return true;
+    for (auto& a : d.aliases) if (style.containsIgnoreCase (a.first) && named (a.second) != nullptr) return true;
+    return false;
+}
+
 const Drums& drumsFor (const juce::String& style)
 {
     const auto& g = find (style);

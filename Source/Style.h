@@ -43,6 +43,7 @@ namespace Style
 
     const std::vector<Genre>& genres();                 // en el orden de la lista
     const Genre& find (const juce::String& style);      // el género que reconoce el texto (o el de por defecto)
+    bool known (const juce::String& style);             // true si el texto nombra un género o un alias suyo
     const Drums& drumsFor (const juce::String& style);  // sin batería propia: la del primer género que la tiene
     const std::vector<const Drums*>& allDrums();        // las de todos los géneros que la tienen (para Libre)
 

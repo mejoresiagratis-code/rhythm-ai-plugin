@@ -312,6 +312,15 @@ int main (int argc, char** argv)
             CHECK (names.size() == 4, U ("tanda: 4 nombres distintos"));
             CHECK (chordsSeen.size() == 4, U ("tanda: 4 progresiones distintas"));
             CHECK (chars == std::set<int> ({ 0, 1, 2, 3 }), U ("tanda: Recta, Llena, Síncopas y Sobria"));
+            // 2.0.64: siempre en el mismo orden (Recta, Llena, Sobria, Síncopas), con cualquier semilla.
+            for (juce::int64 sd : { 1, 777, 4242, 99999 })
+            {
+                const auto t = Engine::generate (hs, 4, sd);
+                CHECK (t[0].character == 0 && t[1].character == 1 && t[2].character == 3 && t[3].character == 2,
+                       U ("tanda: orden fijo Recta, Llena, Sobria, Síncopas (semilla ") << (int) sd << ")");
+            }
+            CHECK (Style::known ("house") && Style::known ("hardstyle") && ! Style::known ("") && ! Style::known ("zzz"),
+                   U ("género escrito a mano: se reconoce (house, hardstyle) y no inventa uno con texto vacío o raro"));
             const auto t2 = Engine::generate (hs, 4, 778, nullptr, &prev);
             int repeated = 0;
             for (auto& v : t2) repeated += prev.contains (v.chords) ? 1 : 0;

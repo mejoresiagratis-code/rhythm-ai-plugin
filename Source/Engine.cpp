@@ -27,14 +27,9 @@ std::vector<Variation> generate (const SongSettings& s, int count, juce::int64 s
 {
     juce::Random r (seed);
     const auto moods = Mood::plan (s, count, r);   // "Al azar": una emoción distinta en cada variación
-    // Carácter de cada variación (2.0.60): las 4 primeras, claramente distintas (Recta, Llena, Sobria y Síncopas en
-    // orden al azar); las demás, el resto de recetas. Con su propio generador para no mover los sorteos de siempre.
-    juce::Random cr (seed ^ 0x5DEECE66Dll);
-    std::vector<int> first { 0, 1, 3, 2 }, rest { 4, 5, 6, 7 };
-    for (int i = (int) first.size() - 1; i > 0; --i) std::swap (first[(size_t) i], first[(size_t) cr.nextInt (i + 1)]);
-    for (int i = (int) rest.size() - 1; i > 0; --i) std::swap (rest[(size_t) i], rest[(size_t) cr.nextInt (i + 1)]);
-    std::vector<int> order = first;
-    order.insert (order.end(), rest.begin(), rest.end());
+    // Carácter de cada variación: siempre en el mismo orden (2.0.64, pedido de Pablo): Recta, Llena, Sobria,
+    // Síncopas y después el resto de recetas.
+    const std::vector<int> order { 0, 1, 3, 2, 4, 5, 6, 7 };
 
     // Acordes: sin repetir dentro de la tanda y, si se puede, tampoco los de la tanda anterior (memoria del plugin).
     const bool freeChords = s.chordsText.trim().isEmpty() && s.part != Arrange::Song;

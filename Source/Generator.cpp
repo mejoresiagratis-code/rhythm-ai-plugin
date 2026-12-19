@@ -1413,16 +1413,27 @@ Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progr
         {
             int first = 1 << 30;
             std::vector<std::set<int>> perBar ((size_t) juce::jmax (1, s.bars));
+            std::vector<int> longest ((size_t) juce::jmax (1, s.bars), 0);
             for (auto& n : x.notes)
             {
                 first = juce::jmin (first, n.step);
-                if (const int b = n.step / kStepsPerBar; b >= 0 && b < s.bars) perBar[(size_t) b].insert (n.step);
+                if (const int b = n.step / kStepsPerBar; b >= 0 && b < s.bars)
+                {
+                    perBar[(size_t) b].insert (n.step);
+                    longest[(size_t) b] = juce::jmax (longest[(size_t) b], n.length);
+                }
             }
             // 2.0.62: tampoco vale un compás casi vacío antes del último (se cuentan golpes, no notas: un acorde es
-            // un golpe). Lead y pluck: menos de 2 golpes; synth (stabs): ninguno (2.0.63, House Sobria).
+            // un golpe). Lead y pluck: menos de 2 golpes; synth (stabs): ninguno (2.0.63, House Sobria) o, desde la
+            // 2.0.64, un solo golpe corto (menos de un tiempo).
             const size_t minHits = type == Instrument::Synth ? 1 : 2;
             bool emptyBar = false;
-            for (int b = 0; b + 1 < s.bars; ++b) emptyBar |= perBar[(size_t) b].size() < minHits;
+            for (int b = 0; b + 1 < s.bars; ++b)
+            {
+                const auto hits = perBar[(size_t) b].size();
+                emptyBar |= hits < minHits;
+                if (type == Instrument::Synth && hits == 1 && longest[(size_t) b] < kStepsPerBar / 4) emptyBar = true;
+            }
             return (int) x.notes.size() < s.bars * 2 || first >= kStepsPerBar || emptyBar;
         };
         for (int tries = 0; tries < 8 && poor (t); ++tries)

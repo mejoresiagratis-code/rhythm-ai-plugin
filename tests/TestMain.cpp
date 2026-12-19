@@ -21,6 +21,7 @@
 #include "../Source/Style.h"
 #include "../Source/Engine.h"
 #include "../Source/Compose.h"
+#include "../Source/FlSend.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -2253,6 +2254,63 @@ int main (int argc, char** argv)
             SongSettings j; j.part = Arrange::Outro;
             SongSettings k; k.fromVar (j.toVar());
             CHECK (k.part == Arrange::Outro, U ("la parte no se guarda en el proyecto"));
+        }
+    }
+
+    // ---- Fase 2 #32: Enviar a FL (mapa por nombre, pasos, deshacer y script del piano roll)
+    {
+        using Engine::Clip;
+        const std::vector<FlSend::Channel> chans { { 0, "Kick 909" }, { 1, "Clap" }, { 2, "Open HH" }, { 3, "Closed hat" }, { 4, "Serum Bass" }, { 5, "Lead screech" } };
+        CHECK (FlSend::propose ("kick", chans, {}) == 0 && FlSend::propose ("clap", chans, {}) == 1, U ("enviar: kick y clap por nombre"));
+        CHECK (FlSend::propose ("hat", chans, {}) == 3, U ("enviar: el hat cerrado no va al open"));
+        CHECK (FlSend::propose ("bajo", chans, {}) == 4 && FlSend::propose ("lead", chans, {}) == 5, U ("enviar: bajo y lead por nombre"));
+        CHECK (FlSend::propose ("kick", chans, { 0 }) == -1 && FlSend::propose ("tom", chans, {}) == -1, U ("enviar: sin canal libre o sin nombre parecido, no se propone"));
+        CHECK (FlSend::labelFor ("kick+clap") == "Kick + Clap" && FlSend::isDrumPiece ("kick+clap") && ! FlSend::isDrumPiece ("bajo"), U ("enviar: piezas juntas"));
+
+        Clip kick; kick.track = "kick"; kick.ppq = 96; kick.bars = 2;
+        kick.notes = { { 0, 24, 36, 110 }, { 96, 24, 36, 100 }, { 384, 24, 36, 90 } };
+        std::map<int, int> steps; int total = 0;
+        CHECK (FlSend::toSteps (kick, steps, total) && total == 32 && steps.size() == 3 && steps[4] == 100 && steps[16] == 90, U ("enviar: kick a pasos de 1/16"));
+        Clip roll = kick; roll.notes.push_back ({ 8, 8, 36, 80 });
+        CHECK (! FlSend::toSteps (roll, steps, total), U ("enviar: un redoble fuera de 1/16 va al piano roll"));
+        Clip riser = kick; riser.track = "riser";
+        CHECK (! FlSend::toSteps (riser, steps, total), U ("enviar: el riser va al piano roll"));
+
+        FlSend::toSteps (kick, steps, total);
+        std::vector<int> before ((size_t) total, 0);
+        before[0] = 1; before[8] = 1;   // había pasos en 1 y 9
+        const auto calls = FlSend::stepCalls (7, 2, before, steps, total);
+        // apaga el 8, enciende 4 y 16 (el 0 ya estaba), y luego 3 velocities en el pattern 2
+        CHECK (calls.size() == 6 && calls[0] == "call channels.setGridBit 7 8 0" && calls[1] == "call channels.setGridBit 7 4 1"
+               && calls[3].startsWith ("call channels.setStepParameterByIndex 7 2 0 1 110"), U ("enviar: solo cambia lo necesario y la velocity va después"));
+        const auto undo = FlSend::undoStepCalls (7, before, steps);
+        CHECK (undo.size() == 3 && undo.contains ("call channels.setGridBit 7 8 1") && undo.contains ("call channels.setGridBit 7 16 0")
+               && ! undo.contains ("call channels.setGridBit 7 0 0"), U ("enviar: deshacer vuelve a lo de antes"));
+        const auto all = FlSend::stepCalls (7, 2, {}, steps, 4);
+        CHECK (all.contains ("call channels.setGridBit 7 1 0") && all.contains ("call channels.setGridBit 7 0 1"), U ("enviar: sin lectura previa se apaga todo antes"));
+        const auto b = FlSend::batch (calls, 4);
+        CHECK (b.size() == 2 && b[0].startsWith ("multi call ") && b[0].contains (" | "), U ("enviar: órdenes en grupos pequeños"));
+        CHECK (FlSend::parseBits ("1\n0\n!TypeError: x\n1") == std::vector<int> ({ 1, 0, 0, 1 }), U ("enviar: leer los pasos de FL"));
+
+        Clip bass; bass.track = "bajo"; bass.ppq = 96; bass.bars = 1; bass.notes = { { 0, 48, 40, 127 } };
+        const auto py = FlSend::sendScript (bass, false, juce::File ("/tmp/rai_antes.json"), juce::File ("/tmp/rai_hecho.txt"), 0);
+        CHECK (py.contains ("(0, 48, 40, 1") && py.contains ("ENVIO = 0\n") && py.contains ("clearNotes(True)") && py.contains ("json.dump"), U ("enviar: script del piano roll"));
+        const auto pyDrum = FlSend::sendScript (kick, true, juce::File ("/tmp/a.json"), juce::File ("/tmp/b.txt"), 3);
+        CHECK (pyDrum.contains ("(96, 24, 60,") && ! pyDrum.contains (", 36,"), U ("enviar: las piezas van en C5 en su canal"));
+        CHECK (FlSend::restoreScript (juce::File ("/tmp/a.json"), juce::File ("/tmp/b.txt"), 1).contains ("json.load"), U ("enviar: script de deshacer"));
+        if (auto pyexe = juce::File ("/usr/bin/python3"); pyexe.existsAsFile())
+        {
+            // Que los dos scripts sean Python válido (se compilan, sin ejecutarlos: flpianoroll solo existe en FL).
+            auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rai_envio_test.py");
+            for (auto& code : { py, FlSend::restoreScript (juce::File ("/tmp/a.json"), juce::File ("/tmp/b.txt"), 1) })
+            {
+                tmp.replaceWithText (code);
+                juce::ChildProcess cp;
+                cp.start (juce::StringArray { pyexe.getFullPathName(), "-c", "import sys; compile(open(sys.argv[1]).read(), 'x', 'exec')", tmp.getFullPathName() });
+                const auto out = cp.readAllProcessOutput();
+                CHECK (cp.getExitCode() == 0, U ("enviar: el script es Python válido ") + out);
+            }
+            tmp.deleteFile();
         }
     }
 

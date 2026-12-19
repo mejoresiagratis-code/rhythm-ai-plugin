@@ -11,6 +11,7 @@
 #include "McpFormat.h"
 #include "McpServer.h"
 #include "FlProject.h"
+#include "FlSender.h"
 #include "SamplePlayer.h"
 #include "HostedPlugins.h"
 #include "FlpReader.h"
@@ -185,6 +186,13 @@ public:
     juce::String mcpStatus() const { return mcp.statusText(); }
     McpServer& getMcp() { return mcp; }
     FlProject& getFl() { return flProject; }   // FL Link en solo lectura (#28)
+    // Enviar a FL (#32): pistas y piezas de la variación elegida (sin las silenciadas) y el mapa pista -> canal de FL.
+    FlSender& getFlSender() { return flSender; }
+    std::vector<Engine::Clip> clipsToSend() const;
+    juce::String flMapName (const juce::String& track) const;     // nombre del canal de FL guardado ("" = no enviar)
+    int flMapIndex (const juce::String& track) const;             // -1 si no hay
+    void setFlMap (const juce::String& track, int index, const juce::String& name);
+    bool flCopyPattern = true;                                    // copia del pattern antes de enviar (por defecto, sí)
     // Nombre de esta instancia para Claude (vacío = el del canal de FL o "Rhythm AI N"); se guarda con el proyecto.
     void setInstanceName (const juce::String& name) { mcp.setInstanceName (name); }
     void updateTrackProperties (const TrackProperties& props) override { mcp.setHostName (props.name); }
@@ -366,6 +374,8 @@ private:
 
     // Antes que mcp: el servidor (que lo usa desde su hilo) se destruye primero.
     FlProject flProject;
+    FlSender flSender { flProject };
+    juce::var flMap { new juce::DynamicObject() };   // pista -> { "canal": índice, "nombre": nombre }; se guarda con el proyecto
 
     // El último miembro: se destruye el primero y deja de atender a Claude antes que nada.
     McpServer mcp { [this] (const juce::var& cmd) { return handleMcpCommand (cmd); } };

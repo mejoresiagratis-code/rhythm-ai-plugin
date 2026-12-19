@@ -2742,6 +2742,10 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     flButton.onClick = [this] { showFlProject(); };
     flButton.setTooltip (U ("Ver lo que hay en tu proyecto de FL (canales, mixer, patterns), sin cambiar nada."));
     addAndMakeVisible (flButton);
+    sendFlButton.onClick = [this] { showSendToFl(); };
+    sendFlButton.setTooltip (U ("Manda cada pista y cada pieza de la variación elegida al canal de tu proyecto de FL que elijas (kick al canal 1, clap al 2...). Se puede deshacer."));
+    sendFlButton.setColour (juce::TextButton::buttonColourId, Palette::accent.withAlpha (0.35f));
+    addAndMakeVisible (sendFlButton);
     patternsButton.onClick = [this] { showPatterns(); };
     patternsButton.setTooltip (U ("Lista de patrones por género: el valor real de cada ajuste, de dónde sale y comparado con otro género."));
     addAndMakeVisible (patternsButton);
@@ -3025,6 +3029,7 @@ RhythmAIEditor::~RhythmAIEditor()
 {
     proc.removeChangeListener (this);
     if (flWindow != nullptr) delete flWindow.getComponent();   // usa el FlProject del procesador
+    if (sendWindow != nullptr) delete sendWindow.getComponent();
     if (patternsWindow != nullptr) delete patternsWindow.getComponent();
     if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     tooltips.reset();
@@ -3703,6 +3708,229 @@ void RhythmAIEditor::showFlProject()
     flWindow = o.launchAsync();
 }
 
+// ----------------------------------------------------------------------------- Enviar a FL (#32)
+
+namespace
+{
+    // Cada pista y pieza de la variación elegida -> el canal real del proyecto que elige Pablo (pedido del 19 dic:
+    // "kick a channel 1, clap a channel 2"). Se propone por el nombre del canal y se guarda con el proyecto.
+    class SendToFlPanel : public juce::Component
+    {
+    public:
+        explicit SendToFlPanel (RhythmAIProcessor& p) : proc (p), fl (p.getFl()), sender (p.getFlSender())
+        {
+            title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            title.setColour (juce::Label::textColourId, Palette::text);
+            addAndMakeVisible (title);
+            note.setText (U ("Elige a qué canal de tu proyecto va cada pista. La batería en semicorcheas va a los pasos del "
+                             "Channel Rack; lo demás, al piano roll del canal. Se escribe en el pattern que tengas abierto en FL. "
+                             "Deshacer último envío vuelve a dejar lo que había."), juce::dontSendNotification);
+            note.setColour (juce::Label::textColourId, Palette::text.withAlpha (0.7f));
+            note.setFont (juce::FontOptions (13.0f));
+            addAndMakeVisible (note);
+            readButton.onClick = [this] { readChannels(); };
+            addAndMakeVisible (readButton);
+            copyToggle.setToggleState (proc.flCopyPattern, juce::dontSendNotification);
+            copyToggle.onClick = [this] { proc.flCopyPattern = copyToggle.getToggleState(); };
+            copyToggle.setTooltip (U ("Antes de escribir, FL hace una copia del pattern (como red de seguridad)."));
+            addAndMakeVisible (copyToggle);
+            sendButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
+            sendButton.setColour (juce::TextButton::textColourOffId, Palette::bg);
+            sendButton.onClick = [this] { doSend(); };
+            undoButton.onClick = [this] { doUndo(); };
+            addAndMakeVisible (sendButton);
+            addAndMakeVisible (undoButton);
+            progress.setColour (juce::Label::textColourId, Palette::text);
+            progress.setFont (juce::FontOptions (13.0f));
+            progress.setJustificationType (juce::Justification::topLeft);
+            addAndMakeVisible (progress);
+            viewport.setViewedComponent (&rows, false);
+            viewport.setScrollBarsShown (true, false);
+            addAndMakeVisible (viewport);
+            sender.onProgress = [safe = juce::Component::SafePointer<SendToFlPanel> (this)] (const juce::String& t)
+            {
+                if (safe != nullptr) safe->progress.setText (t, juce::dontSendNotification);
+            };
+            buildRows();
+            if (FlSend::channelsFrom (fl.lastRead ("canales")).empty()) readChannels();
+            refreshButtons();
+        }
+        ~SendToFlPanel() override { sender.onProgress = nullptr; }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto top = r.removeFromTop (30);
+            readButton.setBounds (top.removeFromRight (130).reduced (0, 2));
+            title.setBounds (top);
+            note.setBounds (r.removeFromTop (52));
+            r.removeFromTop (4);
+            auto bottom = r.removeFromBottom (34);
+            sendButton.setBounds (bottom.removeFromRight (120).reduced (0, 2));
+            bottom.removeFromRight (6);
+            undoButton.setBounds (bottom.removeFromRight (170).reduced (0, 2));
+            copyToggle.setBounds (bottom);
+            progress.setBounds (r.removeFromBottom (54));
+            r.removeFromBottom (4);
+            viewport.setBounds (r);
+            layoutRows();
+        }
+
+    private:
+        struct Row { juce::String track; std::unique_ptr<juce::Label> label; std::unique_ptr<juce::ComboBox> box; };
+
+        void buildRows()
+        {
+            clips = proc.clipsToSend();
+            const auto chans = FlSend::channelsFrom (fl.lastRead ("canales"));
+            items.clear();
+            std::vector<int> used;
+            for (auto& c : clips)
+            {
+                Row row;
+                row.track = c.track;
+                row.label = std::make_unique<juce::Label> (juce::String(), FlSend::labelFor (c.track) + U (" · ") + juce::String (c.notes.size()) + " notas");
+                row.label->setColour (juce::Label::textColourId, Palette::text);
+                row.box = std::make_unique<juce::ComboBox>();
+                row.box->addItem (U ("No enviar"), 1);
+                for (auto& ch : chans) row.box->addItem (juce::String (ch.index + 1) + ". " + ch.name, ch.index + 2);
+                // Lo guardado manda (por nombre, por si los canales se movieron); si no, se propone por nombre.
+                int pick = -1;
+                const auto savedName = proc.flMapName (c.track);
+                if (savedName.isNotEmpty())
+                {
+                    for (auto& ch : chans) if (ch.name == savedName && ch.index == proc.flMapIndex (c.track)) pick = ch.index;
+                    if (pick < 0) for (auto& ch : chans) if (ch.name == savedName) { pick = ch.index; break; }
+                }
+                if (pick < 0 && savedName.isEmpty()) pick = FlSend::propose (c.track, chans, used);
+                if (pick >= 0) used.push_back (pick);
+                row.box->setSelectedId (pick >= 0 ? pick + 2 : 1, juce::dontSendNotification);
+                const auto track = c.track;
+                auto* box = row.box.get();
+                row.box->onChange = [this, track, box, chans]
+                {
+                    const int idx = box->getSelectedId() - 2;
+                    juce::String name;
+                    for (auto& ch : chans) if (ch.index == idx) name = ch.name;
+                    proc.setFlMap (track, idx, name.isNotEmpty() ? name : juce::String ("?"));
+                };
+                if (pick >= 0) for (auto& ch : chans) if (ch.index == pick) proc.setFlMap (c.track, pick, ch.name);
+                rows.addAndMakeVisible (*row.label);
+                rows.addAndMakeVisible (*row.box);
+                items.push_back (std::move (row));
+            }
+            const auto state = fl.getState();
+            title.setText (clips.empty() ? U ("No hay nada que enviar: pulsa Generar y elige una variación.")
+                           : chans.empty() ? U ("Lee los canales de FL para elegir a dónde va cada pista.")
+                           : U ("Variación elegida → canales de tu proyecto (") + FlProject::stateText (state) + ")", juce::dontSendNotification);
+            layoutRows();
+            refreshButtons();
+        }
+
+        void layoutRows()
+        {
+            const int w = juce::jmax (200, viewport.getWidth() - viewport.getScrollBarThickness());
+            int y = 0;
+            for (auto& row : items)
+            {
+                row.label->setBounds (0, y, w / 3, 28);
+                row.box->setBounds (w / 3 + 6, y + 2, w - w / 3 - 6, 24);
+                y += 32;
+            }
+            rows.setSize (w, juce::jmax (y, 10));
+        }
+
+        void refreshButtons()
+        {
+            const bool busy = sender.isRunning();
+            sendButton.setEnabled (! busy && ! clips.empty());
+            undoButton.setEnabled (! busy && sender.canUndo());
+            readButton.setEnabled (! busy);
+        }
+
+        void readChannels()
+        {
+            progress.setText (U ("Leyendo los canales de FL..."), juce::dontSendNotification);
+            auto safe = juce::Component::SafePointer<SendToFlPanel> (this);
+            fl.read ("canales", [safe] (bool ok, const juce::var&, const juce::String& error)
+            {
+                if (safe == nullptr) return;
+                safe->progress.setText (ok ? U ("Canales leídos.") : U ("FL no ha respondido: ") + error
+                                             + U (". Abre FL con el script \"Claude Bridge v2\" y vuelve a pulsar Leer canales."), juce::dontSendNotification);
+                safe->buildRows();
+            });
+        }
+
+        void doSend()
+        {
+            clips = proc.clipsToSend();   // la variación elegida ahora mismo
+            std::vector<FlSender::Job> jobs;
+            const auto chans = FlSend::channelsFrom (fl.lastRead ("canales"));
+            for (auto& c : clips)
+            {
+                FlSender::Job j;
+                j.clip = c;
+                for (auto& row : items)
+                    if (row.track == c.track) j.channel = row.box->getSelectedId() - 2;
+                for (auto& ch : chans) if (ch.index == j.channel) j.channelName = ch.name;
+                if (j.channel >= 0) jobs.push_back (std::move (j));
+            }
+            auto safe = juce::Component::SafePointer<SendToFlPanel> (this);
+            sender.send (std::move (jobs), proc.flCopyPattern, [safe] (bool, const juce::String& text)
+            {
+                if (safe == nullptr) return;
+                safe->progress.setText (text, juce::dontSendNotification);
+                safe->refreshButtons();
+            });
+            refreshButtons();
+        }
+
+        void doUndo()
+        {
+            auto safe = juce::Component::SafePointer<SendToFlPanel> (this);
+            sender.undo ([safe] (bool, const juce::String& text)
+            {
+                if (safe == nullptr) return;
+                safe->progress.setText (text, juce::dontSendNotification);
+                safe->refreshButtons();
+            });
+            refreshButtons();
+        }
+
+        RhythmAIProcessor& proc;
+        FlProject& fl;
+        FlSender& sender;
+        std::vector<Engine::Clip> clips;
+        std::vector<Row> items;
+        juce::Label title, note, progress;
+        juce::TextButton readButton { U ("Leer canales") }, sendButton { "Enviar" }, undoButton { U ("Deshacer último envío") };
+        juce::ToggleButton copyToggle { U ("Copia del pattern antes de enviar") };
+        juce::Viewport viewport;
+        juce::Component rows;
+    };
+}
+
+void RhythmAIEditor::showSendToFl()
+{
+    if (proc.getSelected() == nullptr)
+    {
+        proc.statusText = U ("No hay ninguna variación que enviar: pulsa Generar primero.");
+        refresh();
+        return;
+    }
+    if (sendWindow != nullptr) delete sendWindow.getComponent();   // se abre de nuevo con la variación elegida ahora
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new SendToFlPanel (proc));
+    o.content->setSize (640, 560);
+    o.dialogTitle = U ("Enviar a FL");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.escapeKeyTriggersCloseButton = true;
+    sendWindow = o.launchAsync();
+}
+
 // ----------------------------------------------------------------------------- Patrones por género (#29)
 
 namespace
@@ -4208,7 +4436,13 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.64 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+    return U ("v2.0.65 · 19 dic 2026 · Fase 2, semana 2 (#32)\n"
+              "• Nuevo botón Enviar a FL: cada pista y cada pieza de la variación elegida va al canal de tu proyecto que elijas (por ejemplo, el kick al canal 1 y el clap al 2). Propone el canal por su nombre y recuerda tu elección con el proyecto.\n"
+              "• La batería en semicorcheas se escribe en los pasos del Channel Rack; lo demás (bajo, acordes, lead, redobles, riser...), en el piano roll del canal, en el pattern que tengas abierto.\n"
+              "• Piano roll: la primera vez en cada sesión de FL hay que lanzar una vez, en el piano roll, Scripts > Rhythm AI > Rhythm AI enviar; después va solo.\n"
+              "• Deshacer último envío deja los canales como estaban, y antes de enviar se hace una copia del pattern (se puede quitar).\n"
+              "\n"
+              "v2.0.64 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
               "• Las tarjetas de variación salen siempre en el mismo orden: Recta, Llena, Sobria y Síncopas.\n"
               "• Si escribes el género a mano (por ejemplo \"house\"), el tempo, la escala y las pistas se ajustan igual que al elegirlo de la lista.\n"
               "• Synth: un compás con un solo golpe corto también se vuelve a sortear (House Sobria).\n"
@@ -4843,6 +5077,8 @@ void RhythmAIEditor::resized()
     seedButton.setBounds (tools.removeFromRight (150).reduced (0, 2));
     tools.removeFromRight (6);
     flButton.setBounds (tools.removeFromRight (110).reduced (0, 2));
+    tools.removeFromRight (6);
+    sendFlButton.setBounds (tools.removeFromRight (100).reduced (0, 2));
     tools.removeFromRight (6);
     patternsButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (12);

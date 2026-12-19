@@ -538,6 +538,40 @@ juce::String RhythmAIProcessor::explainSelectedCsv() const
     return Engine::toCsv (explainSelected(), { g.family, g.name, v->mood, Arrange::name (v->part), lastSeed, selected + 1 });
 }
 
+std::vector<Engine::Clip> RhythmAIProcessor::clipsToSend() const
+{
+    std::vector<Engine::Clip> out;
+    auto* v = getSelected();
+    if (v == nullptr) return out;
+    for (auto& c : Engine::toClips (*v, 96))
+    {
+        const int piece = DrumMap::noteFor (c.track) >= 0 ? DrumMap::indexForNote (DrumMap::noteFor (c.track)) : -1;
+        const auto type = piece >= 0 ? Instrument::Drums : (Instrument) juce::jmax (0, instrumentIndex (c.track));
+        if (isMuted (type, piece) || (piece >= 0 && isMuted (Instrument::Drums, -1))) continue;
+        out.push_back (std::move (c));
+    }
+    return out;
+}
+
+juce::String RhythmAIProcessor::flMapName (const juce::String& track) const { return flMap[juce::Identifier (track)]["nombre"].toString(); }
+
+int RhythmAIProcessor::flMapIndex (const juce::String& track) const
+{
+    const auto e = flMap[juce::Identifier (track)];
+    return e.isObject() ? (int) e["canal"] : -1;
+}
+
+void RhythmAIProcessor::setFlMap (const juce::String& track, int index, const juce::String& name)
+{
+    auto* o = flMap.getDynamicObject();
+    if (o == nullptr) { flMap = juce::var (new juce::DynamicObject()); o = flMap.getDynamicObject(); }
+    if (index < 0) { o->removeProperty (juce::Identifier (track)); return; }
+    auto* e = new juce::DynamicObject();
+    e->setProperty ("canal", index);
+    e->setProperty ("nombre", name);
+    o->setProperty (juce::Identifier (track), juce::var (e));
+}
+
 bool RhythmAIProcessor::isMuted (Instrument t, int piece) const
 {
     return (muteMask.load() >> muteBit (t, piece)) & 1;
@@ -2051,6 +2085,8 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("ajustesGeneracion", generatedWith.toVar());
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
+    root->setProperty ("mapaFL", flMap);
+    root->setProperty ("copiaPatternFL", flCopyPattern);
     // Guardar el var en una variable: si es un temporal, se destruye antes del cuerpo del if
     // y snd apuntaría a memoria liberada (fallo F1, lo detecta pluginval).
     const auto soundsVar = soundsToVar();
@@ -2075,6 +2111,8 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     settings.fromVar (root["ajustes"]);
     previewSound = (bool) root.getProperty ("sonido", true);
     followHost = (bool) root.getProperty ("seguir_play_fl", false);
+    flMap = root["mapaFL"].isObject() ? root["mapaFL"] : juce::var (new juce::DynamicObject());
+    flCopyPattern = (bool) root.getProperty ("copiaPatternFL", true);
 
     juce::StringArray missing;
     soundsFromVar (root, missing);

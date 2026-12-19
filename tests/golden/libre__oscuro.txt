@@ -1,6 +1,6 @@
 # Libre | Oscuro | semilla 20261211
 compases 2 | tono La menor | acordes F Am Am Am | swing 0.120 | emocion Oscuro
-[bateria] 58 notas
+[bateria] 57 notas
 0 6 36 115
 0 6 49 106
 0 6 70 52
@@ -52,7 +52,6 @@ compases 2 | tono La menor | acordes F Am Am Am | swing 0.120 | emocion Oscuro
 156 6 42 63
 156 6 46 93
 162 6 70 43
-168 6 36 113
 168 6 38 99
 168 6 39 101
 174 6 70 53

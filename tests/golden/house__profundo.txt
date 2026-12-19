@@ -1,6 +1,6 @@
 # House | Profundo | semilla 20261211
 compases 2 | tono La menor | acordes Dm Am Dm Am | swing 0.060 | emocion Profundo
-[bateria] 64 notas
+[bateria] 63 notas
 0 6 36 108
 0 6 49 106
 6 6 42 96
@@ -58,7 +58,6 @@ compases 2 | tono La menor | acordes Dm Am Dm Am | swing 0.060 | emocion Profund
 156 6 70 91
 162 6 42 95
 162 6 70 89
-168 6 36 109
 168 6 39 104
 168 6 42 92
 174 6 42 95

@@ -1,6 +1,6 @@
 # House | Alegre | semilla 20261211
 compases 2 | tono La menor | acordes C F G C | swing 0.080 | emocion Alegre
-[bateria] 66 notas
+[bateria] 65 notas
 0 6 36 118
 0 6 49 107
 0 6 70 60
@@ -61,23 +61,21 @@ compases 2 | tono La menor | acordes C F G C | swing 0.080 | emocion Alegre
 156 6 46 75
 162 6 42 65
 162 6 70 42
-168 6 36 121
 168 6 39 102
 180 6 37 88
 180 6 42 72
 180 6 46 75
 186 6 70 45
-[bajo] 10 notas
+[bajo] 9 notas
 12 12 36 101
-36 12 36 91
+36 12 31 91
 36 12 48 106
 60 12 29 107
 84 12 29 102
 108 12 31 99
-132 12 31 83
+132 12 35 83
 132 12 43 107
 156 12 36 99
-180 12 36 101
 [acordes] 80 notas
 0 12 60 96
 0 12 62 99

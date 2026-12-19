@@ -1,6 +1,6 @@
 # Reggaeton | Festivo | semilla 20261211
 compases 2 | tono La menor | acordes F C G Am | swing 0.000 | emocion Festivo
-[bateria] 56 notas
+[bateria] 55 notas
 0 6 36 124
 0 6 70 113
 12 6 42 111
@@ -51,7 +51,6 @@ compases 2 | tono La menor | acordes F C G Am | swing 0.000 | emocion Festivo
 162 6 38 120
 162 6 42 114
 162 6 70 110
-168 6 36 125
 168 6 70 112
 180 6 37 115
 180 6 38 120

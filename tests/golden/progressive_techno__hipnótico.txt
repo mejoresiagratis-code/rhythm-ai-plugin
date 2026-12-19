@@ -1,6 +1,6 @@
 # Progressive techno | Hipnótico | semilla 20261211
 compases 2 | tono La menor | acordes G Am Am G | swing 0.030 | emocion Hipnótico
-[bateria] 50 notas
+[bateria] 49 notas
 0 6 36 100
 0 6 49 100
 6 6 42 100
@@ -43,7 +43,6 @@ compases 2 | tono La menor | acordes G Am Am G | swing 0.030 | emocion Hipnótic
 156 6 70 100
 162 6 42 100
 162 6 70 100
-168 6 36 100
 168 6 39 100
 168 6 42 100
 168 6 70 100

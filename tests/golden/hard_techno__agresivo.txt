@@ -1,6 +1,6 @@
 # Hard techno | Agresivo | semilla 20261211
 compases 2 | tono La menor | acordes G Am F Am | swing 0.000 | emocion Agresivo
-[bateria] 48 notas
+[bateria] 47 notas
 0 6 36 127
 0 6 49 121
 6 6 42 113
@@ -45,7 +45,6 @@ compases 2 | tono La menor | acordes G Am F Am | swing 0.000 | emocion Agresivo
 156 6 42 112
 156 6 46 117
 162 6 42 112
-168 6 36 127
 168 6 39 122
 180 6 42 113
 180 6 46 117

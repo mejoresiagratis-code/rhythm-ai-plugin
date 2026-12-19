@@ -1,6 +1,6 @@
 # Libre | Eufórico | semilla 20261211
 compases 2 | tono La menor | acordes G Am G F | swing 0.120 | emocion Eufórico
-[bateria] 59 notas
+[bateria] 58 notas
 0 6 36 63
 0 6 49 55
 6 6 70 27
@@ -52,7 +52,6 @@ compases 2 | tono La menor | acordes G Am G F | swing 0.120 | emocion Eufórico
 156 6 42 60
 156 6 46 48
 162 6 70 49
-168 6 36 106
 168 6 38 93
 168 6 39 95
 174 6 42 60
@@ -60,15 +59,14 @@ compases 2 | tono La menor | acordes G Am G F | swing 0.120 | emocion Eufórico
 180 6 46 48
 180 6 70 46
 186 6 70 46
-[bajo] 8 notas
+[bajo] 7 notas
 0 12 31 57
 24 12 43 62
 48 12 33 67
-72 12 45 76
+72 12 33 76
 96 12 31 84
-120 12 43 83
+120 12 31 83
 144 12 29 98
-168 12 29 94
 [acordes] 12 notas
 0 48 55 41
 0 48 59 44

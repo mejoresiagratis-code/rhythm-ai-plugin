@@ -1,6 +1,6 @@
 # Techno | Industrial | semilla 20261211
 compases 2 | tono La menor | acordes Bdim Am Bdim Am | swing 0.000 | emocion Industrial
-[bateria] 40 notas
+[bateria] 39 notas
 0 6 36 126
 0 6 49 121
 6 6 42 115
@@ -37,7 +37,6 @@ compases 2 | tono La menor | acordes Bdim Am Bdim Am | swing 0.000 | emocion Ind
 150 6 42 111
 156 6 42 114
 162 6 42 114
-168 6 36 126
 168 6 39 110
 180 6 42 115
 180 6 46 119

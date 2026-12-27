@@ -1,5 +1,6 @@
 #include "OllamaGenerator.h"
 #include <set>
+#include <chrono>
 #include <iterator>
 #include <map>
 #include <algorithm>
@@ -123,10 +124,11 @@ OllamaGenerator::~OllamaGenerator()
 }
 
 bool OllamaGenerator::start (const SongSettings& s, const juce::String& model, const juce::String& host,
-                             std::optional<Variation> locked, VariationCallback v, StatusCallback st)
+                             std::optional<Variation> locked, VariationCallback v, StatusCallback st, bool rulesFill)
 {
     if (isThreadRunning()) return false;
     settings = s;
+    rulesOn = rulesFill;
     modelName = model.isNotEmpty() ? model : defaultModel();
     hostUrl = host.isNotEmpty() ? host : defaultHost();
     lockedSource = std::move (locked);
@@ -158,6 +160,8 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
     user << "\nInstrumentos:\n";
     for (auto t : wanted) user << describeInstrument (s, t);
 
+    // Los modelos qwen3 / qwen3.5 "piensan" antes de contestar y dejan la respuesta vacía o muy tardía: se apaga ese modo.
+    const bool thinker = model.containsIgnoreCase ("qwen3");
     auto body = obj ({
         { "model", model },
         { "stream", false },
@@ -166,6 +170,7 @@ juce::String OllamaGenerator::buildRequestBody (const SongSettings& s, const The
                                                obj ({ { "role", "user" }, { "content", user } }) } },
         { "options", obj ({ { "temperature", 0.9 }, { "num_ctx", 8192 } }) },
     });
+    if (thinker) if (auto* o = body.getDynamicObject()) o->setProperty ("think", false);
     return juce::JSON::toString (body, true);
 }
 
@@ -199,24 +204,25 @@ static bool drumsLookPoor (const Track& t, int grid, int bars)
 
 // Crítico de melódicos: una nota repetida sin cambiar nunca (pluck/lead/synth), acordes tocados como notas sueltas,
 // o dos instrumentos con exactamente el mismo ritmo. Lo que sale pobre se descarta y se rehace con reglas.
-static bool melodicLooksPoor (const Track& t)
+// 0 = bien; 1 pocas notas; 2 menos de 3 notas distintas; 3 pad corto; 4 acordes como notas sueltas.
+static int melodicPoorReason (const Track& t)
 {
     const bool melodic = t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth || t.type == Instrument::Pad;
-    if (melodic && t.notes.size() < 4) return true;   // una o dos notas en total no es una frase
-    if (t.notes.size() < 4) return false;
+    if (melodic && t.notes.size() < 4) return 1;   // una o dos notas en total no es una frase
+    if (t.notes.size() < 4) return 0;
     std::set<int> pitches;
     for (auto& n : t.notes) pitches.insert (n.pitch);
     // Una melodía de una o dos notas no es una melodía (lead, pluck, synth); un pad que no cambia con los acordes tampoco.
     if ((t.type == Instrument::Lead || t.type == Instrument::Pluck || t.type == Instrument::Synth) && t.notes.size() >= 6 && pitches.size() < 3)
-        return true;
+        return 2;
     if (t.type == Instrument::Pad && t.notes.size() >= 4 && pitches.size() < 3)
-        return true;
+        return 2;
     // Un pad son notas largas (más de medio compás de media); si la IA lo escribe como notas cortas, no sigue al género.
     if (t.type == Instrument::Pad)
     {
         long total = 0;
         for (auto& n : t.notes) total += n.length;
-        if (total / (long) t.notes.size() < kStepsPerBar / 2) return true;
+        if (total / (long) t.notes.size() < kStepsPerBar / 2) return 3;
     }
     if (t.type == Instrument::Chords)
     {
@@ -224,16 +230,46 @@ static bool melodicLooksPoor (const Track& t)
         for (auto& n : t.notes) ++perOnset[n.step];
         int chordsOnsets = 0;
         for (auto& kv : perOnset) chordsOnsets += kv.second >= 3 ? 1 : 0;
-        if (chordsOnsets * 2 < (int) perOnset.size()) return true;
+        if (chordsOnsets * 2 < (int) perOnset.size()) return 4;
     }
-    return false;
+    return 0;
+}
+
+juce::String IaRejects::shortText() const
+{
+    // Nombres cortos; lo "lejos del género" (notas y duración) va junto. Solo las 3 causas más frecuentes.
+    std::vector<std::pair<int, juce::String>> items {
+        { missing, U ("vacías") }, { few, U ("cortas") }, { oneNote, U ("1-2 notas") }, { padShort, "pad" }, { chordsLoose, "acordes" },
+        { sameRhythm, "ritmo" }, { poorDrums, U ("batería") }, { farCount + farLen, U ("género") } };
+    std::sort (items.begin(), items.end(), [] (const auto& x, const auto& y) { return x.first > y.first; });
+    juce::StringArray p;
+    for (size_t k = 0; k < items.size() && k < 3; ++k)
+        if (items[k].first > 0) p.add (items[k].second + " " + juce::String (items[k].first));
+    return p.joinIntoString (", ");
+}
+
+juce::String IaRejects::fullText() const
+{
+    juce::StringArray p;
+    if (missing)     p.add (U ("sin notas ") + juce::String (missing));
+    if (few)         p.add (U ("pocas ") + juce::String (few));
+    if (oneNote)     p.add (U ("1-2 alturas ") + juce::String (oneNote));
+    if (padShort)    p.add (U ("pad corto ") + juce::String (padShort));
+    if (chordsLoose) p.add (U ("acordes sueltos ") + juce::String (chordsLoose));
+    if (sameRhythm)  p.add (U ("mismo ritmo ") + juce::String (sameRhythm));
+    if (poorDrums)   p.add (U ("batería pobre ") + juce::String (poorDrums));
+    if (farCount)    p.add (U ("lejos del género (notas) ") + juce::String (farCount));
+    if (farLen)      p.add (U ("lejos del género (duración) ") + juce::String (farLen));
+    return p.isEmpty() ? U ("sin descartes") : p.joinIntoString (", ");
 }
 
 static std::set<int> onsetsOf (const Track& t) { std::set<int> r; for (auto& n : t.notes) r.insert (n.step); return r; }
 
 bool OllamaGenerator::parseVariation (const juce::String& responseBody, const SongSettings& s, const Theory::Progression& prog,
-                                      const std::vector<Instrument>& wanted, Variation& out, juce::String& error)
+                                      const std::vector<Instrument>& wanted, Variation& out, juce::String& error, IaRejects* rej, bool critics)
 {
+    IaRejects local;
+    auto& R = rej != nullptr ? *rej : local;
     auto json = juce::JSON::parse (responseBody);
     if (json["error"].toString().isNotEmpty()) { error = json["error"].toString(); return false; }
 
@@ -275,11 +311,17 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                     t.notes.push_back ({ (int) n[0], (int) n[1], (int) n[2], (int) n[3] });
         }
 
-        if (type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) continue;   // se rehace con reglas
+        if (t.notes.empty()) { ++R.missing; continue; }   // la IA no escribió esta pista
+        if (critics && type == Instrument::Drums && drumsLookPoor (t, grid, s.bars)) { ++R.poorDrums; continue; }   // se rehace con reglas
         RuleGenerator::finish (t, s, prog, out.find (Instrument::Drums), rng, grid);
-        if (type != Instrument::Drums && melodicLooksPoor (t)) continue;
+        if (critics && type != Instrument::Drums)
+            if (const int why = melodicPoorReason (t))
+            {
+                (why == 1 ? R.few : why == 2 ? R.oneNote : why == 3 ? R.padShort : R.chordsLoose)++;
+                continue;
+            }
         // Dos melódicos con casi el mismo ritmo (o tocando las mismas notas): el segundo se rehace con reglas.
-        if (type != Instrument::Drums && type != Instrument::Bass && t.notes.size() >= 6)
+        if (critics && type != Instrument::Drums && type != Instrument::Bass && t.notes.size() >= 6)
         {
             const auto mine = onsetsOf (t);
             std::set<int> myPitchClasses;
@@ -296,7 +338,7 @@ bool OllamaGenerator::parseVariation (const juce::String& responseBody, const So
                 for (auto& n : o.notes) theirPc.insert (n.pitch % 12);
                 if (jac >= 0.7 || (myPitchClasses == theirPc && jac >= 0.4)) same = true;
             }
-            if (same) continue;
+            if (same) { ++R.sameRhythm; continue; }
         }
         if (! t.notes.empty()) out.tracks.push_back (std::move (t));
     }
@@ -310,7 +352,7 @@ void OllamaGenerator::post (std::function<void()> fn)
 
 // Compara lo que escribió la IA con lo que las reglas del género hacen para el mismo instrumento (#35, regla de Pablo 13 dic):
 // cuántas notas por compás y cuánto dura cada una. Fuera de 0,4x a 2,5x del género, no sigue al género y se rehace con reglas.
-static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& ref, int bars)
+static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& ref, int bars, IaRejects* rej = nullptr)
 {
     if (ref.empty()) return true;
     if (ai.empty()) return false;
@@ -318,14 +360,19 @@ static bool followsGenre (const std::vector<Note>& ai, const std::vector<Note>& 
     const double countRatio = (double) ai.size() / (double) ref.size();
     const double lenRatio = avgLen (ai) / juce::jmax (1.0, avgLen (ref));
     juce::ignoreUnused (bars);
-    return countRatio >= 0.4 && countRatio <= 2.5 && lenRatio >= 0.4 && lenRatio <= 2.5;
+    const bool countOk = countRatio >= 0.4 && countRatio <= 2.5, lenOk = lenRatio >= 0.4 && lenRatio <= 2.5;
+    if (rej != nullptr) { if (! countOk) ++rej->farCount; else if (! lenOk) ++rej->farLen; }
+    return countOk && lenOk;
 }
 
 void OllamaGenerator::run()
 {
     juce::Random rng;
     const auto moods = Mood::plan (settings, settings.variations, rng);
-    int produced = 0, delivered = 0;
+    int produced = 0, delivered = 0, aiTracks = 0, ruleTracks = 0;
+    IaRejects totalRej;
+    int aiFailures = 0;
+    const auto startedAt = std::chrono::steady_clock::now();
     juce::String lastError;
 
     for (int i = 0; i < settings.variations && ! threadShouldExit(); ++i)
@@ -359,18 +406,19 @@ void OllamaGenerator::run()
 
         juce::String error;
         bool ok = false;
-        if (! wanted.empty())
+        const bool aiDown = aiFailures >= 2 || (std::chrono::steady_clock::now() - startedAt) > std::chrono::minutes (5);
+        if (! wanted.empty() && ! aiDown)
         {
             int status = 0;
             auto url = juce::URL (hostUrl + "/api/chat").withPOSTData (buildRequestBody (s, prog, modelName, wanted));
             auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
                                .withExtraHeaders ("Content-Type: application/json\r\n")
-                               .withConnectionTimeoutMs (240000)
+                               .withConnectionTimeoutMs (i == 0 ? 150000 : 75000)   // la 1.ª tarda más (carga el modelo); si no llega, lo cubren las reglas
                                .withStatusCode (&status)
                                .withHttpRequestCmd ("POST");
 
             if (auto stream = url.createInputStream (options))
-                ok = parseVariation (stream->readEntireStreamAsString(), s, prog, wanted, v, error);
+                { IaRejects rj; ok = parseVariation (stream->readEntireStreamAsString(), s, prog, wanted, v, error, &rj, rulesOn); totalRej.add (rj); }
             else
                 error = "no se pudo conectar con Ollama";
 
@@ -379,9 +427,11 @@ void OllamaGenerator::run()
 
         if (! ok && ! wanted.empty())
         {
-            lastError = error;
-            if (error == "no se pudo conectar con Ollama") break;   // no tiene sentido reintentar el resto
+            if (aiDown) { if (lastError.isEmpty()) lastError = U ("sin respuesta a tiempo"); }
+            else { lastError = error; ++aiFailures; }
+            // Nunca faltan variaciones: lo que la IA no entregue (o tras 2 fallos seguidos, todo lo que quede) lo hacen las reglas.
         }
+        else if (ok) aiFailures = 0;
 
         // Lo que la IA no haya escrito (o los bloqueados) se completa con reglas.
         Variation full;
@@ -399,6 +449,20 @@ void OllamaGenerator::run()
             auto& cfg = s.instruments[(size_t) info.type];
             if (! RuleGenerator::isEnabled (s, info.type)) continue;
 
+            if (! rulesOn)
+            {
+                // Reglas apagadas: solo lo que escribió la IA, tal cual (sin rellenar ni comparar con el género).
+                if (info.type != Instrument::Drums && cfg.locked && lockedSource)
+                    if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
+                if (auto* ai = v.find (info.type))
+                {
+                    Track t = *ai;
+                    if (info.type == Instrument::Drums) RuleGenerator::applyLockedPieces (t, s, lockedPtr);
+                    full.tracks.push_back (std::move (t));
+                    ++aiTracks;
+                }
+                continue;
+            }
             if (info.type == Instrument::Drums)
             {
                 // Percusión: lo que escribió la IA + reglas para lo que falte (riser, elementos vacíos) + fijados.
@@ -412,7 +476,7 @@ void OllamaGenerator::run()
                         std::vector<Note> mine, ref;
                         for (auto& n : t.notes) if (n.pitch == pc.note) mine.push_back (n);
                         for (auto& n : rules.notes) if (n.pitch == pc.note) ref.push_back (n);
-                        if (! mine.empty() && ! ref.empty() && ! followsGenre (mine, ref, s.bars))
+                        if (! mine.empty() && ! ref.empty() && ! followsGenre (mine, ref, s.bars, &totalRej))
                             t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == pc.note; }), t.notes.end());
                     }
                 }
@@ -420,6 +484,7 @@ void OllamaGenerator::run()
                     for (auto& n : rules.notes)
                         if (std::none_of (t.notes.begin(), t.notes.end(), [&] (const Note& o) { return o.pitch == n.pitch; }))
                             t.notes.push_back (n);
+                if (v.find (Instrument::Drums)) ++aiTracks; else ++ruleTracks;
                 RuleGenerator::fillEmptyPieces (t, s);
                 RuleGenerator::applyLockedPieces (t, s, lockedPtr);
                 full.tracks.push_back (std::move (t));
@@ -429,7 +494,8 @@ void OllamaGenerator::run()
                 if (auto* keep = lockedSource->find (info.type)) { full.tracks.push_back (*keep); continue; }
             auto ruleTrack = RuleGenerator::generateTrack (info.type, s, prog, full.find (Instrument::Drums), rng);
             if (auto* ai = v.find (info.type))
-                if (followsGenre (ai->notes, ruleTrack.notes, s.bars)) { full.tracks.push_back (*ai); continue; }
+                if (followsGenre (ai->notes, ruleTrack.notes, s.bars, &totalRej)) { full.tracks.push_back (*ai); ++aiTracks; continue; }
+            ++ruleTracks;
             full.tracks.push_back (std::move (ruleTrack));
         }
 
@@ -437,7 +503,7 @@ void OllamaGenerator::run()
         // (la IA no escribió nada útil o se corrigió hasta quedar sin notas), se rehace con reglas.
         for (auto& t : full.tracks)
         {
-            if (! t.notes.empty() || (s.instruments[(size_t) t.type].locked && lockedSource)) continue;
+            if (! rulesOn || ! t.notes.empty() || (s.instruments[(size_t) t.type].locked && lockedSource)) continue;
             for (int tries = 0; tries < 4 && t.notes.empty(); ++tries)
                 t = RuleGenerator::generateTrack (t.type, s, prog, full.find (Instrument::Drums), rng);
         }
@@ -455,17 +521,28 @@ void OllamaGenerator::run()
                         RuleGenerator::avoidClashes (t, fixed, prog, s);
         }
 
+        if (! rulesOn && full.tracks.empty()) continue;   // sin reglas no se inventa nada: variación vacía, no se ofrece
         if (ok) ++produced;
         ++delivered;
         post ([this, full, i] { onVariation (full, i); });
     }
 
     juce::String summary;
-    if (produced > 0)
-        summary = produced == delivered
-                      ? "Listo: " + juce::String (delivered) + " variaciones con IA local. Elige una y arrastra cada instrumento a su canal."
-                      : "Listo: " + juce::String (delivered) + " variaciones; " + juce::String (produced) + U (" las escribió la IA local y el resto las completaron las reglas. Elige una y arrastra cada instrumento a su canal.");
+    if (! rulesOn)
+        summary = delivered == 0
+            ? U ("La IA local no entregó nada (") + (lastError.isEmpty() ? U ("sin pistas útiles") : lastError) + U (") y el motor de reglas está apagado: no hay variaciones. Enciende «Reglas» para que complete.")
+            : U ("Listo: ") + juce::String (delivered) + U (" variaciones solo con la IA local (reglas apagadas: no se rellenó ni se descartó nada; IA ") + juce::String (aiTracks) + U (" pistas).");
+    else if (produced > 0 || (delivered > 0 && totalRej.total() > 0 && lastError.isEmpty()))
+    {
+        summary = "Listo: " + juce::String (delivered) + U (" variaciones. IA ") + juce::String (aiTracks) + "/" + juce::String (aiTracks + ruleTracks)
+                  + U (" pistas") + (totalRej.total() > 0 ? U (" · descartes: ") + totalRej.shortText() : juce::String());
+        // Registro con el detalle, para afinar los filtros con datos reales.
+        auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("RhythmAI");
+        dir.createDirectory();
+        dir.getChildFile ("ia-descartes.log").appendText (juce::Time::getCurrentTime().toString (true, true) + "  " + settings.style + "  IA " + juce::String (aiTracks)
+                                                          + "/" + juce::String (aiTracks + ruleTracks) + "  " + totalRej.fullText() + "\n");
+    }
     else
-        summary = U ("Ollama no respondió (") + lastError + U ("). Se usó el motor de reglas.");
+        summary = U ("Ollama no respondió a tiempo (") + lastError + U ("). Las ") + juce::String (delivered) + U (" variaciones son del motor de reglas del género.");
     post ([this, summary] { onStatus (summary, true); });
 }

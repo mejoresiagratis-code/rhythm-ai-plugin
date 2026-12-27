@@ -92,6 +92,7 @@ juce::var Variation::toVar() const
     if (seed != 0) { o->setProperty ("semilla", juce::String (seed)); o->setProperty ("indice", index); }
     if (mood.isNotEmpty()) o->setProperty ("emocion", mood);
     if (part != 0) o->setProperty ("parte", part);
+    if (character >= 0) o->setProperty ("caracter", character);
     auto* pistas = new juce::DynamicObject();
     for (auto& t : tracks)
     {
@@ -128,6 +129,7 @@ Variation Variation::fromVar (const juce::var& v)
     r.index = (int) v.getProperty ("indice", 0);
     r.mood = v["emocion"].toString();
     r.part = juce::jlimit (0, 6, (int) v.getProperty ("parte", 0));
+    r.character = juce::jlimit (-1, 7, (int) v.getProperty ("caracter", -1));
     if (auto* pistas = v["pistas"].getDynamicObject())
         for (auto& prop : pistas->getProperties())
         {

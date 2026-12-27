@@ -101,7 +101,8 @@ namespace RuleGenerator
     // Crea una variación completa. Los instrumentos bloqueados se copian de 'locked'.
     // Se aplican la descripción, la emoción y "Variar estilo" (Mood::resolve). moodOverride: con "Al azar",
     // la emoción que le toca a esta variación (vacío = la sortea su semilla).
-    Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked, const juce::String& moodOverride = {});
+    // character >= 0: carácter elegido para la tanda (Llena, Sobria, Síncopas...); -1 = el de su número, como antes.
+    Variation generateVariation (const SongSettings&, int index, juce::Random&, const Variation* locked, const juce::String& moodOverride = {}, int character = -1);
     // Rehace solo una pista (o una pieza de percusión) de una variación del motor de reglas, con la misma
     // semilla: el resto queda igual. Si la pista está apagada, la quita. false si la variación no es de reglas.
     bool regenerateTrack (Variation&, const SongSettings&, Instrument, int piece = -1);

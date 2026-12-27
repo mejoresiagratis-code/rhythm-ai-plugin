@@ -622,6 +622,7 @@ class DescriptionChips : public juce::Component, public juce::TooltipClient
 public:
     explicit DescriptionChips (RhythmAIProcessor& p) : proc (p) {}
     void update (const juce::String& text, bool ollama);
+    void recheckClaude() { lastClaudeCheck = 0; }
     std::function<void (const juce::String& word)> onComplete;
     std::function<void()> onChanged;
     void paint (juce::Graphics&) override;
@@ -667,6 +668,8 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    void visibilityChanged() override { relayoutSoon(); }
+    void parentHierarchyChanged() override { relayoutSoon(); }
     bool keyPressed (const juce::KeyPress&) override;   // Ctrl+Z deshace
 
     // Arrastrar un .mid propio a la ventana lo carga como "Tu melodía".
@@ -695,7 +698,8 @@ private:
     void showSeedMenu();       // semilla: copiar, fijar, repetir otra y "¿Por qué suena así?"
     void showExplain();
     void showFlProject();      // Proyecto FL (#28): lo que hay en FL, en solo lectura
-    juce::Component::SafePointer<juce::DialogWindow> flWindow;
+    juce::Component::SafePointer<juce::DialogWindow> flWindow, sendWindow;
+    void showSendToFl();       // Enviar a FL (#32): cada pista y pieza al canal del proyecto que elijas
     void showPatterns();       // Patrones por género (#29)
     juce::Component::SafePointer<juce::DialogWindow> patternsWindow;
     void showPresetMenu();
@@ -730,13 +734,17 @@ private:
     void updateChips();
     int chipsTick = 0;
     double lastHostBpm = 0.0;
-    int fitTries = 0, fitTick = 0;
-    bool fitting = false;
+    void relayoutSoon();   // al volver a mostrar la ventana: recoloca y repinta (el primer dibujado salía estirado)
+    juce::String fitKey;   // pantalla + escala para recordar el tamaño que cupo
+    int fitTries = 0, fitTick = 0, relayoutTick = 0;
+    bool fitting = false, grownBack = false;
     int fitSkip = 0;
+    juce::Point<int> lastScreenPos;
     void fitToScreen();
     bool sizeReady = false;                 // hasta que la ventana está montada no se guarda su tamaño
     juce::Label styleL, bpmL, barsL, keyL, scaleL, chordsL, countL, descL;
-    juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox, engineBox;
+    juce::ComboBox styleBox, barsBox, rootBox, scaleBox, countBox;
+    juce::TextButton srcAiButton { "IA local" }, srcClaudeButton { "Claude" }, srcRulesButton { "Reglas" };   // fuentes de música (2.0.54)
     juce::Slider bpmSlider;
     juce::TextEditor chordsEditor, descriptionEditor;
     // Estilo: emoción (propias del género, "Al azar" o según género), variar estilo y energía.
@@ -748,7 +756,7 @@ private:
     void fillMoodBox (const juce::String& style, const juce::String& current);
     void showIdeasMenu();
     juce::TextButton generateButton { "Generar" }, settingsButton { "Ajustes" }, saveAllButton { "Guardar todo" },
-                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, seedButton, flButton { "Proyecto FL" }, patternsButton { "Patrones" }, newButton { "Nuevo" },
+                     playButton { "Escuchar" }, soloButton { "Solo" }, muteButton { "Mute" }, monoButton { "Mono" }, melodyButton, undoButton, seedButton, flButton { "Proyecto FL" }, sendFlButton { "Enviar a FL" }, patternsButton { "Patrones" }, newButton { "Nuevo" },
                      presetButton { "Presets" };
 
     juce::Label densityL, swingL;

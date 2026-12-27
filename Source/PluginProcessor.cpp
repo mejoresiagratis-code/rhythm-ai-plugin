@@ -15,7 +15,7 @@ RhythmAIProcessor::RhythmAIProcessor()
     for (auto& r : sampleRoot) r = 60;
     settings.stepsPerBar = validStepsPerBar ((int) getUserNumber ("pasosPorCompas", kCoarseStepsPerBar));   // la última rejilla elegida
 
-    generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para usar la IA local.");
+    generateWithRules ({}, "Ejemplos con reglas. Pulsa Generar para crear con las reglas.");
     startTimerHz (10);
     // fl_estado, fl_canales, fl_mixer, fl_patrones: en el hilo del servidor, nunca en el de mensajes (ADR 0003).
     mcp.setDirectHandler ([this] (const juce::String& tool, const juce::var&) -> juce::var
@@ -54,6 +54,22 @@ void RhythmAIProcessor::setOllamaModel (const juce::String& m) { userSettings->s
 juce::String RhythmAIProcessor::getOllamaHost() const { return userSettings->getValue ("ollamaHost", OllamaGenerator::defaultHost()); }
 void RhythmAIProcessor::setOllamaHost (const juce::String& h) { userSettings->setValue ("ollamaHost", h.trim()); userSettings->saveIfNeeded(); }
 
+void RhythmAIProcessor::setSource (int which, bool on)
+{
+    userSettings->setValue (which == 0 ? "fuenteIA" : which == 1 ? "fuenteClaude" : "fuenteReglas", on);
+    userSettings->saveIfNeeded();
+    sendChangeMessage();
+}
+
+juce::String RhythmAIProcessor::sourcesText() const
+{
+    juce::StringArray on;
+    if (sourceLocalAI()) on.add (U ("IA local"));
+    if (sourceClaude())  on.add ("Claude");
+    if (sourceRules())   on.add ("Reglas");
+    return on.isEmpty() ? U ("ninguna") : on.joinIntoString (" + ");
+}
+
 // ----------------------------------------------------------------------------- Generación
 
 void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locked, const juce::String& status)
@@ -61,12 +77,25 @@ void RhythmAIProcessor::generateWithRules (const std::optional<Variation>& locke
     const int count = juce::jlimit (1, 8, settings.variations);
     // Semilla: la pedida una vez (MCP, "Repetir semilla"), la fija o una nueva. Con la misma semilla y los
     // mismos ajustes salen las mismas variaciones.
+    const bool freshSeed = nextSeed <= 0 && fixedSeed <= 0;
     const juce::int64 seed = nextSeed > 0 ? nextSeed : fixedSeed > 0 ? fixedSeed : Engine::newSeed (rng);
     nextSeed = 0;
     lastSeed = seed;
     generatedWith = settings;
     const int previous = selected;
-    variations = Engine::generate (settings, count, seed, locked ? &*locked : nullptr);
+    // Con semilla nueva, se evitan los acordes de la tanda anterior (con semilla fija o pedida, todo se repite igual).
+    variations = Engine::generate (settings, count, seed, locked ? &*locked : nullptr, freshSeed ? &lastBatchChords : nullptr);
+    // Memoria de las 3 últimas tandas (2.0.61: entre la tanda 1 y la 3 se repetía alguna progresión).
+    recentBatches.add ([this]
+    {
+        juce::StringArray c;
+        for (auto& v : variations) c.addIfNotAlreadyThere (v.chords);
+        return c.joinIntoString ("|");
+    }());
+    while (recentBatches.size() > 3) recentBatches.remove (0);
+    lastBatchChords.clear();
+    for (auto& b : recentBatches) lastBatchChords.addTokens (b, "|", {});
+    lastBatchChords.removeDuplicates (false);
     // Se queda en la misma posición que tenía elegida (antes volvía siempre a la 1).
     selected = variations.empty() ? -1 : juce::jlimit (0, (int) variations.size() - 1, juce::jmax (0, previous));
     statusText = status;
@@ -172,8 +201,25 @@ juce::var RhythmAIProcessor::takeClaudeRequest()
     return r;
 }
 
-void RhythmAIProcessor::generate (bool useAI)
+void RhythmAIProcessor::generate (bool wantAI)
 {
+    // Fuentes encendidas (la IA solo escribe loops cortos: el tema entero lo arma el motor de reglas).
+    const bool useAI = wantAI && sourceLocalAI() && settings.part != Arrange::Song;
+    if (! useAI && ! sourceRules())
+    {
+        const bool claudeOnly = sourceClaude() && settings.description.isNotEmpty() && sendDescriptionToClaude() && claudeAvailable();
+        if (claudeOnly)
+        {
+            askClaude (Description::summary (settings));
+            statusText = U ("Solo Claude está encendido: le envié la petición. Las variaciones llegarán cuando las mande; nada se rellena con reglas.");
+        }
+        else if (wantAI && sourceLocalAI())
+            statusText = U ("El tema entero lo arma el motor de reglas, que está apagado. Enciende «Reglas» o elige otra parte.");
+        else
+            statusText = U ("No hay ninguna fuente que genere (encendidas: ") + sourcesText() + U ("). Enciende IA local o Reglas; con solo Claude escribe una descripción.");
+        sendChangeMessage();
+        return;
+    }
     pushUndo (U ("Generar"));
     std::optional<Variation> locked;
     if (auto* v = getSelected()) locked = *v;
@@ -204,7 +250,7 @@ void RhythmAIProcessor::generate (bool useAI)
                                : U ("Generado con el motor de reglas.");
         if (hasDescription) st << " " << (understood.isNotEmpty() ? understood + "." : U ("De la descripción no reconocí palabras clave."));
         generateWithRules (locked, withNotes (st));
-        if (hasDescription && sendDescriptionToClaude() && claudeAvailable()) { askClaude (understood); sendChangeMessage(); }
+        if (hasDescription && sourceClaude() && sendDescriptionToClaude() && claudeAvailable()) { askClaude (understood); sendChangeMessage(); }
         return;
     }
 
@@ -212,12 +258,12 @@ void RhythmAIProcessor::generate (bool useAI)
     selected = -1;
     publishSelected();
 
-    const bool claude = hasDescription && sendDescriptionToClaude() && claudeAvailable();
+    const bool claude = hasDescription && sourceClaude() && sendDescriptionToClaude() && claudeAvailable();
     ollama.start (settings, getOllamaModel(), getOllamaHost(), locked,
         [this] (Variation v, int) { addVariation (std::move (v)); },
         [this, locked, withNotes, understood, hasDescription] (juce::String status, bool finished)
         {
-            if (finished && variations.empty())
+            if (finished && variations.empty() && sourceRules())
             {
                 // Ollama no respondió: reglas + palabras clave, y se dice claro.
                 juce::String st = status;
@@ -231,7 +277,7 @@ void RhythmAIProcessor::generate (bool useAI)
                 statusText = finished ? withNotes (status) : status;
                 sendChangeMessage();
             }
-        });
+        }, sourceRules());
     if (claude) askClaude (understood);
     sendChangeMessage();
 }
@@ -490,6 +536,40 @@ juce::String RhythmAIProcessor::explainSelectedCsv() const
     if (v == nullptr || v->seed == 0) return {};
     const auto& g = genreFor (generatedWith.style);
     return Engine::toCsv (explainSelected(), { g.family, g.name, v->mood, Arrange::name (v->part), lastSeed, selected + 1 });
+}
+
+std::vector<Engine::Clip> RhythmAIProcessor::clipsToSend() const
+{
+    std::vector<Engine::Clip> out;
+    auto* v = getSelected();
+    if (v == nullptr) return out;
+    for (auto& c : Engine::toClips (*v, 96))
+    {
+        const int piece = DrumMap::noteFor (c.track) >= 0 ? DrumMap::indexForNote (DrumMap::noteFor (c.track)) : -1;
+        const auto type = piece >= 0 ? Instrument::Drums : (Instrument) juce::jmax (0, instrumentIndex (c.track));
+        if (isMuted (type, piece) || (piece >= 0 && isMuted (Instrument::Drums, -1))) continue;
+        out.push_back (std::move (c));
+    }
+    return out;
+}
+
+juce::String RhythmAIProcessor::flMapName (const juce::String& track) const { return flMap[juce::Identifier (track)]["nombre"].toString(); }
+
+int RhythmAIProcessor::flMapIndex (const juce::String& track) const
+{
+    const auto e = flMap[juce::Identifier (track)];
+    return e.isObject() ? (int) e["canal"] : -1;
+}
+
+void RhythmAIProcessor::setFlMap (const juce::String& track, int index, const juce::String& name)
+{
+    auto* o = flMap.getDynamicObject();
+    if (o == nullptr) { flMap = juce::var (new juce::DynamicObject()); o = flMap.getDynamicObject(); }
+    if (index < 0) { o->removeProperty (juce::Identifier (track)); return; }
+    auto* e = new juce::DynamicObject();
+    e->setProperty ("canal", index);
+    e->setProperty ("nombre", name);
+    o->setProperty (juce::Identifier (track), juce::var (e));
 }
 
 bool RhythmAIProcessor::isMuted (Instrument t, int piece) const
@@ -1563,6 +1643,13 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
     }
     else if (action == "variaciones")
     {
+        if (! sourceClaude())
+        {
+            ok = false;
+            errors.add (U ("Claude está apagado en el plugin (interruptor «Claude» de arriba): no se aceptan sus variaciones. Pídele a Pablo que lo encienda."));
+        }
+        else
+        {
         applySettings();
         std::vector<Variation> parsed;
         if (auto* arr = cmd["variaciones"].getArray())
@@ -1577,6 +1664,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
         {
             // Claude, la IA local y las reglas se complementan: lo que Claude no mandó (o mandó vacío) de las pistas
             // elegidas, y las piezas de percusión vacías, lo rellenan las reglas del género.
+            if (sourceRules())
             {
                 juce::Random fillRng (juce::Time::currentTimeMillis());
                 for (auto& v : parsed)
@@ -1611,6 +1699,7 @@ juce::var RhythmAIProcessor::handleMcpCommand (const juce::var& cmd)
             publishSelected();
             sendChangeMessage();
             done.add (statusText);
+        }
         }
     }
     else if (action == "melodia")
@@ -1996,6 +2085,8 @@ void RhythmAIProcessor::getStateInformation (juce::MemoryBlock& destData)
     root->setProperty ("ajustesGeneracion", generatedWith.toVar());
     root->setProperty ("sonido", previewSound.load());
     root->setProperty ("seguir_play_fl", followHost.load());
+    root->setProperty ("mapaFL", flMap);
+    root->setProperty ("copiaPatternFL", flCopyPattern);
     // Guardar el var en una variable: si es un temporal, se destruye antes del cuerpo del if
     // y snd apuntaría a memoria liberada (fallo F1, lo detecta pluginval).
     const auto soundsVar = soundsToVar();
@@ -2020,6 +2111,8 @@ void RhythmAIProcessor::setStateInformation (const void* data, int sizeInBytes)
     settings.fromVar (root["ajustes"]);
     previewSound = (bool) root.getProperty ("sonido", true);
     followHost = (bool) root.getProperty ("seguir_play_fl", false);
+    flMap = root["mapaFL"].isObject() ? root["mapaFL"] : juce::var (new juce::DynamicObject());
+    flCopyPattern = (bool) root.getProperty ("copiaPatternFL", true);
 
     juce::StringArray missing;
     soundsFromVar (root, missing);

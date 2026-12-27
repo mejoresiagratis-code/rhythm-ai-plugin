@@ -1,4 +1,5 @@
 #include "Generator.h"
+#include <set>
 #include "Mood.h"
 #include "Melody.h"
 #include "Rhythm.h"
@@ -328,8 +329,23 @@ namespace
             // Patrón: el de la plantilla del estilo si existe; si no, uno genérico.
             Prob prob = defaultPattern (id);
             int baseVel = 100;
+            bool fromStyle = false;
             for (auto& lt : tmpl.lanes)
-                if (DrumMap::noteFor (lt.piece) == piece.note) { prob = lt.prob; baseVel = lt.vel; }
+                if (DrumMap::noteFor (lt.piece) == piece.note) { prob = lt.prob; baseVel = lt.vel; fromStyle = true; }
+
+            // Charles (2.0.60, más variedad): la mitad de las veces, otro dibujo en lugar del de la plantilla del género:
+            // corcheas a contratiempo, semicorcheas con acento o galope. Solo con el patrón en "Según género".
+            if (id == "hat" && fromStyle && cfg.pattern == 0 && validStepsPerBar (s.stepsPerBar) >= 16 && rng.nextBool())
+            {
+                const int variant = rng.nextInt (3);
+                for (int k = 0; k < 16; ++k)
+                {
+                    const int q = k % 4;
+                    prob[(size_t) k] = variant == 0 ? (q == 2 ? 1.0f : 0.0f)
+                                     : variant == 1 ? (q == 2 ? 1.0f : 0.55f)
+                                                    : (q == 2 || q == 3 ? 0.9f : 0.0f);
+                }
+            }
 
             int firstAnchor = -1;
             for (int k = 0; k < 16 && firstAnchor < 0; ++k) if (prob[(size_t) k] >= 0.99f) firstAnchor = k;
@@ -359,6 +375,35 @@ namespace
                     int vel = baseVel - (strong (pos) ? 0 : 12);
                     if (! anchor && rng.nextFloat() < 0.2f) vel = 50;     // nota fantasma
                     t.notes.push_back ({ st, 1, piece.note, humanize (vel, rng) });
+                }
+            }
+
+            // 2.0.61 (#51): remate del bombo al final de cada frase de 4 compases (bombo a negras con "Según género"):
+            // un golpe extra antes del 4, un corte en el último tiempo (antes de volver) o doble golpe. Uno por variación, siempre.
+            if (id == "kick" && cfg.pattern == 0 && validStepsPerBar (s.stepsPerBar) >= 16 && hasAnchors && prob[0] >= 0.99f && prob[4] >= 0.99f && prob[8] >= 0.99f)
+            {
+                // En la familia Hardcore el bombo hace de bajo: ahí no se corta (solo golpe extra o doble).
+                const bool kickIsBass = genreFor (s.style).family == "Hardcore";
+                int remate = 1 + rng.nextInt (3);   // 1 golpe extra, 2 corte, 3 doble (2.0.62: siempre hay remate)
+                if (kickIsBass && remate == 2) remate = 3;
+                for (int end = juce::jmin (4, s.bars) * 16; remate != 0 && end <= total; end += juce::jmin (4, s.bars) * 16)
+                {
+                    const int lastBeat = end - 4;
+                    auto has = [&t, &piece] (int st) { return std::any_of (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.step == st && n.pitch == piece.note; }); };
+                    // 2.0.63: el golpe extra busca un hueco libre (antes, si ya había bombo ahí, no quedaba remate) y el
+                    // corte también vale al final del loop (antes, en un loop de 4 compases, el corte no hacía nada).
+                    if (remate == 1)
+                    {
+                        for (int st : { lastBeat - 2, lastBeat + 2, lastBeat - 1, lastBeat + 3 })
+                            if (! has (st)) { t.notes.push_back ({ st, 1, piece.note, humanize (baseVel - 15, rng) }); break; }
+                    }
+                    else if (remate == 2)
+                        t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& n) { return n.pitch == piece.note && n.step >= lastBeat && n.step < end; }), t.notes.end());
+                    else if (remate == 3)
+                    {
+                        if (! has (lastBeat + 2)) t.notes.push_back ({ lastBeat + 2, 1, piece.note, humanize (baseVel - 10, rng) });
+                        if (! has (lastBeat + 3)) t.notes.push_back ({ lastBeat + 3, 1, piece.note, humanize (baseVel - 5, rng) });
+                    }
                 }
             }
 
@@ -526,6 +571,27 @@ namespace
             if (move == 4) vel = st % 4 == 2 ? 104 : 82;      // rodante: empuja la corchea a contratiempo
             t.notes.push_back ({ st, len, pitch, humanize (vel, rng) });
         }
+
+        // 2.0.61 (#51): frase del bajo. Antes de cada cambio de acorde, la última nota hace de nota de paso hacia la raíz
+        // del siguiente (por grado) o salta a la octava; cada bajo elige una de las dos (o ninguna) y no siempre lo hace.
+        // No se toca el reverse bass de hardstyle ni el rumble: siguen al kick.
+        if (move != 6 && move != 9 && ! t.notes.empty())
+        {
+            const int approach = rng.nextInt (10) < 3 ? 0 : (rng.nextInt (10) < 6 ? 1 : 2);   // 0 ninguna, 1 de paso, 2 octava
+            if (approach != 0)
+                for (size_t ci = 1; ci < prog.size(); ++ci)
+                {
+                    const int change = prog[ci].start;
+                    if (change <= 0 || rng.nextFloat() > 0.7f) continue;
+                    Note* last = nullptr;
+                    for (auto& n : t.notes) if (n.step < change && n.step >= change - 4 && n.step != prog[ci - 1].start) last = &n;
+                    if (last == nullptr) continue;
+                    const int target = Theory::fitRange (lo + ((prog[ci].root - lo) % 12 + 12) % 12, lo, hi);
+                    if (approach == 1) last->pitch = Theory::fitRange (scaleStep (target, last->pitch > target ? 1 : -1, s.key), lo, hi);
+                    else last->pitch = Theory::fitRange (last->pitch + 12, lo, hi);
+                    last->length = juce::jmin (last->length, change - last->step);
+                }
+        }
         return t;
     }
 
@@ -655,9 +721,13 @@ namespace
         {
             // Motivo de un compás que se repite adaptándose a cada acorde; el último compás responde.
             auto m = motif (s, prog, 0, 16, lo, hi, cfg.density, style, rng, pitch);
+            // 2.0.60: el motivo se repite, pero en las repeticiones pares cambia la cola (último tiempo): en el compás 2
+            // sube o baja y en el 4 de cada frase va al contrario, como pregunta y respuesta. El último compás responde.
+            const int tailShift = pick ({ 2, -2, 3, -1 }, rng.nextInt (4));
             for (int b = 0; b < s.bars; ++b)
             {
-                if (b == s.bars - 1 && b > 0)
+                const bool answerBar = b > 0 && b == s.bars - 1;
+                if (answerBar)
                 {
                     auto answer = motif (s, prog, b * 16, 16, lo, hi, cfg.density, style, rng, pitch);
                     t.notes.insert (t.notes.end(), answer.begin(), answer.end());
@@ -665,6 +735,8 @@ namespace
                 }
                 for (auto n : m)
                 {
+                    if (b % 2 == 1 && n.step % 16 >= 12)   // en el compás 4 de cada frase la cola va al revés (pregunta y respuesta)
+                        n.pitch = Theory::fitRange (scaleStep (n.pitch, b % 4 == 3 ? -tailShift : tailShift, s.key), lo, hi);
                     n.step += b * 16;
                     if (strong (n.step)) n.pitch = Theory::fitRange (Theory::nearestChordTone (n.pitch, Theory::chordAt (prog, n.step)), lo, hi);
                     t.notes.push_back (n);
@@ -1013,6 +1085,33 @@ enum Recipe { RBase, RFill, RSync, RBreak, RResponse, RGhosts, RRoll, RFillSync,
         }
     }
 
+    // Carácter de cada variación (2.0.60, pedido de Pablo: 4 variaciones claramente distintas y con nombre).
+    // El número es la receta (mismo orden que Recipe); Llena y Sobria además cambian la densidad.
+    juce::String characterName (int c)
+    {
+        switch (c)
+        {
+            case RFill:     return "Llena";
+            case RSync:     return U ("Síncopas");
+            case RBreak:    return "Sobria";
+            case RResponse: return "Pregunta y respuesta";
+            case RGhosts:   return "Fantasmas";
+            case RRoll:     return "Redoble";
+            case RFillSync: return U ("Relleno y síncopas");
+            default:        return "Recta";
+        }
+    }
+
+    void applyCharacter (SongSettings& s, int c)
+    {
+        const float shift = c == RFill ? 0.2f : c == RBreak ? -0.25f : 0.0f;
+        if (shift == 0.0f) return;
+        // La Sobria no baja de 0,3 (por debajo, las líneas melódicas se quedan en 4-6 notas); si ya estaba más baja, se respeta.
+        for (auto& cfg : s.instruments)
+            if (! cfg.locked) cfg.density = juce::jlimit (juce::jmin (cfg.density, 0.3f), 1.0f, cfg.density + shift);
+        for (auto& p : s.pieces) p.density = juce::jlimit (0.05f, 1.0f, p.density + shift);
+    }
+
     bool hasStep (const std::vector<Note>& lane, int st)
     {
         return std::any_of (lane.begin(), lane.end(), [st] (const Note& n) { return n.step == st; });
@@ -1282,24 +1381,67 @@ Track generateTrack (Instrument type, const SongSettings& s, const Theory::Progr
     if (drumTrack != nullptr) coarseDrums = toCoarse (*drumTrack);
     const Track* cd = coarseDrums ? &*coarseDrums : nullptr;
 
-    Track t;
-    switch (type)
-    {
-        case Instrument::Drums:  t = drums (s, rng); break;
-        case Instrument::Bass:   t = bass (s, prog, cd, rng); break;
-        case Instrument::Chords: t = chords (s, prog, rng); break;
-        case Instrument::Pad:    t = pad (s, prog, rng); break;
-        case Instrument::Lead:   t = lead (s, prog, rng); break;
-        case Instrument::Pluck:  t = pluck (s, prog, rng); break;
-        case Instrument::Synth:  t = synth (s, prog, rng); break;
-    }
     const int recipe = variation % kNumRecipes;
-    if (recipe != RBase)
+    auto build = [&]
     {
-        if (type == Instrument::Drums) varyDrums (t, s, recipe, rng);
-        else if (! s.instruments[(size_t) type].locked) varyMelodic (t, s, recipe);
+        Track t;
+        switch (type)
+        {
+            case Instrument::Drums:  t = drums (s, rng); break;
+            case Instrument::Bass:   t = bass (s, prog, cd, rng); break;
+            case Instrument::Chords: t = chords (s, prog, rng); break;
+            case Instrument::Pad:    t = pad (s, prog, rng); break;
+            case Instrument::Lead:   t = lead (s, prog, rng); break;
+            case Instrument::Pluck:  t = pluck (s, prog, rng); break;
+            case Instrument::Synth:  t = synth (s, prog, rng); break;
+        }
+        if (recipe != RBase)
+        {
+            if (type == Instrument::Drums) varyDrums (t, s, recipe, rng);
+            else if (! s.instruments[(size_t) type].locked) varyMelodic (t, s, recipe);
+        }
+        finish (t, s, prog, drumTrack, rng);
+        return t;
+    };
+    Track t = build();
+    // 2.0.61: una línea melódica pobre (menos de 2 notas por compás o que no entra hasta pasado el primer compás) se
+    // vuelve a sortear, hasta 8 veces, quedándose con la mejor. Si la densidad está baja a mano, se respeta.
+    if ((type == Instrument::Lead || type == Instrument::Pluck || type == Instrument::Synth)
+        && s.instruments[(size_t) type].density >= 0.3f && ! s.instruments[(size_t) type].locked)
+    {
+        auto poor = [&s, type] (const Track& x)
+        {
+            int first = 1 << 30;
+            std::vector<std::set<int>> perBar ((size_t) juce::jmax (1, s.bars));
+            std::vector<int> longest ((size_t) juce::jmax (1, s.bars), 0);
+            for (auto& n : x.notes)
+            {
+                first = juce::jmin (first, n.step);
+                if (const int b = n.step / kStepsPerBar; b >= 0 && b < s.bars)
+                {
+                    perBar[(size_t) b].insert (n.step);
+                    longest[(size_t) b] = juce::jmax (longest[(size_t) b], n.length);
+                }
+            }
+            // 2.0.62: tampoco vale un compás casi vacío antes del último (se cuentan golpes, no notas: un acorde es
+            // un golpe). Lead y pluck: menos de 2 golpes; synth (stabs): ninguno (2.0.63, House Sobria) o, desde la
+            // 2.0.64, un solo golpe corto (menos de un tiempo).
+            const size_t minHits = type == Instrument::Synth ? 1 : 2;
+            bool emptyBar = false;
+            for (int b = 0; b + 1 < s.bars; ++b)
+            {
+                const auto hits = perBar[(size_t) b].size();
+                emptyBar |= hits < minHits;
+                if (type == Instrument::Synth && hits == 1 && longest[(size_t) b] < kStepsPerBar / 4) emptyBar = true;
+            }
+            return (int) x.notes.size() < s.bars * 2 || first >= kStepsPerBar || emptyBar;
+        };
+        for (int tries = 0; tries < 8 && poor (t); ++tries)
+        {
+            Track again = build();
+            if (! poor (again) || again.notes.size() > t.notes.size()) t = std::move (again);
+        }
     }
-    finish (t, s, prog, drumTrack, rng);
     return t;
 }
 
@@ -1328,9 +1470,11 @@ namespace
 
 // Una variación (o una sección del tema entero) con su semilla y su parte.
 static Variation buildVariation (const SongSettings& userSettings, int index, juce::int64 seed, const Variation* locked,
-                                 const juce::String& moodOverride, int part)
+                                 const juce::String& moodOverride, int part, int character = -1)
 {
     Variation v;
+    v.character = character;
+    const int recipe = character >= 0 ? character : index % kNumRecipes;
     v.bars = userSettings.bars;
     v.key = userSettings.key.toString();
     v.seed = seed;
@@ -1340,18 +1484,20 @@ static Variation buildVariation (const SongSettings& userSettings, int index, ju
     // "Variar estilo", sorteados con la semilla de la variación.
     const auto partUser = Arrange::partSettings (userSettings, part);
     const auto resolved = Mood::resolve (partUser, v.seed, moodOverride);
-    const SongSettings& s = resolved.settings;
+    SongSettings s = resolved.settings;
+    if (character >= 0) applyCharacter (s, character);
     v.mood = resolved.mood;
     v.swing = swingFor (s);
     juce::Random vr (v.seed);
     auto prog = Mood::progression (s, resolved.mood, vr);
     v.chords = Theory::toText (prog);
-    v.name = userSettings.style + " " + juce::String (index + 1);
+    v.name = character >= 0 ? userSettings.style + U (" · ") + characterName (character) + (index >= kNumRecipes ? " " + juce::String (index / kNumRecipes + 1) : juce::String())
+                            : userSettings.style + " " + juce::String (index + 1);
     if (part != Arrange::Groove) v.name << U (" · ") << Arrange::name (part);
     if (resolved.mood.isNotEmpty()) v.name << U (" · ") << resolved.mood;
     v.description = v.key + U (" · ") + v.chords + U (" · reglas");
     if (part != Arrange::Groove) v.description << U (" · ") << Arrange::name (part);
-    if (auto r = recipeName (index % kNumRecipes); r.isNotEmpty()) v.description << U (" · ") << r;
+    if (auto r = recipeName (recipe); r.isNotEmpty()) v.description << U (" · ") << r;
     if (! resolved.picks.isEmpty()) v.description << U (" · ") << resolved.picks.joinIntoString (", ");
 
     for (auto& info : allInstruments())
@@ -1361,7 +1507,7 @@ static Variation buildVariation (const SongSettings& userSettings, int index, ju
         if (info.type != Instrument::Drums && cfg.locked && locked != nullptr)
             if (auto* keep = locked->find (info.type)) { v.tracks.push_back (*keep); continue; }
         juce::Random tr (trackSeed (v.seed, info.type));
-        auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), tr, index);
+        auto t = generateTrack (info.type, s, prog, v.find (Instrument::Drums), tr, recipe);
         Arrange::shapeTrack (t, s, part, s.bars);
         if (info.type == Instrument::Drums) { fillEmptyPieces (t, s); applyLockedPieces (t, s, locked); }
         v.tracks.push_back (std::move (t));
@@ -1382,14 +1528,14 @@ static Variation buildVariation (const SongSettings& userSettings, int index, ju
     return v;
 }
 
-Variation generateVariation (const SongSettings& userSettings, int index, juce::Random& rng, const Variation* locked, const juce::String& moodOverride)
+Variation generateVariation (const SongSettings& userSettings, int index, juce::Random& rng, const Variation* locked, const juce::String& moodOverride, int character)
 {
     if (userSettings.part == Arrange::Song) return generateSong (userSettings, index, rng, locked, moodOverride);
     // Cada variación tiene su semilla y cada pista su propio generador aleatorio: así una pista
     // se puede rehacer sola (regenerateTrack) sin que cambien las demás.
     juce::int64 seed = 0;
     do seed = rng.nextInt64(); while (seed == 0);
-    return buildVariation (userSettings, index, seed, locked, moodOverride, juce::jlimit (0, (int) Arrange::kNumParts - 1, userSettings.part));
+    return buildVariation (userSettings, index, seed, locked, moodOverride, juce::jlimit (0, (int) Arrange::kNumParts - 1, userSettings.part), character);
 }
 
 Variation generateSong (const SongSettings& user, int index, juce::Random& rng, const Variation* locked, const juce::String& moodOverride, juce::int64 seed)
@@ -1603,11 +1749,12 @@ bool regenerateTrack (Variation& v, const SongSettings& userSettings, Instrument
     if (! isEnabled (partUser, type)) { removeTrack(); return true; }
     // Misma emoción y mismos sorteos que cuando se generó (con "Al azar", la que le tocó).
     const auto resolved = Mood::resolve (partUser, v.seed, mood);
-    const SongSettings& s = resolved.settings;
+    SongSettings s = resolved.settings;
+    if (v.character >= 0) applyCharacter (s, v.character);
     juce::Random vr (v.seed);
     const auto prog = Mood::progression (s, resolved.mood, vr);
     juce::Random tr (trackSeed (v.seed, type));
-    auto t = generateTrack (type, s, prog, type == Instrument::Drums ? nullptr : v.find (Instrument::Drums), tr, v.index);
+    auto t = generateTrack (type, s, prog, type == Instrument::Drums ? nullptr : v.find (Instrument::Drums), tr, v.character >= 0 ? v.character : v.index);
     Arrange::shapeTrack (t, s, v.part, s.bars);
     if (type == Instrument::Drums) fillEmptyPieces (t, s);
     if (type == Instrument::Drums && old != nullptr)

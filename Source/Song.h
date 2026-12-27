@@ -127,6 +127,7 @@ struct Variation
     int index = 0;
     juce::String mood;         // emoción con la que se generó (sirve para rehacer una pista con la misma)
     int part = 0;              // parte de la canción con la que se generó (Arrange::Part)
+    int character = -1;        // carácter de la variación (Llena, Sobria, Síncopas...; -1 = el de su número, como antes de 2.0.60)
 
     // Ajustes en vivo (no destructivos): se aplican sobre las notas originales al escuchar y al exportar.
     std::array<int, kNumInstruments> liveDensity {};   // -2..+2 por instrumento (0 = original)

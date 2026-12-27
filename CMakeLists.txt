@@ -104,6 +104,9 @@ target_sources(RhythmAI PRIVATE
     Source/FlpReader.cpp
     Source/FlLink.cpp
     Source/FlProject.cpp
+    Source/FlSend.cpp
+    Source/FlSender.cpp
+    Source/FlKeys.cpp
     Source/WinMidi.cpp
     Source/ClaudeBridge.cpp
     Source/AudioToMidi.cpp
@@ -119,7 +122,7 @@ endif()
 # FL Link (#28): winmm para los puertos y RAIPuenteMidi.exe (fase0/Puente) cuando JUCE no puede
 # abrirlos porque FL ya los tiene. La CI lo copia dentro del .vst3 (Contents/x86_64-win).
 if(WIN32)
-    target_link_libraries(RhythmAI PRIVATE winmm)
+    target_link_libraries(RhythmAI PRIVATE winmm user32)
     add_executable(RAIPuenteMidi WIN32 fase0/Puente/PuenteMidi.cpp)
     target_link_libraries(RAIPuenteMidi PRIVATE ws2_32 winmm)
     if(MSVC)
@@ -166,7 +169,7 @@ endforeach()
 option(RHYTHMAI_BUILD_TESTS "Compilar las pruebas" OFF)
 if(RHYTHMAI_BUILD_TESTS)
     juce_add_console_app(RhythmAITests PRODUCT_NAME "RhythmAITests")
-    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Style.cpp Source/Engine.cpp Source/Compose.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
+    target_sources(RhythmAITests PRIVATE tests/TestMain.cpp tests/Golden.cpp Source/Song.cpp Source/Theory.cpp Source/Generator.cpp Source/Arrange.cpp Source/Tweaks.cpp Source/Rhythm.cpp Source/Melody.cpp Source/Mood.cpp Source/Style.cpp Source/Engine.cpp Source/Compose.cpp Source/FlSend.cpp Source/Description.cpp Source/McpFormat.cpp Source/McpServer.cpp Source/FlpReader.cpp Source/SamplePlayer.cpp Source/OllamaGenerator.cpp Source/AudioToMidi.cpp Source/AudioDecodeWin.cpp)
     target_include_directories(RhythmAITests PRIVATE ${ORT_INCLUDE})
     target_compile_definitions(RhythmAITests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=1 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     if(MSVC)

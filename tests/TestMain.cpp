@@ -21,6 +21,7 @@
 #include "../Source/Style.h"
 #include "../Source/Engine.h"
 #include "../Source/Compose.h"
+#include "../Source/FlSend.h"
 
 static int failures = 0;
 static int pick (std::initializer_list<int> v, int i) { return *(v.begin() + i); }
@@ -298,6 +299,103 @@ int main (int argc, char** argv)
         CHECK (a.size() == 8, "motor: 8 variaciones");
         CHECK (notesOf (a) == notesOf (b), "motor: misma semilla, mismas notas");
         CHECK (notesOf (a) != notesOf (c), "motor: otra semilla, otras notas");
+        // 2.0.60: cada tanda trae 4 caracteres distintos (Recta, Llena, Sobria, Síncopas), nombres distintos y acordes
+        // sin repetir dentro de la tanda; con la memoria, la tanda siguiente evita los acordes de la anterior si puede.
+        {
+            SongSettings hs;
+            hs.style = "Hardstyle";
+            hs.bpm = genreFor (hs.style).bpm;
+            applyGenreTracks (hs);
+            const auto t1 = Engine::generate (hs, 4, 777);
+            juce::StringArray names, chordsSeen, prev;
+            std::set<int> chars;
+            for (auto& v : t1) { names.addIfNotAlreadyThere (v.name); chordsSeen.addIfNotAlreadyThere (v.chords); chars.insert (v.character); prev.add (v.chords); }
+            CHECK (names.size() == 4, U ("tanda: 4 nombres distintos"));
+            CHECK (chordsSeen.size() == 4, U ("tanda: 4 progresiones distintas"));
+            CHECK (chars == std::set<int> ({ 0, 1, 2, 3 }), U ("tanda: Recta, Llena, Síncopas y Sobria"));
+            // 2.0.64: siempre en el mismo orden (Recta, Llena, Sobria, Síncopas), con cualquier semilla.
+            for (juce::int64 sd : { 1, 777, 4242, 99999 })
+            {
+                const auto t = Engine::generate (hs, 4, sd);
+                CHECK (t[0].character == 0 && t[1].character == 1 && t[2].character == 3 && t[3].character == 2,
+                       U ("tanda: orden fijo Recta, Llena, Sobria, Síncopas (semilla ") << (int) sd << ")");
+            }
+            CHECK (Style::known ("house") && Style::known ("hardstyle") && ! Style::known ("") && ! Style::known ("zzz"),
+                   U ("género escrito a mano: se reconoce (house, hardstyle) y no inventa uno con texto vacío o raro"));
+            const auto t2 = Engine::generate (hs, 4, 778, nullptr, &prev);
+            int repeated = 0;
+            for (auto& v : t2) repeated += prev.contains (v.chords) ? 1 : 0;
+            CHECK (repeated <= 1, U ("tanda siguiente: como mucho 1 progresión repetida de la anterior (") << repeated << ")");
+            // 2.0.61: memoria de 3 tandas; la tercera tampoco repite las de la primera.
+            for (auto& v : t2) prev.addIfNotAlreadyThere (v.chords);
+            int rep3 = 0;
+            for (auto& v : Engine::generate (hs, 4, 779, nullptr, &prev)) rep3 += prev.contains (v.chords) ? 1 : 0;
+            CHECK (rep3 <= 1, U ("tercera tanda: como mucho 1 progresión repetida de las dos anteriores (") << rep3 << ")");
+            // El lead de cada carácter (Llena incluida) no sale más pobre que el de los demás, ni con muy pocas notas.
+            {
+                std::map<int, std::pair<int, int>> leadBy;   // carácter -> (notas, variaciones)
+                int poor = 0, checked = 0;
+                for (auto& st : { "Hardstyle", "Techno", "Gabber 90s", "House", "Hard techno" })
+                    for (int sd = 1; sd <= 25; ++sd)
+                    {
+                        SongSettings x;
+                        x.style = st;
+                        x.bpm = genreFor (x.style).bpm;
+                        x.bars = 4;
+                        applyGenreTracks (x);
+                        x.instruments[(size_t) Instrument::Lead].enabled = true;
+                        for (auto& v : Engine::generate (x, 4, sd * 7919))
+                            if (auto* l = v.find (Instrument::Lead))
+                            {
+                                leadBy[v.character].first += (int) l->notes.size();
+                                ++leadBy[v.character].second;
+                                ++checked;
+                                int first = 1 << 30;
+                                for (auto& n : l->notes) first = juce::jmin (first, n.step);
+                                if ((int) l->notes.size() < x.bars * 2 || first >= kStepsPerBar)
+                                {
+                                    ++poor;
+                                    std::cout << "    lead pobre: " << st << " semilla " << sd * 7919 << " " << v.name << " notas " << l->notes.size() << " primera " << first << std::endl;
+                                }
+                            }
+                    }
+                juce::String line;
+                for (auto& kv : leadBy) line << kv.first << ":" << juce::String ((double) kv.second.first / juce::jmax (1, kv.second.second), 1) << " ";
+                std::cout << "  notas del lead por caracter: " << line << " pobres: " << poor << " de " << checked << std::endl;
+                const double recta = (double) leadBy[0].first / juce::jmax (1, leadBy[0].second);
+                for (auto& kv : leadBy)   // la Sobria es menos densa a propósito, pero no la mitad
+                    CHECK ((double) kv.second.first / juce::jmax (1, kv.second.second) >= (kv.first == 3 ? 0.6 : 0.8) * recta,
+                           U ("el lead del carácter ") << kv.first << U (" no sale más pobre que el de la Recta"));
+                CHECK (poor == 0, U ("ningún lead con muy pocas notas o que empiece pasado el primer compás: ") << poor);
+            }
+            // 2.0.63: con bombo a negras, el último compás de cada frase nunca es igual al anterior (siempre hay remate).
+            {
+                int same = 0, checked = 0;
+                for (auto& st : { "Techno", "Hardstyle", "House", "Gabber 90s" })
+                    for (int sd = 1; sd <= 30; ++sd)
+                    {
+                        SongSettings x;
+                        x.style = st;
+                        x.bpm = genreFor (x.style).bpm;
+                        x.bars = 4;
+                        applyGenreTracks (x);
+                        for (auto& v : Engine::generate (x, 4, sd * 104729))
+                            if (auto* d = v.find (Instrument::Drums))
+                            {
+                                std::set<int> b3, b4;
+                                for (auto& n : d->notes)
+                                    if (n.pitch == 36) { if (n.step / kStepsPerBar == 2) b3.insert (n.step % kStepsPerBar); if (n.step / kStepsPerBar == 3) b4.insert (n.step % kStepsPerBar); }
+                                if (b3.size() == 4 && b3 == b4) { ++same; if (same <= 3) std::cout << "    sin remate: " << st << " " << sd * 104729 << " " << v.name << std::endl; }
+                                ++checked;
+                            }
+                    }
+                CHECK (same == 0, U ("el bombo a negras siempre remata la frase: ") << same << " de " << checked);
+            }
+            // Rehacer una pista con su carácter da lo mismo que al generarla.
+            auto copy = t1[1];
+            RuleGenerator::regenerateTrack (copy, hs, Instrument::Lead, -1);
+            CHECK (copy.find (Instrument::Lead)->notes.size() == t1[1].find (Instrument::Lead)->notes.size(), U ("rehacer el lead con su carácter, igual"));
+        }
         juce::Random seeds (7);
         for (int i = 0; i < 200; ++i) { const auto x = Engine::newSeed (seeds); CHECK (x >= 1 && x <= Engine::kMaxSeed, "semilla fuera de rango " << x); }
 
@@ -806,8 +904,13 @@ int main (int argc, char** argv)
             r->setProperty ("message", juce::var (m));
             Variation vp; juce::String errp;
             std::vector<Instrument> soloDrums { Instrument::Drums };
-            OllamaGenerator::parseVariation (juce::JSON::toString (juce::var (r)), s, prog, soloDrums, vp, errp);
+            const juce::var rvar (r);
+            OllamaGenerator::parseVariation (juce::JSON::toString (rvar), s, prog, soloDrums, vp, errp);
             CHECK (vp.find (Instrument::Drums) == nullptr, U ("el crítico descarta la batería pobre de la IA"));
+            // Reglas apagadas (2.0.54): sin críticos, se ve lo que escribió la IA.
+            Variation vq; juce::String errq;
+            OllamaGenerator::parseVariation (juce::JSON::toString (rvar), s, prog, soloDrums, vq, errq, nullptr, false);
+            CHECK (vq.find (Instrument::Drums) != nullptr, U ("sin reglas no se descarta la batería pobre de la IA"));
         }
 
         // Un pluck que repite la misma nota en los 16 pasos se descarta.
@@ -2151,6 +2254,63 @@ int main (int argc, char** argv)
             SongSettings j; j.part = Arrange::Outro;
             SongSettings k; k.fromVar (j.toVar());
             CHECK (k.part == Arrange::Outro, U ("la parte no se guarda en el proyecto"));
+        }
+    }
+
+    // ---- Fase 2 #32: Enviar a FL (mapa por nombre, pasos, deshacer y script del piano roll)
+    {
+        using Engine::Clip;
+        const std::vector<FlSend::Channel> chans { { 0, "Kick 909" }, { 1, "Clap" }, { 2, "Open HH" }, { 3, "Closed hat" }, { 4, "Serum Bass" }, { 5, "Lead screech" } };
+        CHECK (FlSend::propose ("kick", chans, {}) == 0 && FlSend::propose ("clap", chans, {}) == 1, U ("enviar: kick y clap por nombre"));
+        CHECK (FlSend::propose ("hat", chans, {}) == 3, U ("enviar: el hat cerrado no va al open"));
+        CHECK (FlSend::propose ("bajo", chans, {}) == 4 && FlSend::propose ("lead", chans, {}) == 5, U ("enviar: bajo y lead por nombre"));
+        CHECK (FlSend::propose ("kick", chans, { 0 }) == -1 && FlSend::propose ("tom", chans, {}) == -1, U ("enviar: sin canal libre o sin nombre parecido, no se propone"));
+        CHECK (FlSend::labelFor ("kick+clap") == "Kick + Clap" && FlSend::isDrumPiece ("kick+clap") && ! FlSend::isDrumPiece ("bajo"), U ("enviar: piezas juntas"));
+
+        Clip kick; kick.track = "kick"; kick.ppq = 96; kick.bars = 2;
+        kick.notes = { { 0, 24, 36, 110 }, { 96, 24, 36, 100 }, { 384, 24, 36, 90 } };
+        std::map<int, int> steps; int total = 0;
+        CHECK (FlSend::toSteps (kick, steps, total) && total == 32 && steps.size() == 3 && steps[4] == 100 && steps[16] == 90, U ("enviar: kick a pasos de 1/16"));
+        Clip roll = kick; roll.notes.push_back ({ 8, 8, 36, 80 });
+        CHECK (! FlSend::toSteps (roll, steps, total), U ("enviar: un redoble fuera de 1/16 va al piano roll"));
+        Clip riser = kick; riser.track = "riser";
+        CHECK (! FlSend::toSteps (riser, steps, total), U ("enviar: el riser va al piano roll"));
+
+        FlSend::toSteps (kick, steps, total);
+        std::vector<int> before ((size_t) total, 0);
+        before[0] = 1; before[8] = 1;   // había pasos en 1 y 9
+        const auto calls = FlSend::stepCalls (7, 2, before, steps, total);
+        // apaga el 8, enciende 4 y 16 (el 0 ya estaba), y luego 3 velocities en el pattern 2
+        CHECK (calls.size() == 6 && calls[0] == "call channels.setGridBit 7 8 0" && calls[1] == "call channels.setGridBit 7 4 1"
+               && calls[3].startsWith ("call channels.setStepParameterByIndex 7 2 0 1 110"), U ("enviar: solo cambia lo necesario y la velocity va después"));
+        const auto undo = FlSend::undoStepCalls (7, before, steps);
+        CHECK (undo.size() == 3 && undo.contains ("call channels.setGridBit 7 8 1") && undo.contains ("call channels.setGridBit 7 16 0")
+               && ! undo.contains ("call channels.setGridBit 7 0 0"), U ("enviar: deshacer vuelve a lo de antes"));
+        const auto all = FlSend::stepCalls (7, 2, {}, steps, 4);
+        CHECK (all.contains ("call channels.setGridBit 7 1 0") && all.contains ("call channels.setGridBit 7 0 1"), U ("enviar: sin lectura previa se apaga todo antes"));
+        const auto b = FlSend::batch (calls, 4);
+        CHECK (b.size() == 2 && b[0].startsWith ("multi call ") && b[0].contains (" | "), U ("enviar: órdenes en grupos pequeños"));
+        CHECK (FlSend::parseBits ("1\n0\n!TypeError: x\n1") == std::vector<int> ({ 1, 0, 0, 1 }), U ("enviar: leer los pasos de FL"));
+
+        Clip bass; bass.track = "bajo"; bass.ppq = 96; bass.bars = 1; bass.notes = { { 0, 48, 40, 127 } };
+        const auto py = FlSend::sendScript (bass, false, juce::File ("/tmp/rai_antes.json"), juce::File ("/tmp/rai_hecho.txt"), 0);
+        CHECK (py.contains ("(0, 48, 40, 1") && py.contains ("ENVIO = 0\n") && py.contains ("clearNotes(True)") && py.contains ("json.dump"), U ("enviar: script del piano roll"));
+        const auto pyDrum = FlSend::sendScript (kick, true, juce::File ("/tmp/a.json"), juce::File ("/tmp/b.txt"), 3);
+        CHECK (pyDrum.contains ("(96, 24, 60,") && ! pyDrum.contains (", 36,"), U ("enviar: las piezas van en C5 en su canal"));
+        CHECK (FlSend::restoreScript (juce::File ("/tmp/a.json"), juce::File ("/tmp/b.txt"), 1).contains ("json.load"), U ("enviar: script de deshacer"));
+        if (auto pyexe = juce::File ("/usr/bin/python3"); pyexe.existsAsFile())
+        {
+            // Que los dos scripts sean Python válido (se compilan, sin ejecutarlos: flpianoroll solo existe en FL).
+            auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("rai_envio_test.py");
+            for (auto& code : { py, FlSend::restoreScript (juce::File ("/tmp/a.json"), juce::File ("/tmp/b.txt"), 1) })
+            {
+                tmp.replaceWithText (code);
+                juce::ChildProcess cp;
+                cp.start (juce::StringArray { pyexe.getFullPathName(), "-c", "import sys; compile(open(sys.argv[1]).read(), 'x', 'exec')", tmp.getFullPathName() });
+                const auto out = cp.readAllProcessOutput();
+                CHECK (cp.getExitCode() == 0, U ("enviar: el script es Python válido ") + out);
+            }
+            tmp.deleteFile();
         }
     }
 

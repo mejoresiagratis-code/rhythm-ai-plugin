@@ -58,7 +58,9 @@ namespace Engine
     juce::int64 newSeed (juce::Random&);                // 1..999999
 
     // count variaciones con esa semilla (1..999999 o cualquier otra distinta de 0).
-    std::vector<Variation> generate (const SongSettings&, int count, juce::int64 seed, const Variation* locked = nullptr);
+    // avoidChords: acordes de la tanda anterior que, si se puede, no se repiten (2.0.60).
+    std::vector<Variation> generate (const SongSettings&, int count, juce::int64 seed, const Variation* locked = nullptr,
+                                     const juce::StringArray* avoidChords = nullptr);
 
     // Rehace una pista con la misma semilla (lo mismo que RuleGenerator::regenerateTrack).
     bool regenerateTrack (Variation&, const SongSettings&, Instrument, int piece = -1);

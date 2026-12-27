@@ -2547,11 +2547,30 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     rootBox.addItemList (Theory::rootNames(), 1);
     scaleBox.addItemList (Theory::scaleNames(), 1);
     countBox.addItemList ({ "1", "2", "3", "4", "5", "6", "8" }, 1);
-    engineBox.addItem ("IA local (Ollama)", 1);
-    engineBox.addItem (U ("Reglas (instantáneo)"), 2);
-    engineBox.setSelectedId (1, juce::dontSendNotification);
-    engineBox.setTooltip (U ("IA local: gratis, en tu PC, necesita Ollama. Reglas: instantáneo y sin instalar nada."));
-    engineBox.setColour (juce::ComboBox::backgroundColourId, Palette::panel);
+    {
+        struct Src { juce::TextButton* b; int which; const char* tip; };
+        for (auto& sr : { Src { &srcAiButton, 0, "IA local (Ollama): gratis, en tu PC. Apagada, no se usa." },
+                          Src { &srcClaudeButton, 1, "Claude: recibe tu descripción y sus variaciones se aceptan. Apagado, ni una cosa ni la otra." },
+                          Src { &srcRulesButton, 2, "Reglas del género: instantáneo, y completan lo que falte. Apagadas, nada se rellena ni se descarta: se ve lo que escribió cada fuente." } })
+        {
+            sr.b->setClickingTogglesState (true);
+            sr.b->setToggleState (sr.which == 0 ? proc.sourceLocalAI() : sr.which == 1 ? proc.sourceClaude() : proc.sourceRules(), juce::dontSendNotification);
+            sr.b->setColour (juce::TextButton::buttonColourId, Palette::panel);
+            sr.b->setColour (juce::TextButton::buttonOnColourId, Palette::accent);
+            sr.b->setColour (juce::TextButton::textColourOnId, Palette::bg);
+            sr.b->setTooltip (U (sr.tip));
+            const int which = sr.which;
+            auto* btn = sr.b;
+            sr.b->onClick = [this, which, btn]
+            {
+                proc.setSource (which, btn->getToggleState());
+                descChips.recheckClaude();
+                descChips.update (descriptionEditor.getText(), proc.sourceLocalAI());
+                if (proc.sourcesText() == "ninguna") proc.statusText = U ("Ninguna fuente encendida: no se puede generar. Enciende IA local, Claude o Reglas.");
+                status.setText (proc.statusText, juce::dontSendNotification);
+            };
+        }
+    }
 
     bpmSlider.setSliderStyle (juce::Slider::IncDecButtons);
     bpmSlider.setRange (50.0, 300.0, 1.0);
@@ -2570,7 +2589,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
             for (auto& in : now) present |= in.key == off[i];
             if (! present) off.remove (i);
         }
-        descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1);
+        descChips.update (descriptionEditor.getText(), proc.sourceLocalAI());
     };
     descChips.onComplete = [this] (const juce::String& word)
     {
@@ -2589,7 +2608,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         descriptionEditor.moveCaretToEnd();
         descriptionEditor.grabKeyboardFocus();
     };
-    descChips.onChanged = [this] { descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1); };
+    descChips.onChanged = [this] { descChips.update (descriptionEditor.getText(), proc.sourceLocalAI()); };
     varyBox.addItemList (Mood::varyNames(), 1);
     energyBox.addItemList (Mood::energyNames(), 1);
     for (auto* cb : { &moodBox, &varyBox, &energyBox })
@@ -2612,8 +2631,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     ideasButton.setColour (juce::TextButton::buttonColourId, Palette::cell);
     ideasButton.onClick = [this] { showIdeasMenu(); };
     addAndMakeVisible (ideasButton);
-    engineBox.onChange = [this] { descChips.update (descriptionEditor.getText(), engineBox.getSelectedId() == 1); };
-    for (auto* ed : { &chordsEditor, &descriptionEditor })
+        for (auto* ed : { &chordsEditor, &descriptionEditor })
     {
         ed->setFont (juce::FontOptions (13.5f));
         ed->setIndents (8, 6);
@@ -2644,7 +2662,8 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     // Al elegir un género se proponen su tempo y su escala típicos (se pueden cambiar).
     styleBox.onChange = [this]
     {
-        if (styleBox.getSelectedItemIndex() < 0) return;     // texto libre: no toca nada
+        // Escrito a mano (2.0.64): si el texto nombra un género, se aplica igual que al elegirlo de la lista.
+        if (styleBox.getSelectedItemIndex() < 0 && ! Style::known (styleBox.getText())) return;   // texto libre sin género
         auto& g = genreFor (styleBox.getText());
         bpmSlider.setValue (g.bpm, juce::dontSendNotification);
         scaleBox.setSelectedItemIndex (g.minor ? 1 : 0, juce::dontSendNotification);
@@ -2662,7 +2681,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
 
     for (auto* c : std::initializer_list<juce::Component*> {
              &status, &styleL, &bpmL, &barsL, &keyL, &scaleL, &chordsL, &countL, &descL, &styleBox, &barsBox, &rootBox,
-             &scaleBox, &countBox, &engineBox, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
+             &scaleBox, &countBox, &srcAiButton, &srcClaudeButton, &srcRulesButton, &bpmSlider, &chordsEditor, &descriptionEditor, &generateButton,
              &settingsButton, &saveAllButton, &playButton, &soloButton, &muteButton, &monoButton, &densityL, &swingL,
              &dragArea, &newButton })
         addAndMakeVisible (c);
@@ -2673,7 +2692,7 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     {
         if (proc.isGenerating()) { proc.cancelGeneration(); return; }
         readGlobals();
-        proc.generate (engineBox.getSelectedId() == 1);
+        proc.generate (true);
         refresh();
     };
     for (auto* b : { &settingsButton, &newButton, &melodyButton, &presetButton })
@@ -2723,6 +2742,10 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     flButton.onClick = [this] { showFlProject(); };
     flButton.setTooltip (U ("Ver lo que hay en tu proyecto de FL (canales, mixer, patterns), sin cambiar nada."));
     addAndMakeVisible (flButton);
+    sendFlButton.onClick = [this] { showSendToFl(); };
+    sendFlButton.setTooltip (U ("Manda cada pista y cada pieza de la variación elegida al canal de tu proyecto de FL que elijas (kick al canal 1, clap al 2...). Se puede deshacer."));
+    sendFlButton.setColour (juce::TextButton::buttonColourId, Palette::accent.withAlpha (0.35f));
+    addAndMakeVisible (sendFlButton);
     patternsButton.onClick = [this] { showPatterns(); };
     patternsButton.setTooltip (U ("Lista de patrones por género: el valor real de cada ajuste, de dónde sale y comparado con otro género."));
     addAndMakeVisible (patternsButton);
@@ -2799,7 +2822,9 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
     setHelp (ideasButton, U ("Ideas para la descripción"), U ("Ejemplos y todas las palabras que entiende el plugin, por grupos. Al elegir una se añade a la descripción."));
     setHelpOnly (descChips, U ("Lo que he entendido de la descripción. Clic en una etiqueta para quitarla; las grises no se aplican porque ya lo elegiste a mano en la pista. Mientras escribes, clic en una sugerencia la completa."));
     setHelp (generateButton, U ("Crear las variaciones"), U ("Usa los ajustes de arriba y las pistas activas. Las pistas con Fijar se conservan."));
-    setHelp (engineBox, U ("Quién genera"), U ("IA local: gratis en tu PC con Ollama, más variada. Reglas: instantáneo y sin instalar nada."));
+    setHelp (srcAiButton, U ("IA local"), U ("Enciende o apaga la IA local (Ollama). Con ella apagada solo escriben las otras fuentes."));
+    setHelp (srcClaudeButton, U ("Claude"), U ("Enciende o apaga Claude: si está apagado no se le envía la descripción ni se aceptan sus variaciones."));
+    setHelp (srcRulesButton, U ("Reglas del género"), U ("Encendidas completan siempre lo que falte. Apagadas, nada se rellena ni se descarta: ves lo que escribió cada fuente."));
     setHelp (settingsButton, U ("Ajustes"), U ("Modelo de Ollama y cuándo suena el plugin (solo con Escuchar o también con el play de FL)."));
     setHelpOnly (presetButton, presetButton.getTooltip() + U (" También puedes arrastrar un .rhythmai al plugin."));
     setHelpOnly (newButton, U ("Empieza de cero. Útil si FL abre el plugin con la configuración de otro proyecto."));
@@ -2855,6 +2880,10 @@ RhythmAIEditor::RhythmAIEditor (RhythmAIProcessor& p) : AudioProcessorEditor (&p
         setResizeLimits (juce::jmin (minW, 700), juce::jmin (minH, 480), maxW, maxH);
         int w = (int) proc.getUserNumber ("ventanaAncho", 1440), h = (int) proc.getUserNumber ("ventanaAlto", 900);
         if (w < 1200 || h < 760) { w = 1440; h = 900; }   // un tamaño guardado por una versión anterior que lo encogió
+        // Si en esta pantalla y escala ya hizo falta encoger la ventana para que cupiera, se abre directamente a ese tamaño.
+        fitKey = "ajusteCabe_" + juce::String (area.getWidth()) + "x" + juce::String (area.getHeight()) + "_" + juce::String ((int) (scale * 100.0f));
+        if (const int fw = (int) proc.getUserNumber (fitKey + "_w", 0), fh = (int) proc.getUserNumber (fitKey + "_h", 0); fw >= 1100 && fh >= 600)
+        { w = juce::jmin (w, fw); h = juce::jmin (h, fh); }
         // Al abrir nunca por debajo del mínimo de diseño (el ajuste a la pantalla, si hace falta, lo encoge después y no se guarda).
         setSize (juce::jlimit (juce::jmin (1200, maxW), maxW, w), juce::jlimit (juce::jmin (760, maxH), maxH, h));
     }
@@ -3000,6 +3029,7 @@ RhythmAIEditor::~RhythmAIEditor()
 {
     proc.removeChangeListener (this);
     if (flWindow != nullptr) delete flWindow.getComponent();   // usa el FlProject del procesador
+    if (sendWindow != nullptr) delete sendWindow.getComponent();
     if (patternsWindow != nullptr) delete patternsWindow.getComponent();
     if (&juce::LookAndFeel::getDefaultLookAndFeel() == &look.get()) juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     tooltips.reset();
@@ -3044,7 +3074,7 @@ void RhythmAIEditor::loadGlobals()
     varyBox.setSelectedItemIndex (juce::jlimit (0, 2, s.vary), juce::dontSendNotification);
     energyBox.setSelectedItemIndex (juce::jlimit (0, 4, s.energy), juce::dontSendNotification);
     partSelector.setPart (s.part);
-    descChips.update (s.description, engineBox.getSelectedId() == 1);
+    descChips.update (s.description, proc.sourceLocalAI());
     trackList.refresh();
     pruneEyes();
     refreshPanels();
@@ -3372,8 +3402,8 @@ void RhythmAIEditor::updateChips()
     }
     const bool mcp = proc.getMcp().getPort() > 0;
     c.push_back ({ "Claude", mcp ? U ("listo en el puerto ") + juce::String (proc.getMcp().getPort()) : U ("el servidor MCP no está en marcha"), mcp ? on : off });
-    const bool ia = engineBox.getSelectedId() == 1;
-    c.push_back ({ "IA local", ia ? U ("Ollama elegido") : U ("motor de reglas (sin IA)"), ia ? on : off });
+    const bool ia = proc.sourceLocalAI();
+    c.push_back ({ "IA local", ia ? U ("encendida (Ollama)") : U ("apagada"), ia ? on : off });
     chips.setChips (std::move (c));
 }
 
@@ -3383,23 +3413,73 @@ void RhythmAIEditor::fitToScreen()
     auto* peer = getPeer();
     if (peer == nullptr || ! isShowing()) return;
     if (fitSkip > 0) { --fitSkip; return; }   // FL aún está moviendo su ventana tras el último ajuste
-    const auto r = ScreenFit::check (peer->getNativeHandle(), getWidth());
-    if (! r.valid) return;
-    const int margin = 48;   // píxeles de pantalla de aire (marco invisible de Windows y sombra)
-    const int dx = (int) std::ceil ((double) juce::jmax (0, r.overRight + margin) / juce::jmax (0.1, r.pxPerUnit));
-    const int dy = (int) std::ceil ((double) juce::jmax (0, r.overBottom + margin) / juce::jmax (0.1, r.pxPerUnit));
-    if (r.overRight <= 0 && r.overBottom <= 0) return;
-    const int w = juce::jmax (900, getWidth() - (r.overRight > 0 ? dx : 0));
-    const int h = juce::jmax (560, getHeight() - (r.overBottom > 0 ? dy : 0));
-    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 2; }
+    // Primero se intenta subir/mover la ventana del plugin dentro del área útil (si es una ventana propia).
+    if (ScreenFit::moveIntoWorkArea (peer->getNativeHandle())) { fitSkip = 1; return; }
+
+    // Medida con JUCE: dónde está de verdad el plugin en la pantalla y cuánto sitio útil (sin la barra de Windows) le queda desde ahí.
+    const auto sb = getScreenBounds();
+    const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (sb);
+    if (d == nullptr || getWidth() <= 0 || getHeight() <= 0) return;
+    const double sy = (double) sb.getHeight() / (double) getHeight(), sx = (double) sb.getWidth() / (double) getWidth();
+    // 2.0.59: 130 px de margen al abrir (el primer dibujado puede salir ~80 px más alto); 2.0.60: pasado 1,5 s, ya repintada,
+    // la ventana recupera altura hasta dejar 40 px (marco de FL y aire), sin pasar del tamaño de diseño.
+    const bool settled = relayoutTick >= 45;
+    const int margin = settled ? 40 : 130;
+    const int overY = sb.getBottom() - (d->userArea.getBottom() - margin);
+    const int overX = sb.getRight() - (d->userArea.getRight() - 12);
+    if (overY <= 0 && overX <= 0)
+    {
+        // Cabe: si ya se había encogido, se recuerda este tamaño (el de la apertura) para la próxima vez que se abra.
+        if (! settled && fitKey.isNotEmpty() && fitTries > 3 && (getWidth() < 1440 || getHeight() < 900))
+        { proc.setUserNumber (fitKey + "_w", getWidth()); proc.setUserNumber (fitKey + "_h", getHeight()); }
+        // Ya repintada: si sobra sitio abajo, crece una vez (sin guardarlo).
+        if (settled && ! grownBack && overY < -20 && getHeight() < 900)
+        {
+            grownBack = true;
+            const int h = juce::jmin (900, getHeight() + (int) std::floor ((double) -overY / juce::jmax (0.1, sy)));
+            if (h > getHeight()) { fitting = true; setSize (getWidth(), h); fitting = false; fitSkip = 1; repaint(); }
+        }
+        return;
+    }
+    const int w = juce::jmax (1100, getWidth() - (overX > 0 ? (int) std::ceil ((double) overX / juce::jmax (0.1, sx)) : 0));
+    const int h = juce::jmax (600, getHeight() - (overY > 0 ? (int) std::ceil ((double) overY / juce::jmax (0.1, sy)) : 0));
+    if (w != getWidth() || h != getHeight()) { fitting = true; setSize (w, h); fitting = false; fitSkip = 1; }
+}
+
+void RhythmAIEditor::relayoutSoon()
+{
+    if (! sizeReady) return;
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RhythmAIEditor> (this)]
+    {
+        if (safe == nullptr || ! safe->isShowing()) return;
+        safe->resized();     // el diseño se calcula con el tamaño de ahora, no con el de la ventana anterior
+        safe->repaint();
+    });
 }
 
 void RhythmAIEditor::timerCallback()
 {
-    if (fitTries < 40 && ++fitTick % 10 == 0) { ++fitTries; fitToScreen(); }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
-    // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
-    if (auto b = proc.hostBpm.load(); b > 0.0 && std::abs (b - lastHostBpm) > 0.01)
+    // Tras abrir o reabrir, el primer dibujado podía quedar con el diseño del tamaño anterior: se recoloca a los ~0,1, 0,3 y 1 s.
+    if (++relayoutTick == 3 || relayoutTick == 10 || relayoutTick == 30) { resized(); repaint(); }
+    if (relayoutTick == 6 && isShowing() && getWidth() > 200)
     {
+        // Un cambio de tamaño real (+1 px y vuelta) obliga a Windows y a JUCE a rehacer el dibujo desde cero, como hacía el clic.
+        const int w = getWidth(), h = getHeight();
+        fitting = true; setSize (w + 1, h); setSize (w, h); fitting = false; fitSkip = 1;
+        repaint();
+    }
+    if (++fitTick % 10 == 0)
+    {
+        // Durante los primeros 12 s y después cada vez que FL cambia el sitio de la ventana.
+        const auto where = getScreenPosition();
+        if (fitTries < 40 || where != lastScreenPos) { ++fitTries; lastScreenPos = where; fitToScreen(); }
+    }   // cada 0,3 s durante los primeros 12 s: FL tarda en colocar su ventana
+    // El tempo de FL se sigue solo cuando FL lo cambia; si no, el que pone el género (o tú) no se pisa cada medio segundo.
+    if (auto b = proc.hostBpm.load(); b > 0.0 && lastHostBpm <= 0.0)
+        lastHostBpm = b;   // la primera lectura (al abrir o reabrir la ventana) solo se anota: no pisa el tempo del género ni el guardado
+    else if (auto b2 = proc.hostBpm.load(); b2 > 0.0 && std::abs (b2 - lastHostBpm) > 0.01)
+    {
+        const double b = b2;
         lastHostBpm = b;
         if (std::abs (b - bpmSlider.getValue()) > 0.5) bpmSlider.setValue (juce::jlimit (50.0, 300.0, b), juce::dontSendNotification);
     }
@@ -3626,6 +3706,229 @@ void RhythmAIEditor::showFlProject()
     o.resizable = true;
     o.escapeKeyTriggersCloseButton = true;
     flWindow = o.launchAsync();
+}
+
+// ----------------------------------------------------------------------------- Enviar a FL (#32)
+
+namespace
+{
+    // Cada pista y pieza de la variación elegida -> el canal real del proyecto que elige Pablo (pedido del 19 dic:
+    // "kick a channel 1, clap a channel 2"). Se propone por el nombre del canal y se guarda con el proyecto.
+    class SendToFlPanel : public juce::Component
+    {
+    public:
+        explicit SendToFlPanel (RhythmAIProcessor& p) : proc (p), fl (p.getFl()), sender (p.getFlSender())
+        {
+            title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            title.setColour (juce::Label::textColourId, Palette::text);
+            addAndMakeVisible (title);
+            note.setText (U ("Elige a qué canal de tu proyecto va cada pista. La batería en semicorcheas va a los pasos del "
+                             "Channel Rack; lo demás, al piano roll del canal. Se escribe en el pattern que tengas abierto en FL. "
+                             "Deshacer último envío vuelve a dejar lo que había."), juce::dontSendNotification);
+            note.setColour (juce::Label::textColourId, Palette::text.withAlpha (0.7f));
+            note.setFont (juce::FontOptions (13.0f));
+            addAndMakeVisible (note);
+            readButton.onClick = [this] { readChannels(); };
+            addAndMakeVisible (readButton);
+            copyToggle.setToggleState (proc.flCopyPattern, juce::dontSendNotification);
+            copyToggle.onClick = [this] { proc.flCopyPattern = copyToggle.getToggleState(); };
+            copyToggle.setTooltip (U ("Antes de escribir, FL hace una copia del pattern (como red de seguridad)."));
+            addAndMakeVisible (copyToggle);
+            sendButton.setColour (juce::TextButton::buttonColourId, Palette::accent);
+            sendButton.setColour (juce::TextButton::textColourOffId, Palette::bg);
+            sendButton.onClick = [this] { doSend(); };
+            undoButton.onClick = [this] { doUndo(); };
+            addAndMakeVisible (sendButton);
+            addAndMakeVisible (undoButton);
+            progress.setColour (juce::Label::textColourId, Palette::text);
+            progress.setFont (juce::FontOptions (13.0f));
+            progress.setJustificationType (juce::Justification::topLeft);
+            addAndMakeVisible (progress);
+            viewport.setViewedComponent (&rows, false);
+            viewport.setScrollBarsShown (true, false);
+            addAndMakeVisible (viewport);
+            sender.onProgress = [safe = juce::Component::SafePointer<SendToFlPanel> (this)] (const juce::String& t)
+            {
+                if (safe != nullptr) safe->progress.setText (t, juce::dontSendNotification);
+            };
+            buildRows();
+            if (FlSend::channelsFrom (fl.lastRead ("canales")).empty()) readChannels();
+            refreshButtons();
+        }
+        ~SendToFlPanel() override { sender.onProgress = nullptr; }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto top = r.removeFromTop (30);
+            readButton.setBounds (top.removeFromRight (130).reduced (0, 2));
+            title.setBounds (top);
+            note.setBounds (r.removeFromTop (52));
+            r.removeFromTop (4);
+            auto bottom = r.removeFromBottom (34);
+            sendButton.setBounds (bottom.removeFromRight (120).reduced (0, 2));
+            bottom.removeFromRight (6);
+            undoButton.setBounds (bottom.removeFromRight (170).reduced (0, 2));
+            copyToggle.setBounds (bottom);
+            progress.setBounds (r.removeFromBottom (54));
+            r.removeFromBottom (4);
+            viewport.setBounds (r);
+            layoutRows();
+        }
+
+    private:
+        struct Row { juce::String track; std::unique_ptr<juce::Label> label; std::unique_ptr<juce::ComboBox> box; };
+
+        void buildRows()
+        {
+            clips = proc.clipsToSend();
+            const auto chans = FlSend::channelsFrom (fl.lastRead ("canales"));
+            items.clear();
+            std::vector<int> used;
+            for (auto& c : clips)
+            {
+                Row row;
+                row.track = c.track;
+                row.label = std::make_unique<juce::Label> (juce::String(), FlSend::labelFor (c.track) + U (" · ") + juce::String (c.notes.size()) + " notas");
+                row.label->setColour (juce::Label::textColourId, Palette::text);
+                row.box = std::make_unique<juce::ComboBox>();
+                row.box->addItem (U ("No enviar"), 1);
+                for (auto& ch : chans) row.box->addItem (juce::String (ch.index + 1) + ". " + ch.name, ch.index + 2);
+                // Lo guardado manda (por nombre, por si los canales se movieron); si no, se propone por nombre.
+                int pick = -1;
+                const auto savedName = proc.flMapName (c.track);
+                if (savedName.isNotEmpty())
+                {
+                    for (auto& ch : chans) if (ch.name == savedName && ch.index == proc.flMapIndex (c.track)) pick = ch.index;
+                    if (pick < 0) for (auto& ch : chans) if (ch.name == savedName) { pick = ch.index; break; }
+                }
+                if (pick < 0 && savedName.isEmpty()) pick = FlSend::propose (c.track, chans, used);
+                if (pick >= 0) used.push_back (pick);
+                row.box->setSelectedId (pick >= 0 ? pick + 2 : 1, juce::dontSendNotification);
+                const auto track = c.track;
+                auto* box = row.box.get();
+                row.box->onChange = [this, track, box, chans]
+                {
+                    const int idx = box->getSelectedId() - 2;
+                    juce::String name;
+                    for (auto& ch : chans) if (ch.index == idx) name = ch.name;
+                    proc.setFlMap (track, idx, name.isNotEmpty() ? name : juce::String ("?"));
+                };
+                if (pick >= 0) for (auto& ch : chans) if (ch.index == pick) proc.setFlMap (c.track, pick, ch.name);
+                rows.addAndMakeVisible (*row.label);
+                rows.addAndMakeVisible (*row.box);
+                items.push_back (std::move (row));
+            }
+            const auto state = fl.getState();
+            title.setText (clips.empty() ? U ("No hay nada que enviar: pulsa Generar y elige una variación.")
+                           : chans.empty() ? U ("Lee los canales de FL para elegir a dónde va cada pista.")
+                           : U ("Variación elegida → canales de tu proyecto (") + FlProject::stateText (state) + ")", juce::dontSendNotification);
+            layoutRows();
+            refreshButtons();
+        }
+
+        void layoutRows()
+        {
+            const int w = juce::jmax (200, viewport.getWidth() - viewport.getScrollBarThickness());
+            int y = 0;
+            for (auto& row : items)
+            {
+                row.label->setBounds (0, y, w / 3, 28);
+                row.box->setBounds (w / 3 + 6, y + 2, w - w / 3 - 6, 24);
+                y += 32;
+            }
+            rows.setSize (w, juce::jmax (y, 10));
+        }
+
+        void refreshButtons()
+        {
+            const bool busy = sender.isRunning();
+            sendButton.setEnabled (! busy && ! clips.empty());
+            undoButton.setEnabled (! busy && sender.canUndo());
+            readButton.setEnabled (! busy);
+        }
+
+        void readChannels()
+        {
+            progress.setText (U ("Leyendo los canales de FL..."), juce::dontSendNotification);
+            auto safe = juce::Component::SafePointer<SendToFlPanel> (this);
+            fl.read ("canales", [safe] (bool ok, const juce::var&, const juce::String& error)
+            {
+                if (safe == nullptr) return;
+                safe->progress.setText (ok ? U ("Canales leídos.") : U ("FL no ha respondido: ") + error
+                                             + U (". Abre FL con el script \"Claude Bridge v2\" y vuelve a pulsar Leer canales."), juce::dontSendNotification);
+                safe->buildRows();
+            });
+        }
+
+        void doSend()
+        {
+            clips = proc.clipsToSend();   // la variación elegida ahora mismo
+            std::vector<FlSender::Job> jobs;
+            const auto chans = FlSend::channelsFrom (fl.lastRead ("canales"));
+            for (auto& c : clips)
+            {
+                FlSender::Job j;
+                j.clip = c;
+                for (auto& row : items)
+                    if (row.track == c.track) j.channel = row.box->getSelectedId() - 2;
+                for (auto& ch : chans) if (ch.index == j.channel) j.channelName = ch.name;
+                if (j.channel >= 0) jobs.push_back (std::move (j));
+            }
+            auto safe = juce::Component::SafePointer<SendToFlPanel> (this);
+            sender.send (std::move (jobs), proc.flCopyPattern, [safe] (bool, const juce::String& text)
+            {
+                if (safe == nullptr) return;
+                safe->progress.setText (text, juce::dontSendNotification);
+                safe->refreshButtons();
+            });
+            refreshButtons();
+        }
+
+        void doUndo()
+        {
+            auto safe = juce::Component::SafePointer<SendToFlPanel> (this);
+            sender.undo ([safe] (bool, const juce::String& text)
+            {
+                if (safe == nullptr) return;
+                safe->progress.setText (text, juce::dontSendNotification);
+                safe->refreshButtons();
+            });
+            refreshButtons();
+        }
+
+        RhythmAIProcessor& proc;
+        FlProject& fl;
+        FlSender& sender;
+        std::vector<Engine::Clip> clips;
+        std::vector<Row> items;
+        juce::Label title, note, progress;
+        juce::TextButton readButton { U ("Leer canales") }, sendButton { "Enviar" }, undoButton { U ("Deshacer último envío") };
+        juce::ToggleButton copyToggle { U ("Copia del pattern antes de enviar") };
+        juce::Viewport viewport;
+        juce::Component rows;
+    };
+}
+
+void RhythmAIEditor::showSendToFl()
+{
+    if (proc.getSelected() == nullptr)
+    {
+        proc.statusText = U ("No hay ninguna variación que enviar: pulsa Generar primero.");
+        refresh();
+        return;
+    }
+    if (sendWindow != nullptr) delete sendWindow.getComponent();   // se abre de nuevo con la variación elegida ahora
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new SendToFlPanel (proc));
+    o.content->setSize (640, 560);
+    o.dialogTitle = U ("Enviar a FL");
+    o.dialogBackgroundColour = Palette::bg;
+    o.componentToCentreAround = this;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.escapeKeyTriggersCloseButton = true;
+    sendWindow = o.launchAsync();
 }
 
 // ----------------------------------------------------------------------------- Patrones por género (#29)
@@ -4133,7 +4436,77 @@ void RhythmAIEditor::presetChosen (int r, const juce::Array<juce::File>& files)
 
 juce::String SettingsPanel::changelog()
 {
-    return U ("v2.0.47 · 13 dic 2026 · Fase 2, semana 1 (sube la semana 1 entera: 2.0.33 a 2.0.46)\n"
+    return U ("v2.0.65 · 19 dic 2026 · Fase 2, semana 2 (#32)\n"
+              "• Nuevo botón Enviar a FL: cada pista y cada pieza de la variación elegida va al canal de tu proyecto que elijas (por ejemplo, el kick al canal 1 y el clap al 2). Propone el canal por su nombre y recuerda tu elección con el proyecto.\n"
+              "• La batería en semicorcheas se escribe en los pasos del Channel Rack; lo demás (bajo, acordes, lead, redobles, riser...), en el piano roll del canal, en el pattern que tengas abierto.\n"
+              "• Piano roll: la primera vez en cada sesión de FL hay que lanzar una vez, en el piano roll, Scripts > Rhythm AI > Rhythm AI enviar; después va solo.\n"
+              "• Deshacer último envío deja los canales como estaban, y antes de enviar se hace una copia del pattern (se puede quitar).\n"
+              "\n"
+              "v2.0.64 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Las tarjetas de variación salen siempre en el mismo orden: Recta, Llena, Sobria y Síncopas.\n"
+              "• Si escribes el género a mano (por ejemplo \"house\"), el tempo, la escala y las pistas se ajustan igual que al elegirlo de la lista.\n"
+              "• Synth: un compás con un solo golpe corto también se vuelve a sortear (House Sobria).\n"
+              "\n"
+              "v2.0.63 · 19 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Bombo a negras: el remate de la frase sale de verdad siempre (en Techno, la Recta quedaba a veces con 4 negras iguales): el golpe extra busca un hueco libre y el corte vale también al final del loop. En la familia Hardcore, donde el bombo hace de bajo, no se corta: golpe extra o doble.\n"
+              "• Synth: si un compás (antes del último) se queda sin ningún golpe, se vuelve a sortear (en House Sobria salía un solo acorde en los compases 1 y 4).\n"
+              "\n"
+              "v2.0.62 · 14 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Lead, pluck y synth: tampoco vale un compás casi vacío (menos de 2 notas) antes del último; se vuelve a sortear (en House, la Sobria dejaba el compás 2 casi vacío).\n"
+              "• Bombo a negras: el remate al final de cada frase sale siempre, también en la Recta.\n"
+              "• Acordes: como mucho 2 variaciones de una tanda acaban en el mismo acorde (en Techno salían las 4 en Mi).\n"
+              "\n"
+              "v2.0.61 · 13 dic 2026 · Fase 2, semanas 2-3 (#51)\n"
+              "• Lead, pluck y synth: si una línea sale pobre (menos de 2 notas por compás o empieza pasado el primer compás) se vuelve a sortear; la Sobria ya no baja la densidad por debajo de 0,3.\n"
+              "• Acordes: el plugin recuerda las 3 últimas tandas y evita repetir sus progresiones (antes solo la última).\n"
+              "• Bajo: antes de cada cambio de acorde, a veces nota de paso hacia el siguiente o salto de octava (no en el reverse bass de hardstyle ni en el rumble).\n"
+              "• Bombo a negras: al final de cada frase de 4 compases, un remate distinto en cada variación (golpe extra, corte antes de volver o doble golpe).\n"
+              "\n"
+              "v2.0.60 · 13 dic 2026 · Fase 2, semanas 2-3 (#34, #36, #51)\n"
+              "• Más variedad con las reglas: cada Generar trae 4 variaciones con carácter distinto y su nombre (Recta, Llena, Sobria y Síncopas, en orden al azar; con más de 4, también Pregunta y respuesta, Fantasmas, Redoble y Relleno y síncopas).\n"
+              "• Acordes: las progresiones del género salen a veces empezando por otro acorde, con los dos del medio cambiados o cerrando en la dominante (en menor, mayor: como el Mi mayor de Medievalbueno). No se repiten dentro de la tanda y, si se puede, tampoco las de la tanda anterior (con semilla fija todo sigue saliendo igual).\n"
+              "• Charles: la mitad de las veces, otro dibujo en lugar del de la plantilla (contratiempo, semicorcheas con acento o galope).\n"
+              "• Lead: el motivo que se repite cambia la cola en cada repetición, y en el compás 4 de cada frase va al contrario (pregunta y respuesta).\n"
+              "• Ventana: tras 1,5 s, ya bien dibujada, recupera altura si sobra sitio abajo (sin pasar de 900).\n"
+              "\n"
+              "v2.0.59 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Ventana al reabrir, otro enfoque: se deja ~100 px más de holgura abajo (la ventana se encoge un poco más) para que la fila de abajo se vea aunque el primer dibujado salga más alto, y a los 0,2 s se hace un cambio de tamaño de +1 px y vuelta que obliga a repintar todo desde cero.\n"
+              "\n"
+              "v2.0.58 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Ventana al reabrir: el contenido se recoloca y se repinta al volver a mostrarla (antes el primer dibujado salía unos 80 px más alto, con Escuchar y Arrastra a FL bajo la barra de tareas, hasta hacer clic).\n"
+              "\n"
+              "v2.0.57 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• El aviso del arranque ya no dice «Pulsa Generar para usar la IA local»: ahora dice que se crea con las reglas.\n"
+              "• Tempo: al reabrir la ventana ya no se copia el de FL encima del del género (Hardstyle 150, Techno 132...); solo se sigue a FL cuando FL cambia su tempo después.\n"
+              "• Ventana: si en tu pantalla hizo falta encogerla para que cupiera, al reabrir se abre ya a ese tamaño (se ve la fila de abajo con Escuchar y Arrastra a FL).\n"
+              "\n"
+              "v2.0.56 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• El plugin abre de fábrica solo con las Reglas encendidas; IA local y Claude se activan con sus interruptores de arriba (se recuerda lo que elijas). Si ya habías tocado los interruptores, se respeta tu elección.\n"
+              "\n"
+              "v2.0.55 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Los modelos qwen3 y qwen3.5 ya no «piensan» antes de contestar (se envía think=false a Ollama): antes dejaban la respuesta vacía y no llegaban a tiempo. El modelo se elige en Ajustes > IA local.\n"
+              "• Tres interruptores arriba: IA local, Claude y Reglas. Se puede usar solo una fuente, dos o las tres, y se recuerda entre sesiones.\n"
+              "• Con las Reglas encendidas completan siempre lo que falte (como en la 2.0.52). Apagadas, nada se rellena ni se descarta: se ve lo que escribió cada fuente; si una variación sale vacía, no se ofrece.\n"
+              "• Claude apagado: no se le envía la descripción ni se aceptan sus variaciones. Sin ninguna fuente encendida, Generar avisa y no hace nada.\n"
+              "\n"
+              "v2.0.52 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Si la IA local falla o tarda, las reglas del género completan siempre las variaciones pedidas (nunca falta ninguna).\n"
+              "• Tiempo máximo de espera a la IA: 150 s la primera variación, 75 s las siguientes y 5 min en total; después, reglas.\n"
+              "• El aviso de descartes es más corto (las 3 causas más frecuentes); el detalle completo queda en ia-descartes.log.\n"
+              "\n"
+              "v2.0.51 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• Ventana: otro método. Se mide dónde está la ventana en la pantalla y cuánto sitio útil le queda desde ahí (sin la barra de Windows), y se encoge justo lo necesario (mínimo 1100 × 600); se recalcula cada vez que FL la mueve. La rejilla puede ser más baja.\n"
+              "• El aviso de la IA local cuenta por qué se descarta lo que escribe (sin notas, pocas notas, mismo ritmo, lejos del género...) y lo guarda en %APPDATA%\\RhythmAI\\ia-descartes.log para afinar los filtros con datos reales.\n"
+              "\n"
+              "v2.0.50 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La fila de abajo (Escuchar, Guardar todo, Arrastra a FL) ya no queda tapada por la barra de Windows: se deja más aire abajo.\n"
+              "• El aviso de la IA es más corto: «IA: 1 de 20 pistas; el resto, reglas del género».\n"
+              "\n"
+              "v2.0.49 · 13 dic 2026 · Fase 2, semana 1\n"
+              "• La ventana abre al tamaño bueno (1440 × 900) y, si se sale de la pantalla, primero se sube o se mueve dentro del área útil (sin la barra de Windows); solo se encoge si no cabe, y nunca por debajo de 1200 × 760, donde se ve todo.\n"
+              "• El aviso de la IA local dice cuántas pistas escribió la IA y cuántas completaron las reglas del género.\n"
+              "\n"
+              "v2.0.47 · 13 dic 2026 · Fase 2, semana 1 (sube la semana 1 entera: 2.0.33 a 2.0.46)\n"
               "• La ventana deja más aire respecto a la barra de Windows (la fila de Escuchar, Guardar todo y Arrastra a FL ya no queda tapada) y se ajusta durante 12 s.\n"
               "• El aviso de la IA local cuenta las variaciones que salen de verdad (antes decía una menos si las reglas completaban alguna) y dice cuántas escribió la IA.\n"
               "\n"
@@ -4368,7 +4741,7 @@ SettingsPanel::SettingsPanel (RhythmAIProcessor& p, Actions a) : proc (p), actio
     modelEd.setText (proc.getOllamaModel(), false);
     hostEd.setText (proc.getOllamaHost(), false);
     aiHelp.setText (U ("1. Instala Ollama (gratis).\n2. En una terminal: ollama pull ") + OllamaGenerator::defaultModel()
-                    + U ("\nCon 16 GB de RAM va bien un modelo de 3-4 mil millones de parámetros.\nSin Ollama, usa \"Reglas (instantáneo)\" arriba a la derecha."),
+                    + U ("\nUn modelo de 3-4 mil millones de parámetros cabe en una tarjeta de 6 GB (qwen3 / qwen3.5: se apaga su modo de pensar).\nSin Ollama, apaga «IA local» arriba a la derecha y usa las Reglas."),
                     juce::dontSendNotification);
     aiHelp.setColour (juce::Label::textColourId, Palette::dim);
     aiHelp.setFont (juce::FontOptions (13.0f));
@@ -4608,7 +4981,11 @@ void RhythmAIEditor::resized()
     top.removeFromRight (6);
     settingsButton.setBounds (top.removeFromRight (80));
     top.removeFromRight (6);
-    engineBox.setBounds (top.removeFromRight (170));
+    srcRulesButton.setBounds (top.removeFromRight (58));
+    top.removeFromRight (3);
+    srcClaudeButton.setBounds (top.removeFromRight (58));
+    top.removeFromRight (3);
+    srcAiButton.setBounds (top.removeFromRight (64));
     top.removeFromRight (6);
     melodyButton.setBounds (top.removeFromRight (130));
     top.removeFromRight (6);
@@ -4667,7 +5044,7 @@ void RhythmAIEditor::resized()
     const int n = juce::jmax (1, (int) eyes.size());
     int panelH = Inspector::stripH;
     for (auto* p : panels) panelH = juce::jmax (panelH, p->idealHeight());
-    constexpr int panelGap = 6, minViewH = 110;
+    constexpr int panelGap = 6, minViewH = 90;
 
     auto footer = main.removeFromBottom (48);
     main.removeFromBottom (10);
@@ -4700,6 +5077,8 @@ void RhythmAIEditor::resized()
     seedButton.setBounds (tools.removeFromRight (150).reduced (0, 2));
     tools.removeFromRight (6);
     flButton.setBounds (tools.removeFromRight (110).reduced (0, 2));
+    tools.removeFromRight (6);
+    sendFlButton.setBounds (tools.removeFromRight (100).reduced (0, 2));
     tools.removeFromRight (6);
     patternsButton.setBounds (tools.removeFromRight (90).reduced (0, 2));
     tools.removeFromRight (12);
@@ -5405,7 +5784,7 @@ void DescriptionChips::update (const juce::String& text, bool ollama)
     const auto now = juce::Time::getMillisecondCounter();
     if (lastClaudeCheck == 0 || now - lastClaudeCheck > 4000)
     {
-        claudeOk = proc.sendDescriptionToClaude() && proc.claudeAvailable();
+        claudeOk = proc.sourceClaude() && proc.sendDescriptionToClaude() && proc.claudeAvailable();
         lastClaudeCheck = juce::jmax ((juce::uint32) 1, now);
     }
     for (auto& w : Description::suggestions (text, 4))

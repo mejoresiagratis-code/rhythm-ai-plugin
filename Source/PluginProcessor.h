@@ -11,6 +11,7 @@
 #include "McpFormat.h"
 #include "McpServer.h"
 #include "FlProject.h"
+#include "FlSender.h"
 #include "SamplePlayer.h"
 #include "HostedPlugins.h"
 #include "FlpReader.h"
@@ -62,6 +63,13 @@ public:
     // --- Descripción para Claude: petición pendiente que Claude atiende con sus herramientas ---
     juce::var claudeRequest;                        // void = ninguna
     bool claudeAvailable() const;                   // Claude Code instalado o Claude Desktop conectado
+    // Fuentes de música (2.0.53, pedido de Pablo): IA local, Claude y motor de reglas se pueden encender y apagar por separado.
+    // Con las reglas apagadas nada se rellena ni se descarta: se ve lo que escribió cada fuente. Se guardan entre sesiones. De fábrica solo están encendidas las Reglas (pedido de Pablo, 13 dic).
+    bool sourceLocalAI() const { return userSettings->getBoolValue ("fuenteIA", false); }
+    bool sourceClaude() const  { return userSettings->getBoolValue ("fuenteClaude", false); }
+    bool sourceRules() const   { return userSettings->getBoolValue ("fuenteReglas", true); }
+    void setSource (int which, bool on);   // 0 IA local, 1 Claude, 2 Reglas
+    juce::String sourcesText() const;      // "IA local + Claude + Reglas" (lo que está encendido)
     bool sendDescriptionToClaude() const { return ! getUserFlag ("sinDescripcionAClaude"); }
     juce::var takeClaudeRequest();                  // herramienta peticion_pendiente
     juce::String claudeCodePath() const;            // vacío si no está
@@ -178,6 +186,13 @@ public:
     juce::String mcpStatus() const { return mcp.statusText(); }
     McpServer& getMcp() { return mcp; }
     FlProject& getFl() { return flProject; }   // FL Link en solo lectura (#28)
+    // Enviar a FL (#32): pistas y piezas de la variación elegida (sin las silenciadas) y el mapa pista -> canal de FL.
+    FlSender& getFlSender() { return flSender; }
+    std::vector<Engine::Clip> clipsToSend() const;
+    juce::String flMapName (const juce::String& track) const;     // nombre del canal de FL guardado ("" = no enviar)
+    int flMapIndex (const juce::String& track) const;             // -1 si no hay
+    void setFlMap (const juce::String& track, int index, const juce::String& name);
+    bool flCopyPattern = true;                                    // copia del pattern antes de enviar (por defecto, sí)
     // Nombre de esta instancia para Claude (vacío = el del canal de FL o "Rhythm AI N"); se guarda con el proyecto.
     void setInstanceName (const juce::String& name) { mcp.setInstanceName (name); }
     void updateTrackProperties (const TrackProperties& props) override { mcp.setHostName (props.name); }
@@ -331,6 +346,8 @@ private:
     SamplePlayer samplePlayer;
 
     OllamaGenerator ollama;
+    juce::StringArray lastBatchChords;   // acordes de las 3 últimas tandas de reglas (para no repetirlos en la siguiente)
+    juce::StringArray recentBatches;     // una entrada por tanda: sus acordes unidos con |
     DrumSynth drumSynth;
     ToneSynth toneSynth;
     std::unique_ptr<juce::PropertiesFile> userSettings;
@@ -357,6 +374,8 @@ private:
 
     // Antes que mcp: el servidor (que lo usa desde su hilo) se destruye primero.
     FlProject flProject;
+    FlSender flSender { flProject };
+    juce::var flMap { new juce::DynamicObject() };   // pista -> { "canal": índice, "nombre": nombre }; se guarda con el proyecto
 
     // El último miembro: se destruye el primero y deja de atender a Claude antes que nada.
     McpServer mcp { [this] (const juce::var& cmd) { return handleMcpCommand (cmd); } };
